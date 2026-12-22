@@ -93,6 +93,36 @@ class PairInfo {
   final int expiresAt;
 }
 
+/// Answer to a redeemed activation code.
+class Enrolment {
+  const Enrolment({
+    required this.token,
+    required this.courierId,
+    required this.courierName,
+    required this.business,
+    required this.pending,
+  });
+
+  factory Enrolment.fromJson(Object? json) {
+    final map = _map(json);
+    return Enrolment(
+      token: _s(map['token']),
+      courierId: _s(map['courierId']),
+      courierName: _s(map['courierName']),
+      business: _s(map['business']),
+      pending: map['state'] == 'pending',
+    );
+  }
+
+  final String token;
+  final String courierId;
+  final String courierName;
+  final String business;
+
+  /// A new phone waits for the company to approve it.
+  final bool pending;
+}
+
 class CourierOrder {
   const CourierOrder({
     required this.id,

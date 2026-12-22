@@ -151,12 +151,22 @@ describe('order lifecycle', () => {
   it('burns the invite after the first use', async () => {
     const courier = await newCourier(t, account, 'Rita Bastos');
     const reuse = await call(t, 'POST', '/api/courier/enroll', {
-      body: { invite: courier.invite, consent: true, consentVersion: '1' },
+      body: {
+        invite: courier.invite,
+        consent: true,
+        consentVersion: '1',
+        deviceId: 'test-phone-1',
+      },
       ip: '10.7.0.1',
     });
     expect(reuse.status).toBe(400);
     const noConsent = await call(t, 'POST', '/api/courier/enroll', {
-      body: { invite: courier.invite, consent: false, consentVersion: '1' },
+      body: {
+        invite: courier.invite,
+        consent: false,
+        consentVersion: '1',
+        deviceId: 'test-phone-1',
+      },
     });
     expect(noConsent.status).toBe(400);
   });

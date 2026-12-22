@@ -1,19 +1,21 @@
-import { LocateFixed, Search } from 'lucide-react';
-import { useState } from 'react';
+import { LocateFixed, MapPin, Search, Store } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { api } from '../lib/api';
+import { searchAddress, type GeoResult } from '../lib/geocode';
 import type { LatLng, StoreRef } from '../lib/types';
-import { Field, IconButton, Input, Select, cx } from '../ui/base';
+import { Field, IconButton, Input, cx } from '../ui/base';
 
-interface Result extends LatLng {
-  label: string;
-}
+const SUGGEST_DELAY_MS = 500;
 
-/** Address input with provider search; the point can also come from a map click. */
+/**
+ * The single address field: registered places, type-ahead, full search and a map click all
+ * fill the same input.
+ */
 export function PlaceField({
   label,
   text,
   located,
+  approximate,
   picking,
   onText,
   onPick,
@@ -24,33 +26,52 @@ export function PlaceField({
   label: string;
   text: string;
   located: boolean;
+  /** The point is on the street, not at the typed number. */
+  approximate?: boolean | undefined;
   picking?: boolean;
   onText: (text: string) => void;
-  onPick: (point: LatLng, label: string) => void;
+  onPick: (point: LatLng, label: string, approximate: boolean) => void;
   onPickOnMap?: (() => void) | undefined;
   error?: string | undefined;
-  /** Registered places offered above the address search. */
+  /** Registered places offered in the same list as the search results. */
   saved?: StoreRef[] | undefined;
 }) {
   const { t, errorText } = useI18n();
-  const [results, setResults] = useState<Result[] | null>(null);
+  const [results, setResults] = useState<GeoResult[] | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const typed = useRef(false);
+
+  useEffect(() => {
+    const query = text.trim();
+    if (!typed.current || query.length < 4) return;
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      searchAddress(query, true).then(
+        (found) => !stale && found.length > 0 && setResults(found),
+        (failure) => !stale && setProblem(errorText(failure)),
+      );
+    }, SUGGEST_DELAY_MS);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [text]);
 
   const search = async () => {
-    const q = text.trim();
+    const query = text.trim();
+    typed.current = false;
     setProblem('');
-    if (q.length < 4) {
+    if (query.length < 4) {
       setProblem(t('place.searchHint'));
       return;
     }
     setBusy(true);
     try {
-      const res = await api<{ results: Result[] }>(
-        `/api/geocode?q=${encodeURIComponent(q.slice(0, 120))}`,
-      );
-      setResults(res.results);
-      if (res.results.length === 0) setProblem(t('place.noResults'));
+      const found = await searchAddress(query);
+      setResults(found);
+      if (found.length === 0) setProblem(t('place.noResults'));
     } catch (failure) {
       setProblem(errorText(failure));
     } finally {
@@ -58,32 +79,35 @@ export function PlaceField({
     }
   };
 
+  const choose = (point: LatLng, name: string, rough = false) => {
+    typed.current = false;
+    setResults(null);
+    setProblem('');
+    setFocused(false);
+    onPick(point, name, rough);
+  };
+
+  const places =
+    focused && !located
+      ? (saved ?? []).filter((s) => s.name.toLowerCase().includes(text.trim().toLowerCase()))
+      : [];
+  const open = places.length > 0 || (results?.length ?? 0) > 0;
+
   return (
     <div
       className="min-w-0"
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && results) {
+        if (event.key === 'Escape' && open) {
           event.stopPropagation();
           setResults(null);
+          setFocused(false);
         }
       }}
     >
-      {saved && saved.length > 0 && (
-        <div className="mb-1">
-          <Select
-            label={`${t('place.saved')}: ${label}`}
-            value={saved.find((s) => s.name === text)?.id ?? ''}
-            placeholder={t('place.saved')}
-            options={saved.map((s) => ({ id: s.id, label: s.name }))}
-            onChange={(id) => {
-              const place = saved.find((s) => s.id === id);
-              if (!place) return;
-              setResults(null);
-              onPick({ lat: place.lat, lng: place.lng }, place.name);
-            }}
-          />
-        </div>
-      )}
       <Field label={label} error={error || problem || undefined}>
         {(field) => (
           <div className="flex gap-1">
@@ -94,7 +118,10 @@ export function PlaceField({
               className={cx(located && 'border-route/60', picking && '!border-select')}
               placeholder={picking ? t('place.picking') : t('place.searchHint')}
               onChange={(e) => {
+                typed.current = true;
                 setResults(null);
+                setProblem('');
+                setFocused(true);
                 onText(e.target.value);
               }}
               onKeyDown={(e) => {
@@ -125,19 +152,39 @@ export function PlaceField({
           </div>
         )}
       </Field>
-      {results && results.length > 0 && (
-        <ul className="mt-1 divide-y divide-line rounded-[3px] border border-line bg-sheet">
-          {results.map((r) => (
+      {approximate && located && (
+        <p className="mt-1 text-xs text-warn-ink" data-testid="approximate">
+          {t('place.approximate')}
+        </p>
+      )}
+      {open && (
+        <ul className="anim-rise mt-1 max-h-56 divide-y divide-line overflow-y-auto rounded-[6px] border border-line bg-sheet">
+          {places.map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                className="flex min-h-10 w-full items-center gap-2 px-2.5 py-1.5 text-left text-[13px] hover:bg-wash"
+                onClick={() => choose({ lat: s.lat, lng: s.lng }, s.name)}
+              >
+                <Store size={14} aria-hidden="true" className="shrink-0 text-route" />
+                <span className="truncate">{s.name}</span>
+              </button>
+            </li>
+          ))}
+          {(results ?? []).map((r) => (
             <li key={`${r.lat},${r.lng},${r.label}`}>
               <button
                 type="button"
-                className="min-h-10 w-full px-2.5 py-1.5 text-left text-[13px] hover:bg-wash"
-                onClick={() => {
-                  onPick({ lat: r.lat, lng: r.lng }, r.label);
-                  setResults(null);
-                }}
+                className="flex min-h-10 w-full items-center gap-2 px-2.5 py-1.5 text-left text-[13px] hover:bg-wash"
+                onClick={() => choose({ lat: r.lat, lng: r.lng }, r.label, !!r.approximate)}
               >
-                {r.label}
+                <MapPin size={14} aria-hidden="true" className="shrink-0 text-soft" />
+                <span className="min-w-0">
+                  {r.label}
+                  {r.approximate && (
+                    <span className="block text-xs text-warn-ink">{t('place.approximate')}</span>
+                  )}
+                </span>
               </button>
             </li>
           ))}

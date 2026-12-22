@@ -1,8 +1,8 @@
 import { Download, Upload } from 'lucide-react';
 import { useState } from 'react';
-import { useI18n } from '../i18n';
+import { isKey, useI18n } from '../i18n';
 import { api } from '../lib/api';
-import { CSV_TEMPLATE, detectFormat } from '../lib/import';
+import { CSV_TEMPLATES, decodeFile, detectFormat } from '../lib/import';
 import { Button, buttonClass, cx, Field, inputClass, Segmented } from '../ui/base';
 import { Modal, useFeedback } from '../ui/overlay';
 
@@ -20,7 +20,7 @@ export function ImportOrders({
   onClose: () => void;
   onImported: () => void;
 }) {
-  const { t, errorText } = useI18n();
+  const { t, locale, errorText } = useI18n();
   const { toast } = useFeedback();
   const [format, setFormat] = useState<'csv' | 'json'>('csv');
   const [data, setData] = useState('');
@@ -44,6 +44,11 @@ export function ImportOrders({
   };
 
   const ready = report?.dryRun ? report.imported : 0;
+  /** Translated name of a field or error code; an unknown one is shown as sent. */
+  const named = (group: 'import.fields' | 'import.errors', code: string): string => {
+    const key = `${group}.${code}`;
+    return isKey(key) ? t(key) : code;
+  };
 
   return (
     <Modal
@@ -86,7 +91,7 @@ export function ImportOrders({
               const file = event.target.files?.[0];
               event.target.value = '';
               if (!file) return;
-              const text = await file.text();
+              const text = decodeFile(await file.arrayBuffer());
               setData(text);
               setFormat(detectFormat(file.name, text));
               setReport(null);
@@ -96,7 +101,7 @@ export function ImportOrders({
         <a
           className={buttonClass('quiet')}
           download="rotanow-orders-template.csv"
-          href={`data:text/csv;charset=utf-8,${encodeURIComponent(CSV_TEMPLATE)}`}
+          href={`data:text/csv;charset=utf-8,${encodeURIComponent(`\uFEFF${CSV_TEMPLATES[locale]}`)}`}
         >
           <Download size={15} />
           {t('import.template')}
@@ -137,8 +142,8 @@ export function ImportOrders({
                 {report.errors.slice(0, 50).map((e, i) => (
                   <tr key={i} className="border-b border-line">
                     <td className="num py-1">{e.row}</td>
-                    <td className="num">{e.field ?? '—'}</td>
-                    <td className="num text-danger">{e.error}</td>
+                    <td>{e.field ? named('import.fields', e.field) : '—'}</td>
+                    <td className="text-danger">{named('import.errors', e.error)}</td>
                   </tr>
                 ))}
               </tbody>

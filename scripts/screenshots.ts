@@ -30,7 +30,9 @@ async function open(browser: Browser, viewport = DESKTOP): Promise<Page> {
 }
 
 async function send<T>(page: Page, path: string, data: unknown, token?: string): Promise<T> {
-  const headers: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
+  const headers: Record<string, string> = token
+    ? { authorization: `Bearer ${token}`, 'x-device-id': 'screenshot-phone' }
+    : {};
   const res = await page.request.post(path, { data, headers });
   if (!res.ok()) throw new Error(`${path}: ${res.status()} ${await res.text()}`);
   return (await res.json()) as T;
@@ -42,6 +44,7 @@ async function deliveredWithChat(page: Page): Promise<string> {
     invite: DEMO_INVITE,
     consent: true,
     consentVersion: '1',
+    deviceId: 'screenshot-phone',
   });
   const at = { lat: -22.9312, lng: -43.1779 };
   const point = { id: crypto.randomUUID(), ...at, accuracy: 6, at: Date.now() };

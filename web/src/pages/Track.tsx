@@ -1,4 +1,4 @@
-import { Bike, Check, Truck } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isKey, useI18n } from '../i18n';
 import { api, ApiError } from '../lib/api';
@@ -7,6 +7,7 @@ import { formatClock, initials } from '../lib/format';
 import type { LngLat } from '../lib/geo';
 import { useLive } from '../lib/live';
 import type { LatLng, Tracking } from '../lib/types';
+import { VehicleIcon } from '../ui/VehicleIcon';
 import { MapView } from '../map/MapView';
 import { Button, cx, LanguagePicker, Logo, ThemeToggle } from '../ui/base';
 
@@ -98,7 +99,6 @@ export default function Track({ token }: { token: string }) {
       </div>
     );
 
-  const Vehicle = snapshot.courier?.vehicle === 'bike' ? Bike : Truck;
   const good = snapshot.status === 'delivered';
   const bad = snapshot.status === 'failed' || snapshot.status === 'canceled';
 
@@ -211,7 +211,7 @@ export default function Track({ token }: { token: string }) {
             {snapshot.courier && (
               <div className="mb-3 flex items-center gap-3">
                 <span className="grid size-10 place-items-center rounded-full border border-line">
-                  <Vehicle size={18} aria-hidden="true" />
+                  <VehicleIcon vehicle={snapshot.courier.vehicle} />
                 </span>
                 <div>
                   <p className="font-semibold">{snapshot.courier.name}</p>

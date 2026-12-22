@@ -4,7 +4,7 @@ import { durableDatabase } from '../../src/db/durable';
 import { DemoDatabase } from '../../src/db/demo-database';
 import type { Env } from '../../src/env';
 import { isDemo } from '../../src/demo';
-import { demoSeedIsStale } from '../../src/seed/runtime';
+import { demoSeedIsStale, SEED_VERSION } from '../../src/seed/runtime';
 import { createSqliteStorage } from '../helpers/sqlite-storage';
 
 function mount(overrides: Partial<Env> = {}) {
@@ -191,10 +191,7 @@ describe('D1 adapter over the SQLite Durable Object', () => {
       await db.prepare('select count(*) as n from risk_events').first<{ n: number }>(),
     ).toEqual({ n: 0 });
     const stale = Date.now() - 24 * 60 * 60 * 1000;
-    storage.sql.exec(
-      "insert into demo_state (key, value) values ('seed', ?)",
-      `done:${stale}`,
-    );
+    storage.sql.exec("insert into demo_state (key, value) values ('seed', ?)", `done:${stale}`);
     expect(await db.prepare('select count(*) as n from users').first<{ n: number }>()).toEqual({
       n: 0,
     });
@@ -235,12 +232,12 @@ describe('D1 adapter over the SQLite Durable Object', () => {
     expect(ids.size).toBe(1);
     expect(ids.has(stale.businessId)).toBe(false);
     expect(replies[0]?.businessId).toBeTruthy();
-    expect(
-      await db.prepare('select count(*) as n from businesses').first<{ n: number }>(),
-    ).toEqual({ n: 1 });
-    expect(
-      await db.prepare('select count(*) as n from users').first<{ n: number }>(),
-    ).toEqual({ n: 1 });
+    expect(await db.prepare('select count(*) as n from businesses').first<{ n: number }>()).toEqual(
+      { n: 1 },
+    );
+    expect(await db.prepare('select count(*) as n from users').first<{ n: number }>()).toEqual({
+      n: 1,
+    });
     const orders = await db.prepare('select count(*) as n from orders').first<{ n: number }>();
     expect(orders?.n).toBeGreaterThanOrEqual(15);
     const migrationsAfter = storage.sql
@@ -256,8 +253,12 @@ describe('D1 adapter over the SQLite Durable Object', () => {
   it('treats the Sao Paulo midnight as the day boundary', () => {
     const beforeMidnight = Date.parse('2026-12-22T02:30:00Z'); // Dec 21, 23:30 in Sao Paulo
     const afterMidnight = Date.parse('2026-12-22T03:30:00Z'); // Dec 22, 00:30 in Sao Paulo
-    expect(demoSeedIsStale(`done:${beforeMidnight}`, beforeMidnight + 60_000)).toBe(false);
-    expect(demoSeedIsStale(`done:${beforeMidnight}`, afterMidnight)).toBe(true);
+    expect(demoSeedIsStale(`done:${SEED_VERSION}:${beforeMidnight}`, beforeMidnight + 60_000)).toBe(
+      false,
+    );
+    expect(demoSeedIsStale(`done:${SEED_VERSION}:${beforeMidnight}`, afterMidnight)).toBe(true);
     expect(demoSeedIsStale(null, afterMidnight)).toBe(true);
+    // A marker written by the previous seed version resets without waiting for the next day.
+    expect(demoSeedIsStale(`done:${beforeMidnight}`, beforeMidnight + 60_000)).toBe(true);
   });
 });

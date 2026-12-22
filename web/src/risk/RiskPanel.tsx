@@ -18,6 +18,7 @@ interface Sources {
 
 /** Zones drawn by the dispatcher, live events and where the data comes from. */
 export function RiskPanel({
+  admin,
   readOnly,
   layerOn,
   onLayer,
@@ -28,6 +29,8 @@ export function RiskPanel({
   onClose,
   onChanged,
 }: {
+  /** Administrators are told when a source is waiting for its credentials. */
+  admin: boolean;
   readOnly: boolean;
   layerOn: boolean;
   onLayer: (on: boolean) => void;
@@ -239,7 +242,15 @@ export function RiskPanel({
                   <span className="text-soft">· {[p.uf].flat().join(', ')}</span>
                 </span>
                 <span className="text-soft">
-                  {p.error ? t('risk.syncFailed') : t(p.enabled ? 'risk.enabled' : 'risk.disabled')}
+                  {p.error
+                    ? t('risk.syncFailed')
+                    : t(
+                        p.enabled
+                          ? 'risk.enabled'
+                          : admin && p.reason === 'missing_credentials'
+                            ? 'risk.awaiting'
+                            : 'risk.disabled',
+                      )}
                 </span>
               </li>
             ))}

@@ -2,15 +2,17 @@ import { and, eq, inArray, ne } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { courierInput, enrollInput } from '../domain/validation';
 import type { AppDb } from '../db/client';
-import { couriers, orders } from '../db/schema';
+import { businesses, couriers, orders } from '../db/schema';
 import { NO_POSITION } from '../jobs/retention';
 import { newId, randomToken, sha256Hex } from '../lib/crypto';
 import { DAY } from '../lib/time';
+import { audit, codeWasUsed, type Actor } from './courier-audit';
 import { recordEvent } from './orders';
 
 export const INVITE_TTL = 7 * DAY;
 export const PAIRING_TTL = 24 * 60 * 60_000;
 export const ENROLL_LIMIT = { max: 10, windowMs: 15 * 60_000 };
+const OPEN_STATUSES = ['assigned', 'en_route_pickup', 'picked_up', 'en_route_dropoff', 'arrived'];
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newInviteCode = (): string =>
@@ -37,18 +39,23 @@ export async function issuePairing(
   id: string,
   server: string,
   now: number,
-): Promise<{ code: string; payload: string; expiresAt: number } | null> {
+  actor?: Actor,
+): Promise<{ code: string; payload: string; expiresAt: number } | 'suspended' | null> {
   const courier = await db
     .select()
     .from(couriers)
     .where(and(eq(couriers.id, id), eq(couriers.businessId, businessId)))
     .get();
   if (!courier || courier.state === 'removed') return null;
+  if (courier.state === 'suspended') return 'suspended';
   const { invite, fields } = await inviteFields(now, PAIRING_TTL);
+  // An active phone keeps working until the new code is redeemed; any other token is dropped.
+  const reset = courier.state === 'active' ? {} : { state: 'invited', deviceTokenHash: null };
   await db
     .update(couriers)
-    .set({ ...fields, state: courier.state === 'active' ? courier.state : 'invited' })
+    .set({ ...fields, ...reset })
     .where(eq(couriers.id, id));
+  await audit(db, { businessId, courierId: id, action: 'code_issued', at: now, actor });
   return {
     code: invite,
     payload: pairingPayload(invite, server),
@@ -57,7 +64,13 @@ export async function issuePairing(
 }
 
 /** Revokes any pending pairing code; the current device token keeps working. */
-export async function revokePairing(db: AppDb, businessId: string, id: string): Promise<boolean> {
+export async function revokePairing(
+  db: AppDb,
+  businessId: string,
+  id: string,
+  now: number,
+  actor?: Actor,
+): Promise<boolean> {
   const courier = await db
     .select({ id: couriers.id })
     .from(couriers)
@@ -70,6 +83,7 @@ export async function revokePairing(db: AppDb, businessId: string, id: string): 
     .update(couriers)
     .set({ inviteHash: null, inviteExpiresAt: null })
     .where(eq(couriers.id, id));
+  await audit(db, { businessId, courierId: id, action: 'code_revoked', at: now, actor });
   return true;
 }
 
@@ -79,6 +93,7 @@ export async function createCourier(
   businessId: string,
   input: z.infer<typeof courierInput>,
   now: number,
+  actor?: Actor,
 ): Promise<{ id: string; invite: string }> {
   const id = newId();
   const { invite, fields } = await inviteFields(now);
@@ -91,6 +106,7 @@ export async function createCourier(
     createdAt: now,
     ...fields,
   });
+  await audit(db, { businessId, courierId: id, action: 'created', at: now, actor });
   return { id, invite };
 }
 
@@ -99,61 +115,113 @@ export async function reissueInvite(
   businessId: string,
   id: string,
   now: number,
-): Promise<string | null> {
+  actor?: Actor,
+): Promise<string | 'suspended' | null> {
   const courier = await db
     .select()
     .from(couriers)
     .where(and(eq(couriers.id, id), eq(couriers.businessId, businessId)))
     .get();
   if (!courier || courier.state === 'removed') return null;
+  if (courier.state === 'suspended') return 'suspended';
   const { invite, fields } = await inviteFields(now);
   await db
     .update(couriers)
     .set({ ...fields, deviceTokenHash: null, state: 'invited' })
     .where(eq(couriers.id, id));
+  await audit(db, { businessId, courierId: id, action: 'code_issued', at: now, actor });
   return invite;
 }
 
-/** Trades an invite plus the explicit consent for the device token the app keeps. */
+export type CodeError = 'invalid' | 'expired' | 'used';
+
+export interface Enrolment {
+  token: string;
+  courierId: string;
+  businessId: string;
+  courierName: string;
+  business: string;
+  state: 'active' | 'pending';
+}
+
+/**
+ * Trades a one-time code plus the explicit consent for the device token the app keeps. The token
+ * is bound to the phone; a different phone than the last one waits for the company's approval.
+ */
 export async function enrollCourier(
   db: AppDb,
   input: z.infer<typeof enrollInput>,
   now: number,
-): Promise<{ token: string; courierId: string; businessId: string } | { error: 'invalid_invite' }> {
-  const courier = await db
-    .select()
-    .from(couriers)
-    .where(eq(couriers.inviteHash, await sha256Hex(input.invite)))
-    .get();
-  if (!courier || courier.state === 'removed' || (courier.inviteExpiresAt ?? 0) < now)
-    return { error: 'invalid_invite' };
+): Promise<Enrolment | { error: CodeError }> {
+  const codeHash = await sha256Hex(input.invite);
+  const courier = await db.select().from(couriers).where(eq(couriers.inviteHash, codeHash)).get();
+  if (!courier || courier.state === 'removed' || courier.state === 'suspended')
+    return { error: (await codeWasUsed(db, codeHash)) ? 'used' : 'invalid' };
+  if ((courier.inviteExpiresAt ?? 0) < now) return { error: 'expired' };
   const token = randomToken();
-  await db
+  const deviceHash = await sha256Hex(input.deviceId);
+  const state = courier.deviceHash && courier.deviceHash !== deviceHash ? 'pending' : 'active';
+  // The hash in the condition makes the code single-use even with concurrent attempts.
+  const claimed = await db
     .update(couriers)
     .set({
-      state: 'active',
+      state,
       inviteHash: null,
       inviteExpiresAt: null,
       deviceTokenHash: await sha256Hex(token),
+      deviceHash,
+      deviceName: input.deviceName,
+      lastAccessAt: now,
       consentVersion: input.consentVersion,
       consentedAt: now,
       sharing: true,
       sharingChangedAt: now,
     })
-    .where(eq(couriers.id, courier.id));
-  return { token, courierId: courier.id, businessId: courier.businessId };
+    .where(and(eq(couriers.id, courier.id), eq(couriers.inviteHash, codeHash)))
+    .returning({ id: couriers.id });
+  if (claimed.length === 0) return { error: 'used' };
+  await audit(db, {
+    businessId: courier.businessId,
+    courierId: courier.id,
+    action: state === 'active' ? 'activated' : 'activation_pending',
+    at: now,
+    detail: input.deviceName,
+    codeHash,
+  });
+  const owner = await db
+    .select({ name: businesses.name })
+    .from(businesses)
+    .where(eq(businesses.id, courier.businessId))
+    .get();
+  return {
+    token,
+    courierId: courier.id,
+    businessId: courier.businessId,
+    courierName: courier.name,
+    business: owner?.name ?? '',
+    state,
+  };
 }
 
-export async function courierByToken(
-  db: AppDb,
-  token: string,
-): Promise<{ id: string; businessId: string } | null> {
-  const row = await db
-    .select({ id: couriers.id, businessId: couriers.businessId })
-    .from(couriers)
-    .where(and(eq(couriers.deviceTokenHash, await sha256Hex(token)), eq(couriers.state, 'active')))
-    .get();
-  return row ?? null;
+/** Puts the driver's unfinished orders back in the queue. */
+export async function releaseOpenOrders(db: AppDb, id: string, now: number): Promise<string[]> {
+  const open = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.courierId, id), inArray(orders.status, OPEN_STATUSES)))
+    .all();
+  if (open.length === 0) return [];
+  await db
+    .update(orders)
+    .set({ status: 'pending', courierId: null, assignedAt: null, pickedUpAt: null })
+    .where(
+      inArray(
+        orders.id,
+        open.map((o) => o.id),
+      ),
+    );
+  for (const o of open) await recordEvent(db, o.id, 'unassigned', now, { courierId: id });
+  return open.map((o) => o.id);
 }
 
 /** Removes the courier: the device token stops working and their open orders go back to the queue. */
@@ -162,6 +230,7 @@ export async function removeCourier(
   businessId: string,
   id: string,
   now: number,
+  actor?: Actor,
 ): Promise<string[] | null> {
   const courier = await db
     .select()
@@ -171,11 +240,6 @@ export async function removeCourier(
     )
     .get();
   if (!courier) return null;
-  const open = await db
-    .select({ id: orders.id })
-    .from(orders)
-    .where(and(eq(orders.courierId, id), inArray(orders.status, ['assigned', 'picked_up'])))
-    .all();
   await db
     .update(couriers)
     .set({
@@ -190,23 +254,18 @@ export async function removeCourier(
       ...NO_POSITION,
     })
     .where(eq(couriers.id, id));
-  if (open.length > 0) {
-    await db
-      .update(orders)
-      .set({ status: 'pending', courierId: null, assignedAt: null, pickedUpAt: null })
-      .where(
-        inArray(
-          orders.id,
-          open.map((o) => o.id),
-        ),
-      );
-    for (const o of open) await recordEvent(db, o.id, 'unassigned', now, { courierId: id });
-  }
-  return open.map((o) => o.id);
+  const released = await releaseOpenOrders(db, id, now);
+  await audit(db, { businessId, courierId: id, action: 'removed', at: now, actor });
+  return released;
 }
 
 /** The courier leaves from the app: the device token is revoked and a new invite is needed to come back. */
-export async function leave(db: AppDb, courierId: string): Promise<void> {
+export async function leave(
+  db: AppDb,
+  courierId: string,
+  businessId: string,
+  now: number,
+): Promise<void> {
   await db
     .update(couriers)
     .set({
@@ -218,6 +277,7 @@ export async function leave(db: AppDb, courierId: string): Promise<void> {
       ...NO_POSITION,
     })
     .where(eq(couriers.id, courierId));
+  await audit(db, { businessId, courierId, action: 'left', at: now });
 }
 
 /** Sets (or replaces) the courier photo; the caller validated the bytes. */

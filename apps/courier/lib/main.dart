@@ -6,6 +6,8 @@ import 'data/local_store.dart';
 import 'data/location.dart';
 import 'data/prefs.dart';
 import 'data/secure_store.dart';
+import 'overlay/floating_mode.dart';
+import 'overlay/floating_platform.dart';
 import 'realtime/live_channel.dart';
 import 'state/app_settings.dart';
 import 'state/courier_controller.dart';
@@ -21,7 +23,7 @@ Future<void> main() async {
   final controller = CourierController(
     api: api,
     store: store,
-    tokens: const SecureTokenStore(),
+    secrets: const SecureSecretStore(),
     prefs: prefs,
     location: DeviceLocation(),
     live: WebSocketLiveChannel(
@@ -31,8 +33,22 @@ Future<void> main() async {
   );
   final planner = PlannerController(api: api);
   final settings = AppSettingsController(prefs);
+  final floating = FloatingModeController(
+    controller: controller,
+    platform: const NativeFloatingPlatform(),
+    prefs: prefs,
+    language: () => prefs.language,
+  );
+  // Another company starts with an empty planner.
+  var company = controller.credentialId;
+  controller.addListener(() {
+    if (company == controller.credentialId) return;
+    company = controller.credentialId;
+    planner.reset();
+  });
   runApp(
     RotaNowApp(
+      floating: floating,
       controller: controller,
       planner: planner,
       settings: settings,

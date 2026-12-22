@@ -1,8 +1,9 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { requireCourier } from '../auth/courier';
 import { authMax } from '../auth/service';
 import {
   chatInput,
+  checkinInput,
   deliverInput,
   enrollInput,
   failInput,
@@ -30,6 +31,7 @@ import {
   unreadCount,
 } from '../services/chat';
 import { deliver, courierHome, pickUp, setSharing } from '../services/courier-flow';
+import { deliveryBlocked, inspectCheckin, type GpsContext } from '../services/gps';
 import { ENROLL_LIMIT, enrollCourier, leave } from '../services/couriers';
 import { courierView } from '../services/courier-view';
 import { mutationIdFrom, withIdempotency } from '../services/idempotency';
@@ -40,10 +42,12 @@ import { geocodeConfig, knownProvider, searchAddress } from '../services/geocode
 import { submitPod } from '../services/pod';
 import { POSITION_LIMIT, ingestPositions } from '../services/positions';
 import { pushTrackingOrder } from '../services/tracking';
-import { clientIp, readBody } from './http';
+import { clientIp, readBody, readJson } from './http';
+import { ipGeo } from './ip-geo';
 import { routeFromQuery } from './planning';
 
 export const courierAppRoutes = new Hono<AppBindings>();
+type CourierContext = Context<AppBindings>;
 
 const reply = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), {
@@ -70,9 +74,10 @@ courierAppRoutes.post('/enroll', async (c) => {
   )
     return c.json({ error: 'too_many_attempts' }, 429);
   const result = await enrollCourier(db, body.data, now);
-  if ('error' in result) return c.json({ error: result.error }, 400);
-  await notify(c.env, result.businessId, { type: 'courier', courierId: result.courierId });
-  return c.json({ token: result.token }, 201);
+  if ('error' in result) return c.json({ error: `${result.error}_invite` }, 400);
+  const { businessId, ...credential } = result;
+  await notify(c.env, businessId, { type: 'courier', courierId: result.courierId });
+  return c.json(credential, 201);
 });
 
 courierAppRoutes.use('*', requireCourier);
@@ -109,6 +114,7 @@ courierAppRoutes.post('/positions', async (c) => {
         body.data.points,
         body.data.battery,
         now,
+        ipGeo(c.req, c.env),
       );
       if (ingested.last) {
         await notify(c.env, businessId, {
@@ -158,18 +164,39 @@ courierAppRoutes.post('/sharing', async (c) => {
 
 courierAppRoutes.post('/leave', async (c) => {
   const { courierId, businessId } = c.get('courier');
-  await leave(getDb(c.env), courierId);
+  await leave(getDb(c.env), courierId, businessId, Date.now());
   await notify(c.env, businessId, { type: 'courier', courierId });
   return c.json({ ok: true });
 });
 
 const STATUS = { not_found: 404, invalid_state: 409, conflict: 409 } as const;
 
+/** Anti-fraud context of this courier request. */
+const gpsContext = (c: CourierContext, now: number): GpsContext => ({
+  db: getDb(c.env),
+  env: c.env,
+  ...c.get('courier'),
+  ip: ipGeo(c.req, c.env),
+  now,
+});
+
+/** Check-ins may send where the device was; an empty body is still accepted. */
+async function recordCheckin(c: CourierContext, now: number): Promise<void> {
+  const parsed = checkinInput.safeParse(await readJson(c));
+  if (parsed.success)
+    await inspectCheckin(
+      gpsContext(c, now),
+      { ...parsed.data, at: parsed.data.capturedAt ?? now },
+      'checkin',
+    );
+}
+
 courierAppRoutes.post('/orders/:id/pickup', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const id = c.req.param('id');
   const db = getDb(c.env);
   const now = Date.now();
+  await recordCheckin(c, now);
   const result = await withIdempotency(
     db,
     businessId,
@@ -194,6 +221,9 @@ courierAppRoutes.post('/orders/:id/deliver', async (c) => {
   const id = c.req.param('id');
   const db = getDb(c.env);
   const now = Date.now();
+  // Outside the idempotency cache: the same mutation may succeed once the mock app is off.
+  if (await deliveryBlocked(gpsContext(c, now), body.data))
+    return c.json({ error: 'mock_gps' }, 409);
   const result = await withIdempotency(
     db,
     businessId,
@@ -230,6 +260,8 @@ courierAppRoutes.post('/orders/:id/pod', async (c) => {
   const id = c.req.param('id');
   const db = getDb(c.env);
   const now = Date.now();
+  if (await deliveryBlocked(gpsContext(c, now), { ...body.data, at: body.data.capturedAt ?? now }))
+    return c.json({ error: 'mock_gps' }, 409);
   const result = await withIdempotency(
     db,
     businessId,
@@ -274,6 +306,7 @@ for (const [slug, target] of Object.entries(TRANSITIONS)) {
     const id = c.req.param('id');
     const db = getDb(c.env);
     const now = Date.now();
+    await recordCheckin(c, now);
     const result = await withIdempotency(
       db,
       businessId,

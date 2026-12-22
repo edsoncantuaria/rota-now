@@ -7,6 +7,7 @@ import '../state/courier_controller.dart';
 import '../widgets/common.dart';
 import 'account_tab.dart';
 import 'chat_screen.dart';
+import 'company_sheet.dart';
 import 'planner_tab.dart';
 import 'route_tab.dart';
 
@@ -73,9 +74,33 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                     child: Row(
                       children: [
-                        Text(
-                          'RotaNow',
-                          style: AppText.displayStyle(context, size: 18),
+                        InkWell(
+                          key: const Key('companySwitcher'),
+                          onTap: () => showCompanySheet(context),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 132, minHeight: 40),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('RotaNow', style: AppText.displayStyle(context, size: 16)),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        controller.businessName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppText.bodyStyle(context, size: 11, color: palette.soft),
+                                      ),
+                                    ),
+                                    Icon(Icons.expand_more, size: 14, color: palette.soft),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -125,6 +150,17 @@ class _HomeShellState extends State<HomeShell> {
                 },
               ),
             ),
+          ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) {
+              final ended = controller.accessEnded;
+              if (ended == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: AccessEndedNotice(controller: controller),
+              );
+            },
           ),
           Expanded(
             child: ListenableBuilder(

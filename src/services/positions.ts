@@ -21,7 +21,9 @@ import {
 import type { Env } from '../env';
 import { HOUR, MINUTE } from '../lib/time';
 import { notify } from '../live/notify';
+import type { IpGeo } from '../domain/gps';
 import { createAlert, evaluateOrderSla } from './alerts';
+import { inspectFixes } from './gps';
 import { recordEvent } from './orders';
 import { pushTrackingOrder } from './tracking';
 
@@ -30,8 +32,8 @@ export const POSITION_LIMIT = { max: 60, windowMs: MINUTE };
 const CLOCK_SKEW = 2 * MINUTE;
 /** A late flush may still carry points of an order delivered in the last hours. */
 const FLUSH_WINDOW = 6 * HOUR;
-/** D1 allows ~100 bound parameters per statement; a row has 7. */
-const ROWS_PER_INSERT = 12;
+/** D1 allows ~100 bound parameters per statement; a track row has 10. */
+const ROWS_PER_INSERT = 9;
 
 export interface IngestResult {
   accepted: number;
@@ -95,6 +97,7 @@ export async function ingestPositions(
   points: readonly Point[],
   battery: number | undefined,
   now: number,
+  ip: IpGeo | null = null,
 ): Promise<IngestResult> {
   const windows = await db
     .select({ id: orders.id, from: orders.pickedUpAt, to: orders.deliveredAt })
@@ -139,6 +142,12 @@ export async function ingestPositions(
     stored.forEach((s) => touched.add(s.orderId));
   }
   const validPoints = points.filter((point) => point.at <= now + CLOCK_SKEW);
+  // Judged before the batch is stored, so the previous track point is the one before it.
+  const { mocked } = await inspectFixes(
+    { db, env, businessId, courierId, ip, now },
+    validPoints.map((p) => ({ ...p, accuracyM: p.accuracyM ?? p.accuracy })),
+    'position',
+  );
   for (let i = 0; i < validPoints.length; i += ROWS_PER_INSERT) {
     const chunk = validPoints.slice(i, i + ROWS_PER_INSERT);
     await db
@@ -150,7 +159,9 @@ export async function ingestPositions(
           businessId,
           lat: point.lat,
           lng: point.lng,
-          accuracy: point.accuracy ?? null,
+          accuracy: point.accuracyM ?? point.accuracy ?? null,
+          isMocked: point.isMocked === true,
+          provider: point.provider ?? '',
           at: point.at,
           receivedAt: now,
         })),
@@ -164,7 +175,7 @@ export async function ingestPositions(
   if (newest) await touchCourier(db, courierId, newest, battery, now);
   else if (battery !== undefined) await touchCourier(db, courierId, null, battery, now);
 
-  if (newest) {
+  if (newest && !mocked) {
     const business = await db
       .select({ radius: businesses.geofenceRadiusM })
       .from(businesses)
@@ -267,7 +278,9 @@ export async function ingestPositions(
         }
       }
     }
+  }
 
+  if (newest) {
     const courier = await db
       .select({ vehicle: couriers.vehicle })
       .from(couriers)

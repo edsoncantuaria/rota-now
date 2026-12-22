@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -83,6 +85,8 @@ class PendingPosition {
     required this.at,
     required this.createdAt,
     this.accuracy,
+    this.isMocked = false,
+    this.provider = '',
   });
 
   factory PendingPosition.fromRow(Map<String, Object?> row) => PendingPosition(
@@ -92,6 +96,8 @@ class PendingPosition {
     accuracy: (row['accuracy'] as num?)?.toDouble(),
     at: (row['at'] as int?) ?? 0,
     createdAt: (row['created_at'] as int?) ?? 0,
+    isMocked: row['is_mocked'] == 1,
+    provider: (row['provider'] as String?) ?? '',
   );
 
   final String id;
@@ -100,6 +106,8 @@ class PendingPosition {
   final double? accuracy;
   final int at;
   final int createdAt;
+  final bool isMocked;
+  final String provider;
 
   Map<String, dynamic> toPointJson() => {
     'id': id,
@@ -107,6 +115,9 @@ class PendingPosition {
     'lng': lng,
     if (accuracy != null) 'accuracy': accuracy!.clamp(0, 5000),
     'at': at,
+    'isMocked': isMocked,
+    if (accuracy != null) 'accuracyM': accuracy!.clamp(0, 100000),
+    if (provider.isNotEmpty) 'provider': provider,
   };
 }
 
@@ -136,6 +147,12 @@ abstract class LocalStore {
   Future<void> open();
 
   Future<void> close();
+
+  /// Switches to the data of one company; nothing is shared between scopes.
+  Future<void> useScope(String scope);
+
+  /// Erases the data of one company. The scope must not be the open one.
+  Future<void> deleteScope(String scope);
 
   Future<void> enqueueAction(PendingAction action);
 
@@ -192,6 +209,7 @@ class SqliteLocalStore implements LocalStore {
   final String? databasePath;
   final DatabaseFactory? factory;
   Database? _db;
+  String _scope = '';
 
   Database get _database {
     final db = _db;
@@ -203,11 +221,12 @@ class SqliteLocalStore implements LocalStore {
   Future<void> open() async {
     if (_db != null) return;
     final dbFactory = factory ?? databaseFactory;
-    final path = databasePath ?? p.join(await dbFactory.getDatabasesPath(), 'rotanow_courier.db');
+    final path = await pathFor(_scope);
     _db = await dbFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
+        onUpgrade: (db, from, to) async => _addEvidenceColumns(db),
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE pending_actions (
@@ -260,9 +279,40 @@ class SqliteLocalStore implements LocalStore {
               at INTEGER NOT NULL
             )
           ''');
+          await _addEvidenceColumns(db);
         },
       ),
     );
+  }
+
+  static Future<void> _addEvidenceColumns(Database db) async {
+    await db.execute('ALTER TABLE pending_positions ADD COLUMN is_mocked INTEGER NOT NULL DEFAULT 0');
+    await db.execute("ALTER TABLE pending_positions ADD COLUMN provider TEXT NOT NULL DEFAULT ''");
+  }
+
+  @visibleForTesting
+  Future<String> pathFor(String scope) async {
+    final base =
+        databasePath ??
+        p.join(await (factory ?? databaseFactory).getDatabasesPath(), 'rotanow_courier.db');
+    if (scope.isEmpty || base == inMemoryDatabasePath) return base;
+    final safe = scope.replaceAll(RegExp('[^A-Za-z0-9-]'), '');
+    return p.join(p.dirname(base), '${p.basenameWithoutExtension(base)}_$safe.db');
+  }
+
+  @override
+  Future<void> useScope(String scope) async {
+    if (scope == _scope && _db != null) return;
+    await close();
+    _scope = scope;
+    await open();
+  }
+
+  @override
+  Future<void> deleteScope(String scope) async {
+    final path = await pathFor(scope);
+    if (path == inMemoryDatabasePath) return;
+    await (factory ?? databaseFactory).deleteDatabase(path);
   }
 
   @override
@@ -369,6 +419,8 @@ class SqliteLocalStore implements LocalStore {
       'accuracy': position.accuracy,
       'at': position.at,
       'created_at': position.createdAt,
+      'is_mocked': position.isMocked ? 1 : 0,
+      'provider': position.provider,
     });
   }
 

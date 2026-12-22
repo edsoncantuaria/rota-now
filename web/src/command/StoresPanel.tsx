@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import type { LatLng, PlaceKind } from '../lib/types';
-import { PlaceField } from '../planner/PlaceField';
+import { PointPicker } from './PointPicker';
 import { Button, cx, Field, IconButton, Input, Segmented, Select } from '../ui/base';
 import { Drawer, Section, useFeedback } from '../ui/overlay';
 
@@ -37,6 +37,7 @@ export function StoresPanel({
   const { t, locale, errorText } = useI18n();
   const { toast, confirm } = useFeedback();
   const [stores, setStores] = useState<StoreFull[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [point, setPoint] = useState<LatLng | null>(null);
@@ -53,7 +54,10 @@ export function StoresPanel({
 
   useEffect(() => {
     api<{ stores: StoreFull[] }>('/api/stores').then(
-      (res) => setStores(res.stores),
+      (res) => {
+        setStores(res.stores);
+        setLoaded(true);
+      },
       (e) => toast(errorText(e), 'bad'),
     );
   }, [version]);
@@ -97,6 +101,11 @@ export function StoresPanel({
 
   return (
     <Drawer title={t('stores.title')} onClose={onClose}>
+      {loaded && stores.length === 0 && (
+        <p className="border-b border-line px-4 py-5 text-soft" data-testid="stores-empty">
+          {t('stores.empty')}
+        </p>
+      )}
       <ul className="divide-y divide-line border-b border-line">
         {stores.map((store) => (
           <li key={store.id} className="px-4 py-3">
@@ -256,18 +265,13 @@ export function StoresPanel({
             <Field label={t('common.name')}>
               {(f) => <Input {...f} value={name} onChange={(e) => setName(e.target.value)} />}
             </Field>
-            <PlaceField
+            <PointPicker
+              key={editing ?? 'new'}
               label={t('common.address')}
               text={address}
-              located={!!point}
-              onText={(v) => {
-                setAddress(v);
-                setPoint(null);
-              }}
-              onPick={(p, label) => {
-                setPoint(p);
-                setAddress(label);
-              }}
+              point={point}
+              onText={setAddress}
+              onPoint={setPoint}
             />
             <div className="flex gap-1.5">
               <Button type="submit" className="flex-1">

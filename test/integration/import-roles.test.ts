@@ -116,7 +116,8 @@ describe('stores, delivery windows and settings', () => {
     const account = await signUp(t);
     const stores = await call(t, 'GET', '/api/stores', { cookie: account.cookie });
     const initial = (stores.json as { stores: { id: string; windows: unknown[] }[] }).stores;
-    expect(initial.length).toBeGreaterThanOrEqual(5);
+    // Only the places this business registered itself: nothing is created for it.
+    expect(initial.length).toBe(2);
     expect(initial[0]?.windows).toEqual([]);
 
     const created = await call(t, 'POST', '/api/stores', {

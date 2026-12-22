@@ -144,7 +144,7 @@ reports the same thing nearby or a dispatcher confirms it.
 | `GRAPHHOPPER_URL`, `GRAPHHOPPER_PROFILE`, `GRAPHHOPPER_API_KEY`                          | first engine choice; applies the whole cost scale                        |
 | `VALHALLA_BASE_URL`                                                                      | second choice; excludes blocked areas only                               |
 | `OSRM_BASE_URL`                                                                          | light mode, ranking street alternatives                                  |
-| `FOGOCRUZADO_EMAIL`, `FOGOCRUZADO_PASSWORD`, `FOGOCRUZADO_BASE_URL`, `FOGOCRUZADO_STATE` | enable the Fogo Cruzado events                                           |
+| `FOGO_CRUZADO_EMAIL`, `FOGO_CRUZADO_PASSWORD`, `FOGOCRUZADO_BASE_URL`, `FOGOCRUZADO_STATE` | enable the Fogo Cruzado events                                           |
 | `ISP_CSV_URL`, `DATARIO_FAVELAS_URL`                                                     | override the public data addresses                                       |
 | `RISK_SYNC`, `RISK_BASELINE`                                                             | `off` disables the scheduled sync or the bundled snapshot                |
 | `RISK_STRUCTURAL_FAVELA`                                                                 | structural weight of favela limits (default 0.6, an operating parameter) |

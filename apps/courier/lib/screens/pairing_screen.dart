@@ -9,7 +9,10 @@ import '../state/courier_controller.dart';
 import '../widgets/common.dart';
 
 class PairingScreen extends StatefulWidget {
-  const PairingScreen({super.key});
+  const PairingScreen({super.key, this.adding = false});
+
+  /// Adding one more company on top of the ones already credentialed.
+  final bool adding;
 
   @override
   State<PairingScreen> createState() => _PairingScreenState();
@@ -87,7 +90,8 @@ class _PairingScreenState extends State<PairingScreen> {
       return;
     }
     setState(() => _localError = null);
-    await controller.pairDevice(_code.text.trim(), consent: true);
+    final paired = await controller.pairDevice(_code.text.trim(), consent: true);
+    if (paired && widget.adding && mounted) Navigator.of(context).pop();
   }
 
   Future<void> _editServer() async {
@@ -175,6 +179,8 @@ class _PairingScreenState extends State<PairingScreen> {
                         ),
                       ),
                       const SettingsButtons(compact: true),
+                      if (widget.adding)
+                        const CloseButton(key: Key('closePairing')),
                     ],
                   ),
                 ),
@@ -211,7 +217,14 @@ class _PairingScreenState extends State<PairingScreen> {
                           ],
                         ),
                         const SizedBox(height: 18),
-                        Text(t('pair.title'), style: AppText.displayStyle(context, size: 26)),
+                        if (!widget.adding && controller.accessEnded != null) ...[
+                          AccessEndedNotice(controller: controller),
+                          const SizedBox(height: 10),
+                        ],
+                        Text(
+                          t(widget.adding ? 'company.add' : 'pair.title'),
+                          style: AppText.displayStyle(context, size: 26),
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           t('pair.lead'),

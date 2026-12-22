@@ -3,6 +3,11 @@ import { database, getDb } from '../db/client';
 import { routePoints } from '../domain/routing';
 import type { AppBindings } from '../env';
 import { sha256Hex } from '../lib/crypto';
+import { authMax } from '../auth/service';
+import { allow } from '../lib/rate-limit';
+import { codeWasUsed } from '../services/courier-audit';
+import { ENROLL_LIMIT } from '../services/couriers';
+import { clientIp } from './http';
 import { openSocket } from '../live/notify';
 import { findOrderByPublicToken, pushTrackingOrder, trackingSnapshot } from '../services/tracking';
 
@@ -68,6 +73,10 @@ interface PairingRow {
 pairPublicRoutes.get('/:code', async (c) => {
   const code = c.req.param('code').trim().toUpperCase();
   if (!/^[A-Z0-9]{8}$/.test(code)) return c.json({ error: 'invalid_pairing' }, 404);
+  // Lookups have their own budget, as large as activation: codes must not be guessable.
+  const limit = { ...ENROLL_LIMIT, max: Math.max(ENROLL_LIMIT.max, authMax(c.env)) };
+  if (!(await allow(getDb(c.env), { key: `pair:${clientIp(c)}`, ...limit }, Date.now())))
+    return c.json({ error: 'too_many_attempts' }, 429);
   const hash = await sha256Hex(code);
   const row = await database(c.env)
     .prepare(
@@ -77,8 +86,11 @@ pairPublicRoutes.get('/:code', async (c) => {
     )
     .bind(hash)
     .first<PairingRow>();
-  if (!row || row.state === 'removed' || (row.invite_expires_at ?? 0) < Date.now())
-    return c.json({ error: 'invalid_pairing' }, 404);
+  if (!row || row.state === 'removed' || row.state === 'suspended') {
+    const used = await codeWasUsed(getDb(c.env), hash);
+    return c.json({ error: used ? 'used_pairing' : 'invalid_pairing' }, 404);
+  }
+  if ((row.invite_expires_at ?? 0) < Date.now()) return c.json({ error: 'expired_pairing' }, 404);
   return c.json({
     valid: true,
     business: row.business_name,

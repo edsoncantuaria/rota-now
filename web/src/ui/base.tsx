@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { LOCALES, useI18n } from '../i18n';
+import { api } from '../lib/api';
 import { useTheme } from '../lib/prefs';
 import { onLink } from '../lib/router';
 
@@ -310,10 +311,23 @@ export function ThemeToggle() {
   );
 }
 
-export function Logo({ href = '/', compact = false }: { href?: string; compact?: boolean }) {
+/** Without an explicit target the logo goes home: the board when signed in. */
+export function Logo({ href, compact = false }: { href?: string; compact?: boolean }) {
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    if (href) return;
+    let alive = true;
+    api<{ signedIn: boolean }>('/api/auth/session').then(
+      (session) => alive && setSignedIn(session.signedIn),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [href]);
   return (
     <a
-      href={href}
+      href={href ?? (signedIn ? '/app' : '/')}
       onClick={onLink}
       aria-label="RotaNow"
       className="flex min-h-10 shrink-0 items-center gap-2"

@@ -25,9 +25,16 @@ let tileCount = 0;
 
 /** Address search in the Nominatim dialect: matches by name, “nada” answers empty. */
 const geocode = createServer((request, response) => {
-  const q = (new URL(request.url ?? '/', 'http://x').searchParams.get('q') ?? '').toLowerCase();
-  const found = PLACES.filter((p) => p.name.toLowerCase().includes(q));
+  const url = new URL(request.url ?? '/', 'http://x');
   response.writeHead(200, { 'content-type': 'application/json' });
+  if (url.pathname === '/reverse') {
+    const at = { lat: url.searchParams.get('lat'), lon: url.searchParams.get('lon') };
+    response.end(JSON.stringify({ ...at, display_name: PLACES[2]!.name }));
+    return;
+  }
+  const street = url.searchParams.get('street')?.replace(/^\d+\s+/, '');
+  const q = (street ?? url.searchParams.get('q') ?? '').split(',')[0]!.toLowerCase();
+  const found = PLACES.filter((p) => p.name.toLowerCase().includes(q));
   response.end(
     JSON.stringify(
       found.map((p) => ({ lat: String(p.lat), lon: String(p.lng), display_name: p.name })),

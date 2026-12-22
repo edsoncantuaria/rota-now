@@ -1,15 +1,22 @@
 import { z } from 'zod';
 import { REGION_IDS } from './city';
-import { ORDER_STATUSES } from './orders';
+import { ORDER_STATUSES, VEHICLES } from './orders';
 
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
 
-/** Brazilian phone: 10 or 11 digits (area code + number); +55, spaces, dashes and parentheses are dropped. */
+/**
+ * Brazilian phone: 10 or 11 digits (area code + number); +55, spaces, dashes and parentheses are
+ * dropped. A number typed with "+" and another country code keeps it ("+" and 8 to 15 digits).
+ */
 export const phone = z
   .string()
   .trim()
-  .transform((v) => v.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''))
-  .pipe(z.string().regex(/^[1-9]{2}9?\d{8}$/, 'invalid_phone'));
+  .transform((v) => {
+    const digits = v.replace(/\D/g, '');
+    if (v.startsWith('+') && !digits.startsWith('55')) return `+${digits}`;
+    return digits.replace(/^55(?=\d{10,11}$)/, '');
+  })
+  .pipe(z.string().regex(/^(?:[1-9]{2}9?\d{8}|\+[1-9]\d{7,14})$/, 'invalid_phone'));
 
 const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
@@ -48,7 +55,7 @@ export const orderInput = z
 export const courierInput = z.object({
   name: text(3, 60),
   phone,
-  vehicle: z.enum(['bike', 'moto']),
+  vehicle: z.enum(VEHICLES),
 });
 
 export const assignInput = z.object({
@@ -77,7 +84,17 @@ export const enrollInput = z.object({
     .regex(/^[A-Z0-9]{8}$/, 'invalid_invite'),
   consent: z.literal(true),
   consentVersion: text(1, 20),
+  /** Random id of the app installation; the token only works together with it. */
+  deviceId: text(8, 64),
+  deviceName: z.string().trim().max(80).default(''),
 });
+
+/** What the device says about a fix (docs/app-contract.md). */
+export const gpsEvidence = {
+  isMocked: z.boolean().optional(),
+  accuracyM: z.number().min(0).max(100_000).optional(),
+  provider: z.string().trim().max(20).optional(),
+};
 
 export const pointInput = z.object({
   id: z.string().uuid(),
@@ -85,7 +102,18 @@ export const pointInput = z.object({
   lng,
   accuracy: z.number().min(0).max(5000).optional(),
   at: z.number().int().positive(),
+  ...gpsEvidence,
 });
+
+/** Optional body of a check-in (pickup, en route, arrive): where the device was. */
+export const checkinInput = z
+  .object({
+    lat: lat.optional(),
+    lng: lng.optional(),
+    capturedAt: z.number().int().positive().optional(),
+    ...gpsEvidence,
+  })
+  .refine((v) => (v.lat === undefined) === (v.lng === undefined), { message: 'invalid_data' });
 
 export const positionsInput = z.object({
   points: z.array(pointInput).min(1).max(200),
@@ -96,6 +124,7 @@ export const positionsInput = z.object({
 export const deliverInput = z.object({
   code: z.string().regex(/^\d{4}$/, 'invalid_code'),
   receivedBy: z.string().trim().max(60).default(''),
+  ...gpsEvidence,
   clientMutationId: z.string().trim().min(1).max(100).optional(),
 });
 
@@ -107,6 +136,7 @@ export const podInput = z.object({
   lat,
   lng,
   capturedAt: z.number().int().positive().optional(),
+  ...gpsEvidence,
   clientMutationId: z.string().trim().min(1).max(100).optional(),
 });
 
@@ -256,7 +286,7 @@ export const routePlanInput = z
     items: z.array(planItemInput).max(60).default([]),
     singles: z.array(planSingleInput).max(60).default([]),
     departureAt: z.number().int().positive().optional(),
-    vehicle: z.enum(['bike', 'moto']).optional(),
+    vehicle: z.enum(VEHICLES).optional(),
     name: z.string().trim().max(80).optional(),
     save: z.boolean().optional(),
   })
@@ -283,7 +313,7 @@ export const optimizeInput = z.object({
   end: optimizeStopInput.optional(),
   stops: z.array(optimizeStopInput).min(1).max(120),
   roundtrip: z.boolean().default(false),
-  vehicle: z.enum(['bike', 'moto']).optional(),
+  vehicle: z.enum(VEHICLES).optional(),
 });
 
 export const planAssignInput = z.object({ courierId: z.string().uuid() });

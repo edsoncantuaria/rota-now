@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { circle, type LngLat } from '../lib/geo';
 import { useTheme } from '../lib/prefs';
-import type { AppConfig, LatLng } from '../lib/types';
+import type { AppConfig, LatLng, Vehicle } from '../lib/types';
 import { reducedMotion, syncMarkers, type Held } from './markers';
 import { registerPmtiles, tintStyle } from './style';
 import { drawZones, zoneTooltip } from './zones';
@@ -24,6 +24,12 @@ export interface MapCourier extends LatLng {
   color: string;
   paused?: boolean;
   selected?: boolean;
+  vehicle?: Vehicle;
+  /** Status and last update, read by the marker's label. */
+  status?: string;
+  updated?: string;
+  /** Its GPS is under suspicion. */
+  flagged?: boolean;
 }
 export interface MapLine {
   id: string;
@@ -67,6 +73,8 @@ export interface MapViewProps {
   couriers?: MapCourier[];
   lines?: MapLine[];
   pins?: MapPin[];
+  /** The viewer's own position. */
+  me?: LatLng | null | undefined;
   rings?: MapRing[];
   zones?: MapZone[];
   /** Visible area, reported after the map settles. */
@@ -259,7 +267,7 @@ export function MapView(props: MapViewProps) {
   useEffect(() => {
     const instance = map.current;
     if (instance) syncMarkers(instance, markers.current, props, latest, t);
-  }, [props.stops, props.couriers, props.pins, viewTick, styleTick, t]);
+  }, [props.stops, props.couriers, props.pins, props.me, viewTick, styleTick, t]);
 
   useEffect(() => {
     const instance = map.current;

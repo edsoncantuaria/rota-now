@@ -64,8 +64,11 @@ export async function openBoard(page: Page): Promise<void> {
   await mapReady(page);
 }
 
-/** A new business (with its own stores) signed in on this page. */
-export async function newBusiness(page: Page): Promise<{ email: string; password: string }> {
+/** A new business signed in on this page, with two places it registers itself. */
+export async function newBusiness(
+  page: Page,
+  options: { places?: boolean } = {},
+): Promise<{ email: string; password: string }> {
   const email = `e2e-${randomBytes(4).toString('hex')}@example.com`;
   const password = 'e2e-password-123';
   const res = await page.request.post('/api/auth/register', {
@@ -75,13 +78,19 @@ export async function newBusiness(page: Page): Promise<{ email: string; password
     data: { business: 'E2E Dispatch', name: 'Dana Dispatcher', email, password },
   });
   expect(res.status()).toBe(201);
+  if (options.places !== false)
+    for (const data of [
+      { name: 'Filial Centro', address: 'R. da Carioca, 45', lat: -22.9062, lng: -43.1784 },
+      { name: 'CD Botafogo', address: 'R. Voluntários, 180', lat: -22.9522, lng: -43.1831 },
+    ])
+      expect((await page.request.post('/api/stores', { data })).status()).toBe(201);
   return { email, password };
 }
 
 export interface TestCourier {
   id: string;
   name: string;
-  auth: { authorization: string };
+  auth: { authorization: string; 'x-device-id': string };
 }
 
 /** Invites and enrolls a courier the way the app does, then reports one position. */
@@ -96,11 +105,21 @@ export async function newCourier(
   expect(created.status()).toBe(201);
   const { id, invite } = (await created.json()) as { id: string; invite: string };
   const enrolled = await page.request.post('/api/courier/enroll', {
-    data: { invite, consent: true, consentVersion: '1' },
+    data: {
+      invite,
+      consent: true,
+      consentVersion: '1',
+      deviceId: 'test-phone-1',
+      deviceName: 'Moto G54',
+    },
   });
   expect(enrolled.status()).toBe(201);
   const { token } = (await enrolled.json()) as { token: string };
-  const courier = { id, name, auth: { authorization: `Bearer ${token}` } };
+  const courier = {
+    id,
+    name,
+    auth: { authorization: `Bearer ${token}`, 'x-device-id': 'test-phone-1' },
+  };
   await sendPosition(page.request, courier, at);
   return courier;
 }

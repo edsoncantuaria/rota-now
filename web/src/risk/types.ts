@@ -64,6 +64,8 @@ export interface RiskEvent {
 }
 
 export interface Provider {
+  /** Why a source is off, when the server knows. */
+  reason?: string;
   id: string;
   uf: string[] | 'BR';
   enabled: boolean;

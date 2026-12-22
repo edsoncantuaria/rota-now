@@ -15,6 +15,7 @@ class SyncReport {
     this.pending = 0,
     this.offline = false,
     this.unauthorized = false,
+    this.code,
     this.changed = false,
   });
 
@@ -26,6 +27,9 @@ class SyncReport {
   bool offline;
   bool unauthorized;
   bool changed;
+
+  /// Why the server refused this credential (revoked, suspended, pending_approval, ...).
+  String? code;
 }
 
 /// Offline-first, idempotent queue: positions and actions share one SQLite store.
@@ -46,7 +50,10 @@ class OfflineQueue {
   final String Function() _newId;
   Future<void> _lock = Future<void>.value();
 
-  Future<T> _exclusive<T>(Future<T> Function() task) {
+  static const _blockedCodes = {'suspended', 'pending_approval'};
+
+  /// Runs while no sync is in progress, so a company switch never mixes queues.
+  Future<T> exclusive<T>(Future<T> Function() task) {
     final result = _lock.then((_) => task());
     _lock = result.then<void>((_) {}, onError: (_) {});
     return result;
@@ -83,6 +90,8 @@ class OfflineQueue {
     required double lng,
     double? accuracy,
     required int at,
+    bool isMocked = false,
+    String provider = '',
   }) async {
     final id = _newId();
     await store.enqueuePosition(
@@ -93,6 +102,8 @@ class OfflineQueue {
         accuracy: accuracy,
         at: at,
         createdAt: _now(),
+        isMocked: isMocked,
+        provider: provider,
       ),
     );
     return id;
@@ -123,7 +134,7 @@ class OfflineQueue {
   Future<void> discardPositions() => store.clearPositions();
 
   /// Sends pending actions in order and then GPS batches. Safe to call repeatedly.
-  Future<SyncReport> sync({int? battery}) => _exclusive(() async {
+  Future<SyncReport> sync({int? battery}) => exclusive(() async {
     final report = SyncReport(pending: await pendingCount());
     if (api.token == null) return report;
 
@@ -146,6 +157,11 @@ class OfflineQueue {
         }
         if (failure.status == 401) {
           report.unauthorized = true;
+          report.code = failure.code;
+          break;
+        }
+        if (_blockedCodes.contains(failure.code)) {
+          report.code = failure.code;
           break;
         }
         if (failure.status == 408 || failure.status == 429 || failure.status >= 500) {
@@ -163,7 +179,7 @@ class OfflineQueue {
       }
     }
 
-    if (report.unauthorized) {
+    if (report.unauthorized || report.code != null) {
       report.pending = await pendingCount();
       return report;
     }
@@ -209,6 +225,12 @@ class OfflineQueue {
         }
         if (failure.status == 401) {
           report.unauthorized = true;
+          report.code = failure.code;
+          keepGoing = false;
+          break;
+        }
+        if (_blockedCodes.contains(failure.code)) {
+          report.code = failure.code;
           keepGoing = false;
           break;
         }

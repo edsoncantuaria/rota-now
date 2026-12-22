@@ -21,7 +21,9 @@ test('imports a CSV file, reporting bad rows before creating anything', async ({
   const template = await modal
     .getByRole('link', { name: 'Download template' })
     .getAttribute('href');
-  const header = decodeURIComponent(template!.split(',').slice(1).join(',')).split('\n')[0]!;
+  const header = decodeURIComponent(template!.split(',').slice(1).join(','))
+    .replace('\uFEFF', '')
+    .split('\n')[0]!;
   const row = (values: Record<string, string>) =>
     header
       .split(',')
@@ -29,18 +31,18 @@ test('imports a CSV file, reporting bad rows before creating anything', async ({
       .join(',');
   const good = {
     customer: 'Imported Person',
-    customerPhone: '21988887777',
-    address: 'Rua do Catete 310',
-    region: 'largo',
-    store: stores[0]!.name,
+    phone: '21988887777',
+    address: '"Rua do Catete, 310"',
+    pickup: stores[0]!.name,
   };
-  const csv = [header, row(good), row({ ...good, customer: 'X', customerPhone: '12' })].join('\n');
+  const csv = [header, row(good), row({ ...good, customer: 'X', phone: '12' })].join('\n');
   await modal
     .locator('input[type="file"]')
     .setInputFiles({ name: 'orders.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await modal.getByRole('button', { name: 'Check file' }).click();
   await expect(modal.getByText('1 of 2 rows are ready.')).toBeVisible();
   await expect(modal.getByTestId('import-report')).toContainText('3');
+  await expect(modal.getByTestId('import-report')).toContainText('Invalid phone');
   await expectAccessible(page);
   await modal.getByRole('button', { name: 'Import 1 loads' }).click();
   await expect(modal.getByText('1 loads imported.')).toBeVisible();
@@ -87,8 +89,8 @@ test('a viewer sees everything and can change nothing', async ({ page }) => {
 
 test('stores, team, history and settings panels work', async ({ page }) => {
   await openBoard(page);
-  await openMenu(page, 'Hubs & depots');
-  const stores = page.getByRole('dialog', { name: 'Hubs & depots' });
+  await openMenu(page, 'Depots & pickup points');
+  const stores = page.getByRole('dialog', { name: 'Depots & pickup points' });
   await stores.getByLabel('Name').fill('Dock Nine');
   await stores.getByRole('textbox', { name: 'Address' }).fill('Botafogo');
   await stores.getByRole('textbox', { name: 'Address' }).press('Enter');
@@ -98,7 +100,7 @@ test('stores, team, history and settings panels work', async ({ page }) => {
   await expectAccessible(page);
   await openMenu(page, 'Team');
   await expectAccessible(page);
-  await openMenu(page, 'History');
+  await page.getByRole('button', { name: 'History', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Delivery history' })).toContainText(
     'No delivery in this period.',
   );

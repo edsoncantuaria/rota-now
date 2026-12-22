@@ -1,22 +1,68 @@
 import { type RegionId } from '../domain/city';
+import type { Vehicle } from '../domain/orders';
 
 /** Demo people and places live in Rio de Janeiro; nobody here is a real customer. */
 export type StoreName =
-  'CD Centro' | 'Hub Copacabana' | 'Hub Largo' | 'CD Botafogo' | 'Hub Ipanema';
+  'Filial Centro' | 'CD Botafogo' | 'Depósito Barra' | 'Filial Copacabana' | 'Filial Lapa';
+
+/** Registered places of the demo operation (Rio de Janeiro street addresses). */
+export const DEMO_PLACES: readonly {
+  name: StoreName;
+  kind: 'store' | 'depot';
+  address: string;
+  lat: number;
+  lng: number;
+}[] = [
+  {
+    name: 'Filial Centro',
+    kind: 'store',
+    address: 'R. da Carioca, 45, Centro, Rio de Janeiro',
+    lat: -22.9062,
+    lng: -43.1784,
+  },
+  {
+    name: 'CD Botafogo',
+    kind: 'depot',
+    address: 'R. Voluntários da Pátria, 180, Botafogo, Rio de Janeiro',
+    lat: -22.9522,
+    lng: -43.1831,
+  },
+  {
+    name: 'Filial Copacabana',
+    kind: 'store',
+    address: 'Av. Nossa Senhora de Copacabana, 680, Copacabana, Rio de Janeiro',
+    lat: -22.9689,
+    lng: -43.1865,
+  },
+  {
+    name: 'Filial Lapa',
+    kind: 'store',
+    address: 'R. do Lavradio, 120, Lapa, Rio de Janeiro',
+    lat: -22.9132,
+    lng: -43.1802,
+  },
+  {
+    name: 'Depósito Barra',
+    kind: 'depot',
+    address: 'Av. Ayrton Senna, 3000, Barra da Tijuca, Rio de Janeiro',
+    lat: -22.9689,
+    lng: -43.3575,
+  },
+];
 
 export interface DemoCourier {
   key: string;
   name: string;
-  vehicle: 'bike' | 'moto';
+  vehicle: Vehicle;
   battery: number;
   paused?: boolean;
 }
 
 export const DEMO_COURIERS: DemoCourier[] = [
-  { key: 'marta', name: 'Marta Quintela', vehicle: 'bike', battery: 71 },
+  { key: 'marta', name: 'Marta Quintela', vehicle: 'van', battery: 71 },
   { key: 'davi', name: 'Davi Arantes', vehicle: 'moto', battery: 48 },
-  { key: 'iara', name: 'Iara Monteclaro', vehicle: 'bike', battery: 33 },
-  { key: 'tiago', name: 'Tiago Bellini', vehicle: 'moto', battery: 90, paused: true },
+  { key: 'iara', name: 'Iara Monteclaro', vehicle: 'car', battery: 33 },
+  { key: 'tiago', name: 'Tiago Bellini', vehicle: 'truck', battery: 90, paused: true },
 ];
 
 export type DemoState =
@@ -49,7 +95,7 @@ export interface DemoOrder {
 export const OPEN_ORDERS: DemoOrder[] = [
   {
     customer: 'Helena Moura',
-    store: 'CD Centro',
+    store: 'Filial Centro',
     address: 'R. do Ouvidor, 120, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.905,
@@ -62,7 +108,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Otávio Brandão',
-    store: 'Hub Copacabana',
+    store: 'Filial Copacabana',
     address: 'Av. Atlântica, 1500, Copacabana, Rio de Janeiro',
     region: 'beira',
     lat: -22.967,
@@ -74,7 +120,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Luciana Ferraz',
-    store: 'Hub Largo',
+    store: 'Filial Lapa',
     address: 'R. do Catete, 200, Catete, Rio de Janeiro',
     region: 'largo',
     lat: -22.926,
@@ -99,7 +145,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Maria Aparecida de Albuquerque Nascimento',
-    store: 'Hub Ipanema',
+    store: 'Filial Copacabana',
     address: 'R. Visconde de Pirajá, 550, Ipanema, Rio de Janeiro',
     region: 'beira',
     lat: -22.983,
@@ -111,7 +157,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Rafael Menezes',
-    store: 'Hub Largo',
+    store: 'Filial Lapa',
     address: 'Av. Mem de Sá, 50, Lapa, Rio de Janeiro',
     region: 'largo',
     lat: -22.9125,
@@ -124,7 +170,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Beatriz Campos',
-    store: 'CD Centro',
+    store: 'Filial Centro',
     address: 'Praça XV de Novembro, 10, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.9035,
@@ -137,7 +183,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Diego Farias',
-    store: 'Hub Largo',
+    store: 'Filial Lapa',
     address: 'R. da Lapa, 80, Lapa, Rio de Janeiro',
     region: 'largo',
     lat: -22.911,
@@ -150,7 +196,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Patrícia Leal',
-    store: 'Hub Copacabana',
+    store: 'Filial Copacabana',
     address: 'R. Siqueira Campos, 120, Copacabana, Rio de Janeiro',
     region: 'beira',
     lat: -22.9675,
@@ -165,7 +211,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
 export const DELIVERED_TODAY: DemoOrder[] = [
   {
     customer: 'Bruna Tavares',
-    store: 'CD Centro',
+    store: 'Filial Centro',
     address: 'R. da Assembleia, 77, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.9043,
@@ -178,7 +224,7 @@ export const DELIVERED_TODAY: DemoOrder[] = [
   },
   {
     customer: 'Samuel Pacheco',
-    store: 'Hub Largo',
+    store: 'Filial Lapa',
     address: 'Av. Rio Branco, 12, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.907,
@@ -191,7 +237,7 @@ export const DELIVERED_TODAY: DemoOrder[] = [
   },
   {
     customer: 'Rafael Guedes',
-    store: 'Hub Copacabana',
+    store: 'Filial Copacabana',
     address: 'R. Barata Ribeiro, 590, Copacabana, Rio de Janeiro',
     region: 'beira',
     lat: -22.966,
@@ -217,7 +263,7 @@ export const DELIVERED_TODAY: DemoOrder[] = [
   },
   {
     customer: 'Vinícius Lopes',
-    store: 'Hub Ipanema',
+    store: 'Filial Copacabana',
     address: 'R. Teixeira de Melo, 301, Ipanema, Rio de Janeiro',
     region: 'beira',
     lat: -22.982,
@@ -247,7 +293,7 @@ export interface DemoPast {
 export const DELIVERED_PAST: DemoPast[] = [
   {
     customer: 'Tereza Lacerda',
-    store: 'Hub Largo',
+    store: 'Filial Lapa',
     address: 'R. do Rezende, 77, Lapa, Rio de Janeiro',
     region: 'largo',
     lat: -22.913,
@@ -260,7 +306,7 @@ export const DELIVERED_PAST: DemoPast[] = [
   },
   {
     customer: 'Ivo Camargo',
-    store: 'Hub Ipanema',
+    store: 'Depósito Barra',
     address: 'R. Garcia de Ávila, 530, Leblon, Rio de Janeiro',
     region: 'beira',
     lat: -22.9845,
@@ -273,7 +319,7 @@ export const DELIVERED_PAST: DemoPast[] = [
   },
   {
     customer: 'Nair Ribeiro',
-    store: 'CD Centro',
+    store: 'Filial Centro',
     address: 'R. Uruguaiana, 9, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.904,
@@ -286,7 +332,7 @@ export const DELIVERED_PAST: DemoPast[] = [
   },
   {
     customer: 'Cláudio Tavares',
-    store: 'Hub Copacabana',
+    store: 'Filial Copacabana',
     address: 'Av. Pasteur, 402, Botafogo, Rio de Janeiro',
     region: 'vila',
     lat: -22.951,
@@ -312,7 +358,7 @@ export const DELIVERED_PAST: DemoPast[] = [
   },
   {
     customer: 'Orlando Meireles',
-    store: 'Hub Largo',
+    store: 'Filial Lapa',
     address: 'Av. Rodrigues Alves, 18, Centro, Rio de Janeiro',
     region: 'estacao',
     lat: -22.901,

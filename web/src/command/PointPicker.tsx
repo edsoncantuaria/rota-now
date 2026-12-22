@@ -1,7 +1,8 @@
 import { MapPin } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useConfig } from '../lib/config';
+import { reverseGeocode } from '../lib/geocode';
 import type { LatLng } from '../lib/types';
 import { MapView } from '../map/MapView';
 import { PlaceField } from '../planner/PlaceField';
@@ -23,9 +24,25 @@ export function PointPicker({
   onText: (text: string) => void;
   onPoint: (point: LatLng | null) => void;
 }) {
-  const { t } = useI18n();
+  const { t, errorText } = useI18n();
   const config = useConfig();
   const [onMap, setOnMap] = useState(false);
+  const [approximate, setApproximate] = useState(false);
+  const [problem, setProblem] = useState('');
+  // A point clicked on the map stays where it is while the text is edited.
+  const byHand = useRef(false);
+  const shown = onMap || !!point;
+
+  const clicked = (picked: LatLng) => {
+    byHand.current = true;
+    setApproximate(false);
+    setProblem('');
+    onPoint(picked);
+    reverseGeocode(picked).then(
+      (address) => address && onText(address),
+      (failure) => setProblem(errorText(failure)),
+    );
+  };
 
   return (
     <div>
@@ -33,13 +50,16 @@ export function PointPicker({
         label={label}
         text={text}
         located={!!point}
-        error={error}
+        approximate={approximate}
+        error={error || problem || undefined}
         onText={(next) => {
           onText(next);
           // A pin placed by hand stays while the address is being typed.
-          if (!onMap) onPoint(null);
+          if (!byHand.current) onPoint(null);
         }}
-        onPick={(picked, found) => {
+        onPick={(picked, found, rough) => {
+          byHand.current = false;
+          setApproximate(rough);
           onPoint(picked);
           onText(found.slice(0, 160));
         }}
@@ -54,19 +74,19 @@ export function PointPicker({
             t('new.addressHint')
           )}
         </p>
-        <Button variant="quiet" aria-expanded={onMap} onClick={() => setOnMap((v) => !v)}>
+        <Button variant="quiet" aria-expanded={shown} onClick={() => setOnMap((v) => !v)}>
           <MapPin size={15} />
           {t('place.pickOnMap')}
         </Button>
       </div>
-      {onMap && (
-        <div className="relative mt-1 h-52 overflow-hidden rounded-[3px] border border-line">
+      {shown && (
+        <div className="relative mt-1 h-52 overflow-hidden rounded-[6px] border border-line">
           <MapView
             config={config}
-            onClick={onPoint}
+            onClick={clicked}
             pins={point ? [{ id: 'picked', text: '•', label, ...point }] : []}
             fit={point ? [point] : []}
-            fitKey={point ? 'first' : 'none'}
+            fitKey={point && !byHand.current ? `${point.lat},${point.lng}` : 'by-hand'}
           />
         </div>
       )}

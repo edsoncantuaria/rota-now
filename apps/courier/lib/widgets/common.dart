@@ -755,3 +755,24 @@ class _TextInputDialogState extends State<TextInputDialog> {
     ],
   );
 }
+
+/// Tells the driver why a company disappeared from the app.
+class AccessEndedNotice extends StatelessWidget {
+  const AccessEndedNotice({super.key, required this.controller});
+
+  final CourierController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final ended = controller.accessEnded;
+    if (ended == null) return const SizedBox.shrink();
+    final t = AppStrings.of(context);
+    return NoticeCard(
+      key: const Key('accessEnded'),
+      tone: NoticeTone.danger,
+      title: ended.business.isEmpty ? null : ended.business,
+      message: t.errorText(ended.code),
+      onDismiss: controller.dismissAccessEnded,
+    );
+  }
+}

@@ -6,6 +6,7 @@ import { parseClock } from '../lib/format';
 import type { LatLng, Order, StoreRef } from '../lib/types';
 import { Button, CopyButton, Field, Input, Segmented, Select } from '../ui/base';
 import { Modal } from '../ui/overlay';
+import { isPhone, maskPhone } from '../lib/phone';
 import { PointPicker } from './PointPicker';
 
 interface Region extends LatLng {
@@ -51,8 +52,7 @@ export function NewDelivery({
   const submit = async () => {
     const next: Record<string, string> = {};
     if (form.customer.trim().length < 3) next.customer = t('auth.field.invalid');
-    if (!/^(55)?[1-9]{2}9?\d{8}$/.test(form.customerPhone.replace(/\D/g, '')))
-      next.customerPhone = t('new.invalidPhone');
+    if (!isPhone(form.customerPhone)) next.customerPhone = t('new.invalidPhone');
     if (!point || address.trim().length < 6) next.address = t('new.needPin');
     if (origin === 'adhoc' && (!pickupPoint || pickupAddress.trim().length < 6))
       next.pickup = t('new.needPin');
@@ -155,6 +155,7 @@ export function NewDelivery({
             <Input
               {...f}
               {...bind('customerPhone')}
+              onChange={(e) => setForm((f) => ({ ...f, customerPhone: maskPhone(e.target.value) }))}
               inputMode="tel"
               placeholder="(21) 98888-7777"
             />

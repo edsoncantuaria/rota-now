@@ -7,7 +7,9 @@ import { formatClock, formatDateTime, initials } from '../lib/format';
 import type { Courier, Order, Replay } from '../lib/types';
 import { Button, buttonClass, CopyButton, cx } from '../ui/base';
 import { Drawer, Section, StatusTag, useFeedback } from '../ui/overlay';
+import { maskPhone, telHref } from '../lib/phone';
 import { Chat } from './Chat';
+import { GpsBadges } from './GpsBadges';
 
 interface Pairing {
   code: string;
@@ -93,14 +95,23 @@ export function CourierDrawer({
           )}
           <dl className="grid flex-1 grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
             <dt className="text-soft">{t('common.phone')}</dt>
-            <dd className="num">{courier.phone}</dd>
+            <dd className="num">
+              <a className="underline" href={telHref(courier.phone)}>
+                {maskPhone(courier.phone)}
+              </a>
+            </dd>
             <dt className="text-soft">{t('courier.battery')}</dt>
             <dd className="num">{courier.battery === null ? '—' : `${courier.battery}%`}</dd>
             <dt className="text-soft">{t('courier.lastSeen')}</dt>
             <dd className="num">{courier.lastSeenAt ? formatClock(courier.lastSeenAt) : '—'}</dd>
           </dl>
         </div>
-        {courier.state === 'invited' && <p className="mt-2 text-warn-ink">{t('queue.invited')}</p>}
+        <div className="mt-2">
+          <GpsBadges flags={courier.gpsFlags} />
+        </div>
+        {courier.state !== 'active' && (
+          <p className="mt-2 text-warn-ink">{t(`access.state.${courier.state}`)}</p>
+        )}
         {courier.state === 'active' && !courier.sharing && (
           <p className="mt-2 text-warn-ink">{t('queue.paused')}</p>
         )}
@@ -137,7 +148,7 @@ export function CourierDrawer({
         )}
       </Section>
 
-      {!readOnly && (
+      {!readOnly && courier.state !== 'suspended' && (
         <Section title={t('courier.pairing')}>
           {pairing ? (
             <div className="flex flex-wrap items-center gap-4" data-testid="pairing">

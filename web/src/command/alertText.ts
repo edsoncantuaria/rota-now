@@ -29,6 +29,11 @@ export function alertText(alert: Alert, data: OrdersResponse, t: T): string {
       category: known(`risk.category.${String(alert.data.category)}`, t),
       reason: reasonText(String(alert.data.reason), t),
     });
+  if (alert.type === 'gps_fraud')
+    return t('alerts.gps_fraud', {
+      name: String(alert.data.courierName ?? name),
+      signal: known(`gps.${String(alert.data.signal)}`, t),
+    });
   return t(
     alert.data.kind === 'arrived_pickup' ? 'alerts.geofence_pickup' : 'alerts.geofence_dropoff',
     { label },

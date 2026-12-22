@@ -2,7 +2,8 @@ import maplibregl, { type Map as MapLibre, type Marker } from 'maplibre-gl';
 import type { RefObject } from 'react';
 import type { useI18n } from '../i18n';
 import { bearing, cluster, interpolate } from '../lib/geo';
-import type { LatLng } from '../lib/types';
+import type { LatLng, Vehicle } from '../lib/types';
+import { VEHICLE_PATHS } from '../lib/vehicles';
 import type { MapViewProps } from './MapView';
 
 export interface Held {
@@ -26,6 +27,25 @@ const element = (className: string, label: string, onClick?: () => void): HTMLEl
   } else node.setAttribute('role', 'img');
   return node;
 };
+
+function vehicleSvg(vehicle: Vehicle): SVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [name, value] of Object.entries({
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.8',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  }))
+    svg.setAttribute(name, value);
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', VEHICLE_PATHS[vehicle]);
+  svg.append(path);
+  return svg;
+}
 
 export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -154,7 +174,16 @@ export function syncMarkers(
     });
   }
   for (const courier of props.couriers ?? []) {
-    const signature = [courier.color, courier.paused, courier.selected, courier.initials].join('|');
+    const signature = [
+      courier.color,
+      courier.paused,
+      courier.selected,
+      courier.initials,
+      courier.vehicle,
+      courier.status,
+      courier.updated,
+      courier.flagged,
+    ].join('|');
     const previous = held_.get(`courier:${courier.id}`);
     const heading =
       previous && (previous.at.lat !== courier.lat || previous.at.lng !== courier.lng)
@@ -167,14 +196,35 @@ export function syncMarkers(
       () => {
         const node = element(
           '',
-          t('map.courier', { name: courier.name }),
+          [
+            t('map.courier', { name: courier.name }),
+            courier.vehicle && t(`vehicle.${courier.vehicle}`),
+            courier.status,
+            courier.updated,
+          ]
+            .filter(Boolean)
+            .join(' · '),
           latest.current.onCourier && (() => latest.current.onCourier?.(courier.id)),
         );
         const disc = document.createElement('span');
-        disc.className = `mk-courier ${courier.paused ? 'is-paused' : ''} ${courier.selected ? 'is-selected' : ''}`;
+        disc.className = [
+          'mk-courier',
+          courier.paused ? 'is-paused' : '',
+          courier.selected ? 'is-selected' : '',
+          courier.flagged ? 'is-flagged' : '',
+        ].join(' ');
         disc.style.setProperty('--mk', courier.color);
-        disc.append(courier.initials, document.createElement('i'));
+        disc.append(
+          courier.vehicle ? vehicleSvg(courier.vehicle) : courier.initials,
+          document.createElement('i'),
+        );
         node.append(disc);
+        if (courier.updated) {
+          const tag = document.createElement('span');
+          tag.className = 'mk-tag';
+          tag.textContent = `${courier.initials} · ${courier.updated}`;
+          node.append(tag);
+        }
         node.dataset.testid = 'map-courier';
         node.style.zIndex = '3';
         return node;
@@ -200,6 +250,16 @@ export function syncMarkers(
       return node;
     });
   }
+  if (props.me)
+    place('me', props.me, 'me', () => {
+      const node = element('', t('map.you'));
+      const dot = document.createElement('span');
+      dot.className = 'mk-me';
+      node.append(dot);
+      node.dataset.testid = 'map-me';
+      node.style.zIndex = '5';
+      return node;
+    });
   for (const [key, held] of held_) {
     if (seen.has(key)) continue;
     if (held.frame) cancelAnimationFrame(held.frame);

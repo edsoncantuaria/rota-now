@@ -1,8 +1,9 @@
+import type { Vehicle } from '../../domain/orders';
 import type { Env } from '../../env';
 import type { LngLat, ScoredZone } from '../types';
 
 export type EngineId = 'graphhopper' | 'valhalla' | 'osrm';
-export type RiskVehicle = 'bike' | 'moto' | 'car' | 'truck';
+export type RiskVehicle = Vehicle;
 
 export interface EngineRoute {
   path: LngLat[];

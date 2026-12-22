@@ -64,6 +64,12 @@ class PrefsStore {
     }
   }
 
+  static const _floatingAskedKey = 'rotanow.floating_asked';
+
+  bool get floatingAsked => _prefs.getBool(_floatingAskedKey) ?? false;
+
+  Future<void> setFloatingAsked() => _prefs.setBool(_floatingAskedKey, true);
+
   Future<void> clearConsent() async {
     await _prefs.remove(_consentVersionKey);
     await _prefs.remove(_consentedAtKey);

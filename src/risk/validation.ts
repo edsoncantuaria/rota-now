@@ -1,3 +1,4 @@
+import { VEHICLES } from '../domain/orders';
 import { z } from 'zod';
 import { DETOUR_CATEGORIES, isReasonOf, type DetourCategory } from './categories';
 import { MANUAL_LEVELS } from './providers/manual-draw';
@@ -10,7 +11,7 @@ export const riskRouteInput = z.object({
     .array(z.object({ lat, lng, label: z.string().trim().max(120).optional() }))
     .min(2)
     .max(25),
-  vehicle: z.enum(['bike', 'moto', 'car', 'truck']).default('moto'),
+  vehicle: z.enum(VEHICLES).default('moto'),
   departAt: z.number().int().positive().optional(),
 });
 

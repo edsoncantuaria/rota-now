@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { ensureBaseline, type BaselineEnv } from '../risk/baseline';
 import { deleteBusinessData } from '../services/account';
 import { DEMO_EMAIL } from '../demo';
-import { STORE_CATALOG } from '../domain/city';
 import { planRoute, routeLengthM, type LatLng } from '../domain/geo';
 import { PROMISE_MS } from '../domain/orders';
 import type { AppDb } from '../db/client';
@@ -20,6 +19,7 @@ import {
   stores,
   users,
 } from '../db/schema';
+import { audit } from '../services/courier-audit';
 import { hashPassword, newId, randomToken, sha256Hex } from '../lib/crypto';
 import { DAY, MINUTE, startOfLocalDay } from '../lib/time';
 import { codeHash } from '../services/orders';
@@ -27,6 +27,7 @@ import {
   DELIVERED_PAST,
   DELIVERED_TODAY,
   DEMO_COURIERS,
+  DEMO_PLACES,
   OPEN_ORDERS,
   type DemoOrder,
   type DemoState,
@@ -281,7 +282,7 @@ async function insertOwner(db: AppDb, now: number): Promise<string> {
 
 async function insertStores(ctx: Ctx): Promise<void> {
   const { db, businessId } = ctx;
-  for (const s of STORE_CATALOG) {
+  for (const s of DEMO_PLACES) {
     const id = newId();
     const at = { lat: s.lat, lng: s.lng };
     await db.insert(stores).values({
@@ -291,6 +292,7 @@ async function insertStores(ctx: Ctx): Promise<void> {
       address: s.address,
       lat: s.lat,
       lng: s.lng,
+      kind: s.kind,
     });
     ctx.storeIds.set(s.name, { id, ...at });
   }
@@ -311,19 +313,25 @@ async function insertCouriers(ctx: Ctx): Promise<void> {
       sharing: !c.paused,
       sharingChangedAt: c.paused ? now - 40 * MINUTE : null,
       deviceTokenHash: await sha256Hex(randomToken()),
+      deviceHash: await sha256Hex(randomToken()),
+      deviceName: 'Demo Android',
+      lastAccessAt: now - (c.paused ? 40 : 1) * MINUTE,
       consentVersion: '1',
       consentedAt: now - 8 * DAY,
       battery: c.battery,
       createdAt: now - 10 * DAY,
     });
     ctx.courierIds.set(c.key, id);
+    await audit(db, { businessId, courierId: id, action: 'created', at: now - 10 * DAY });
+    const paired = { action: 'activated', at: now - 8 * DAY, detail: 'Demo Android' } as const;
+    await audit(db, { businessId, courierId: id, ...paired });
   }
   await db.insert(couriers).values({
     id: newId(),
     businessId,
     name: 'Rui Camargo',
     phone: '21911110000',
-    vehicle: 'bike',
+    vehicle: 'moto',
     state: 'invited',
     inviteHash: await sha256Hex(DEMO_INVITE),
     inviteExpiresAt: now + 7 * DAY,

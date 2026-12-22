@@ -192,3 +192,78 @@ describe('order destination', () => {
     expect(half.status).toBe(400);
   });
 });
+
+/** Nominatim double that knows the street but not the house number, except for number 45. */
+function createStreetDouble(): Server {
+  return createServer((request, response) => {
+    const url = new URL(request.url ?? '/', 'http://x');
+    const street = url.searchParams.get('street') ?? url.searchParams.get('q') ?? '';
+    const row = (house?: string) => ({
+      lat: '-22.925',
+      lon: '-43.176',
+      display_name: 'Rua do Catete, Catete, Rio de Janeiro',
+      address: {
+        road: 'Rua do Catete',
+        ...(house ? { house_number: house } : {}),
+        suburb: 'Catete',
+        city: 'Rio de Janeiro',
+      },
+    });
+    const found = [row(/\b45\b/.test(street) ? '45' : undefined)];
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify(url.pathname === '/reverse' ? row('311') : found));
+  });
+}
+
+describe('house numbers', () => {
+  let t: TestApp;
+  const double = createStreetDouble();
+  beforeAll(async () => {
+    const port = await listen(double);
+    t = await createTestApp({ GEOCODE_URL: `http://127.0.0.1:${port}` });
+  });
+  afterAll(async () => {
+    double.close();
+    await t.dispose();
+  });
+
+  const search = async (cookie: string, path: string) => {
+    const res = await call(t, 'GET', path, { cookie });
+    expect(res.status).toBe(200);
+    return (res.json as unknown as { results: Record<string, unknown>[] }).results[0];
+  };
+
+  it('returns the exact number when the provider has it', async () => {
+    const { cookie } = await signUp(t);
+    const found = await search(cookie, '/api/geocode?q=Rua do Catete, 45, Rio de Janeiro');
+    expect(found).toMatchObject({
+      number: '45',
+      label: 'Rua do Catete, 45, Catete, Rio de Janeiro',
+    });
+    expect(found?.['approximate']).toBeUndefined();
+  });
+
+  it('keeps the typed number and marks the point as approximate', async () => {
+    const { cookie } = await signUp(t);
+    const found = await search(cookie, '/api/geocode?q=Rua do Catete, 310, Rio de Janeiro');
+    expect(found).toMatchObject({
+      approximate: true,
+      label: 'Rua do Catete, 310, Catete, Rio de Janeiro',
+    });
+  });
+
+  it('flags type-ahead suggestions the same way', async () => {
+    const { cookie } = await signUp(t);
+    const found = await search(cookie, '/api/geocode?q=Rua do Catete, 999&suggest=1');
+    expect(found).toMatchObject({
+      approximate: true,
+      label: 'Rua do Catete, 999, Catete, Rio de Janeiro',
+    });
+  });
+
+  it('turns a map click into an address at the clicked point', async () => {
+    const { cookie } = await signUp(t);
+    const found = await search(cookie, '/api/geocode/reverse?lat=-22.9251&lng=-43.1761');
+    expect(found).toMatchObject({ number: '311', lat: -22.9251, lng: -43.1761 });
+  });
+});

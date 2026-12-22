@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { isKey, useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { formatClock, formatDateTime, formatDistance, formatMoney } from '../lib/format';
+import { maskPhone, telHref } from '../lib/phone';
 import type {
   Courier,
   Occurrence,
@@ -140,10 +141,10 @@ export function OrderDrawer({
           <dd>
             <a
               className="num inline-flex items-center gap-1.5 underline"
-              href={`tel:+55${order.customerPhone}`}
+              href={telHref(order.customerPhone)}
             >
               <Phone size={13} />
-              {order.customerPhone}
+              {maskPhone(order.customerPhone)}
             </a>
           </dd>
           {order.note && (

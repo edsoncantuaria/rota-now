@@ -23,12 +23,15 @@ export function RouteCompare({
   readOnly,
   result,
   onResult,
+  auto = false,
 }: {
   stops: CompareStop[];
   vehicle: Vehicle;
   readOnly: boolean;
   result: RiskRoute | null;
   onResult: (result: RiskRoute | null) => void;
+  /** Compares as soon as the stops are known. */
+  auto?: boolean;
 }) {
   const { t, locale, errorText } = useI18n();
   const { toast } = useFeedback();
@@ -40,6 +43,7 @@ export function RouteCompare({
   useEffect(() => {
     onResult(null);
     setProblem('');
+    if (auto && stops.length >= 2 && stops.length <= MAX_STOPS) void compare();
     return () => onResult(null);
   }, [signature]);
 

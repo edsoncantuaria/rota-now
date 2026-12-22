@@ -31,12 +31,14 @@ describe('translations', () => {
       pt: /(^|[^\p{L}])(nós|nosso|nossa|meu|minha|eu)(?![\p{L}])/iu,
       es: /(^|[^\p{L}])(nosotros|nuestro|nuestra|yo|mi|mis)(?![\p{L}])/iu,
     };
+    // Button names the product owner asked for: they speak of the person pressing them.
+    const asked = new Set(['location.mine', 'location.use']);
     for (const [name, dictionary] of [
       ['en', en],
       ['pt', pt],
       ['es', es],
     ] as const)
-      for (const [key, text] of Object.entries(dictionary))
+      for (const [key, text] of Object.entries(dictionary).filter(([key]) => !asked.has(key)))
         expect(firstPerson[name].test(text), `${name} ${key}: ${text}`).toBe(false);
   });
 });

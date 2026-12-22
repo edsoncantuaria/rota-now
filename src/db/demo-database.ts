@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
 import { DEMO_EMAIL, isDemo } from '../demo';
 import type { Env } from '../env';
-import { refreshDemo, demoSeedState, demoSeedIsStale } from '../seed/runtime';
+import { refreshDemo, demoSeedState, demoSeedIsStale, demoSeedIsCurrent } from '../seed/runtime';
 import { users } from './schema';
 import { getDb } from './client';
 import { MIGRATIONS } from './migrations';
@@ -104,7 +104,7 @@ export class DemoDatabase extends DurableObject<Env> {
     if (!isDemo(this.env)) return;
     const db = this.db;
     const marker = await demoSeedState(db);
-    if (marker?.startsWith('done:')) {
+    if (demoSeedIsCurrent(marker)) {
       const owner = await db
         .select({ id: users.id })
         .from(users)

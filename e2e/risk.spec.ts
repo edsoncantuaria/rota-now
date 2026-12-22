@@ -60,8 +60,7 @@ test('compares the safe and the fastest route and names what was avoided', async
 
 test('draws a company zone on the map and removes it through the app dialog', async ({ page }) => {
   await openBoard(page);
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('menuitem', { name: 'Risk zones' }).click();
+  await page.getByRole('button', { name: 'Risk', exact: true }).click();
   await page.getByLabel('Show risk zones').check();
   await page.getByRole('button', { name: 'Draw zone' }).click();
   for (const [x, y] of [
@@ -157,6 +156,9 @@ test('shows a driver detour live, with reason, note and point on the map', async
 });
 
 test('guides a new account through the first three steps', async ({ page }) => {
+  // A fresh account: nothing registered yet.
+  await page.context().clearCookies();
+  await newBusiness(page, { places: false });
   await openBoard(page);
   const list = page.getByTestId('checklist');
   await expect(list).toContainText('0/3');

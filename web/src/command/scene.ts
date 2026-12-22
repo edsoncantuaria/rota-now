@@ -1,5 +1,5 @@
 import type { useI18n } from '../i18n';
-import { initials } from '../lib/format';
+import { formatClock, initials } from '../lib/format';
 import type { LngLat } from '../lib/geo';
 import type { Alert, LatLng, Order, OrdersResponse, Replay } from '../lib/types';
 import type { MapCourier, MapLine, MapPin, MapRing, MapStop } from '../map/MapView';
@@ -79,6 +79,10 @@ export function buildScene({
       color: routes.find((r) => r.courierId === c.id)?.color ?? '#0a7b5a',
       paused: !c.sharing,
       selected: selection?.id === c.id,
+      vehicle: c.vehicle,
+      status: t(c.sharing ? 'map.sharing' : 'queue.paused'),
+      updated: formatClock(c.position!.at),
+      flagged: c.gpsFlags.length > 0,
       lat: c.position!.lat,
       lng: c.position!.lng,
     }));
@@ -205,6 +209,6 @@ export function buildScene({
         ...order.dest,
       });
   }
-  if (focus) pins.push({ id: 'focus', text: '•', label: focus.name, ...focus.point });
+  if (focus?.name) pins.push({ id: 'focus', text: '•', label: focus.name, ...focus.point });
   return { stops, lines, pins, rings, couriers: pinsCouriers };
 }

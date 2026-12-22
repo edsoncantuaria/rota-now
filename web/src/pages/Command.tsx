@@ -1,7 +1,8 @@
-import { ListTodo, Route } from 'lucide-react';
+import { ListTodo, LocateFixed } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AccessPanel } from '../command/AccessPanel';
 import { AlertsPanel } from '../command/Alerts';
-import { CommandBar, type Filter, type Panel } from '../command/CommandBar';
+import { CommandBar, type Panel } from '../command/CommandBar';
 import { CourierDrawer } from '../command/CourierDrawer';
 import { HistoryPanel } from '../command/HistoryPanel';
 import { ImportOrders } from '../command/ImportOrders';
@@ -14,7 +15,7 @@ import { frameFor } from '../command/camera';
 import { Queue } from '../command/Queue';
 import { ReplayBar } from '../command/ReplayBar';
 import { isOpen } from '../command/sequence';
-import { matches } from '../command/filters';
+import { matches, type Filter } from '../command/filters';
 import { buildScene } from '../command/scene';
 import { SettingsPanel } from '../command/SettingsPanel';
 import { StoresPanel } from '../command/StoresPanel';
@@ -30,6 +31,7 @@ import { useRiskLayer } from '../risk/useRiskLayer';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { useConfig } from '../lib/config';
+import { requestLocation, useMyLocation } from '../lib/geolocation';
 import { useStoredFlag } from '../lib/prefs';
 import type { LatLng, PlanResult, Replay } from '../lib/types';
 import { MapView } from '../map/MapView';
@@ -42,6 +44,7 @@ import { useFeedback } from '../ui/overlay';
 type Selection = { kind: 'order' | 'courier'; id: string; assign?: boolean } | null;
 
 const emptyPlanner = (): PlannerState => ({
+  step: 1,
   draft: emptyDraft(),
   result: null,
   planId: null,
@@ -60,7 +63,9 @@ export default function Command() {
   const [selection, setSelection] = useState<Selection>(null);
   const [panel, setPanel] = useState<Panel | null>(() => {
     const wanted = new URLSearchParams(location.search).get('panel');
-    return wanted === 'history' || wanted === 'team' || wanted === 'planner' ? wanted : null;
+    return wanted === 'history' || wanted === 'team' || wanted === 'planner' || wanted === 'access'
+      ? wanted
+      : null;
   });
   const [modal, setModal] = useState<'new' | 'import' | 'courier' | null>(null);
   const [palette, setPalette] = useState(false);
@@ -75,6 +80,7 @@ export default function Command() {
   const [drawing, setDrawing] = useState<LatLng[] | null>(null);
   const [labels, setLabels] = useState<LabelSelection | null>(null);
   const risk = useRiskLayer(op.tick);
+  const me = useMyLocation();
 
   useEffect(() => {
     if (panel !== 'risk') setDrawing(null);
@@ -158,7 +164,7 @@ export default function Command() {
       return;
     }
     const draft = draftFromOrders(open, null);
-    setPlanner({ draft, result: null, planId: null, sent: null });
+    setPlanner({ step: 2, draft, result: null, planId: null, sent: null });
     openPanel('planner');
     setSelection(null);
     toast(t('planner.prefilled', { n: open.length }));
@@ -166,7 +172,7 @@ export default function Command() {
     if ('error' in request) return;
     try {
       const result = await api<PlanResult>('/api/routes/plan', { body: request.body });
-      setPlanner((s) => (s.draft === draft ? { ...s, result } : s));
+      setPlanner((s) => (s.draft === draft ? { ...s, step: 3, result } : s));
     } catch (error) {
       toast(errorText(error), 'bad');
     }
@@ -175,7 +181,9 @@ export default function Command() {
   const sketching = drawing !== null;
   const onMapClick = useMemo(() => {
     if (sketching) return (point: LatLng) => setDrawing((points) => [...(points ?? []), point]);
-    return planning && picking ? mapPicker(picking, setPlanner, setPicking) : undefined;
+    return planning && picking
+      ? mapPicker(picking, setPlanner, setPicking, (error) => toast(errorText(error), 'bad'))
+      : undefined;
   }, [sketching, planning, picking]);
 
   const scene = useMemo(
@@ -226,6 +234,7 @@ export default function Command() {
       replay,
       planning,
       planner.result,
+      planner.draft,
       focus,
       selectedOrder?.id,
       selectedCourier?.id,
@@ -244,6 +253,13 @@ export default function Command() {
   };
 
   const show = (point: LatLng, name: string) => setFocus({ point, name, key: Date.now() });
+
+  const locate = async () => {
+    const found = await requestLocation();
+    // The empty name centres the map without adding a second pin over the marker.
+    if (found.point) setFocus({ point: found.point, name: '', key: Date.now() });
+    else toast(t(found.status === 'denied' ? 'location.denied' : 'location.unavailable'), 'bad');
+  };
 
   const padding = useMemo(
     () => ({
@@ -268,13 +284,14 @@ export default function Command() {
 
   return (
     <main className="fixed inset-0 overflow-hidden">
-      <h1 className="sr-only">RotaNow Command Center</h1>
+      <h1 className="sr-only">RotaNow · {t('nav.operation')}</h1>
       <MapView
         config={config}
         stops={scene.stops}
         couriers={scene.couriers}
         lines={overlay.lines}
         pins={overlay.pins}
+        me={me.point}
         rings={scene.rings}
         zones={overlay.zones}
         onView={risk.onView}
@@ -287,14 +304,7 @@ export default function Command() {
       />
 
       <CommandBar
-        filter={filter}
-        counts={counts}
-        onFilter={(f) => {
-          setFilter(f);
-          setTab('orders');
-          setQueueOpen(true);
-          if (planning) openPanel(null);
-        }}
+        active={panel}
         live={op.live}
         alertCount={openAlerts.length}
         alertsOpen={alertsOpen}
@@ -307,6 +317,17 @@ export default function Command() {
         onLabels={printLabels}
         readOnly={viewer}
       />
+
+      {!selection && (!panel || planning) && !replay && (
+        <Button
+          className="sheet absolute top-[136px] right-3 z-10 !bg-sheet md:right-4 lg:top-[76px]"
+          aria-label={t('location.mine')}
+          onClick={() => void locate()}
+        >
+          <LocateFixed size={16} />
+          <span className="hidden sm:inline">{t('location.mine')}</span>
+        </Button>
+      )}
 
       {op.failed && (
         <div
@@ -333,6 +354,9 @@ export default function Command() {
           onCourier={(id) => select({ kind: 'courier', id })}
           onAddCourier={() => setModal('courier')}
           onHide={() => setQueueOpen(false)}
+          filter={filter}
+          counts={counts}
+          onFilter={setFilter}
         />
       )}
 
@@ -349,10 +373,6 @@ export default function Command() {
             <ListTodo size={16} />
             {t('queue.show')}
             <span className="num text-soft">{counts.all}</span>
-          </Button>
-          <Button className="sheet !bg-sheet md:hidden" onClick={() => openPanel('planner')}>
-            <Route size={16} />
-            {t('menu.planner')}
           </Button>
         </nav>
       )}
@@ -404,6 +424,7 @@ export default function Command() {
           readOnly={viewer}
           onClose={() => openPanel(null)}
           onChanged={() => void op.refresh()}
+          onLoadOpen={() => void optimize()}
         />
       )}
       {panel === 'history' && (
@@ -420,6 +441,17 @@ export default function Command() {
           onChanged={() => void op.refresh()}
         />
       )}
+      {panel === 'access' && (
+        <AccessPanel
+          readOnly={viewer}
+          tick={op.tick}
+          onClose={() => openPanel(null)}
+          onCourier={(id) => {
+            openPanel(null);
+            select({ kind: 'courier', id });
+          }}
+        />
+      )}
       {panel === 'team' && (
         <TeamPanel admin={op.session?.role === 'admin'} onClose={() => openPanel(null)} />
       )}
@@ -429,6 +461,7 @@ export default function Command() {
 
       {panel === 'risk' && (
         <RiskPanel
+          admin={op.session?.role === 'admin'}
           readOnly={viewer}
           layerOn={risk.on}
           onLayer={risk.setOn}

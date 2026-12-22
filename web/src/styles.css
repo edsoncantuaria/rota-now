@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/plus-jakarta-sans';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
 @import 'maplibre-gl/dist/maplibre-gl.css';
@@ -18,7 +18,7 @@
   --color-warn-ink: var(--warn-ink);
   --color-danger: var(--danger);
   --color-danger-ink: var(--danger-ink);
-  --font-display: 'Instrument Sans Variable', system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
   --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 }
@@ -194,6 +194,51 @@
   }
 }
 
+/* Motion: transform and opacity only; the reduced-motion rule below turns it all off. */
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes pin-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-28px) scale(0.85);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(3px) scale(1.04);
+  }
+  100% {
+    transform: none;
+  }
+}
+.anim-toast {
+  animation: drop-in 260ms var(--ease) both;
+}
+.anim-step {
+  animation: step-in 280ms var(--ease) both;
+}
+.lift {
+  transition:
+    transform 180ms var(--ease),
+    opacity 180ms var(--ease);
+}
+.lift:hover {
+  transform: translateY(-1px);
+}
+.lift[aria-current='true'],
+.lift[aria-pressed='true'] {
+  transform: translateX(2px);
+}
+
 /* Only the three flags of the language picker are bundled. */
 .fi {
   display: inline-block;
@@ -367,6 +412,51 @@
   background: var(--danger);
 }
 
+.mk-pin,
+.mk-me {
+  animation: pin-drop 420ms var(--ease) both;
+}
+.mk-courier svg {
+  width: 20px;
+  height: 20px;
+}
+.mk-courier.is-flagged {
+  border-color: var(--danger);
+}
+.mk-tag {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 3px;
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 600 10px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mk-me {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--select);
+  border: 3px solid #fff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.4);
+}
+.mk-me::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  border: 2px solid var(--select);
+  animation: ping-ring 1.8s var(--ease) infinite;
+}
+
 input[type='range'].scrub {
   appearance: none;
   background: transparent;
@@ -409,7 +499,8 @@ input[type='range'].scrub::-moz-range-thumb {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  .mk-halo::after {
+  .mk-halo::after,
+  .mk-me::after {
     opacity: 0.8;
   }
 }

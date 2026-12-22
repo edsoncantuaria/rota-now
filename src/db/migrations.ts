@@ -8,6 +8,8 @@ import m0004 from '../../migrations/0004_recipient_code.sql';
 import m0005 from '../../migrations/0005_risk.sql';
 import m0006 from '../../migrations/0006_company_logo.sql';
 import m0007 from '../../migrations/0007_demo_state.sql';
+import m0008 from '../../migrations/0007_gps_antifraud.sql';
+import m0009 from '../../migrations/0008_courier_credentials.sql';
 
 export interface Migration {
   name: string;
@@ -23,4 +25,6 @@ export const MIGRATIONS: Migration[] = [
   { name: '0005_risk.sql', sql: m0005 },
   { name: '0006_company_logo.sql', sql: m0006 },
   { name: '0007_demo_state.sql', sql: m0007 },
+  { name: '0007_gps_antifraud.sql', sql: m0008 },
+  { name: '0008_courier_credentials.sql', sql: m0009 },
 ];

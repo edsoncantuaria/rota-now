@@ -70,14 +70,14 @@ export const forgetToken = (): void => {
 };
 
 async function login(ctx: ProviderContext): Promise<string> {
-  const key = `${base(ctx.env)}|${ctx.env.FOGOCRUZADO_EMAIL}`;
+  const key = `${base(ctx.env)}|${ctx.env.FOGO_CRUZADO_EMAIL}`;
   if (cached?.key === key && cached.expiresAt > ctx.now + 60_000) return cached.value;
   const response = await ctx.fetch(`${base(ctx.env)}/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      email: ctx.env.FOGOCRUZADO_EMAIL,
-      password: ctx.env.FOGOCRUZADO_PASSWORD,
+      email: ctx.env.FOGO_CRUZADO_EMAIL,
+      password: ctx.env.FOGO_CRUZADO_PASSWORD,
     }),
   });
   if (!response.ok) throw new Error(`Fogo Cruzado login answered ${response.status}`);
@@ -112,7 +112,7 @@ export const fogoCruzado: RiskDataProvider = {
   uf: ['RJ', 'PE', 'BA', 'PA'],
   intervalMs: 10 * 60_000,
   status: (env) =>
-    env.FOGOCRUZADO_EMAIL && env.FOGOCRUZADO_PASSWORD
+    env.FOGO_CRUZADO_EMAIL && env.FOGO_CRUZADO_PASSWORD
       ? { enabled: true }
       : { enabled: false, reason: 'missing_credentials' },
   async fetchEvents(ctx) {

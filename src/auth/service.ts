@@ -1,8 +1,7 @@
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { STORE_CATALOG } from '../domain/city';
 import type { AppDb } from '../db/client';
-import { businesses, passwordResets, sessions, stores, users } from '../db/schema';
+import { businesses, passwordResets, sessions, users } from '../db/schema';
 import { DEMO_EMAIL } from '../demo';
 import type { Env, SessionUser } from '../env';
 import { hashPassword, newId, randomToken, sha256Hex, verifyPassword } from '../lib/crypto';
@@ -71,17 +70,6 @@ export async function register(
     passwordHash: await hashPassword(input.password),
     createdAt: now,
   });
-  await db.insert(stores).values(
-    STORE_CATALOG.map((s) => ({
-      id: newId(),
-      businessId,
-      name: s.name,
-      address: s.address,
-      lat: s.lat,
-      lng: s.lng,
-      origin: 'starter',
-    })),
-  );
   return { token: await startSession(db, userId, now) };
 }
 

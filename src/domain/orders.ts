@@ -15,15 +15,25 @@ export const ORDER_STATUSES = [
 export type StoredStatus = (typeof ORDER_STATUSES)[number];
 /** What the board shows: "late" is an active order past its promised time. */
 export type ShownStatus = StoredStatus | 'late';
-export type Vehicle = 'bike' | 'moto';
+/** Fleet offered to new drivers. */
+export const FLEET = ['truck', 'van', 'car', 'moto'] as const;
+/** `bike` is legacy data: still read and accepted by the API, no longer offered in the UI. */
+export const VEHICLES = [...FLEET, 'bike'] as const;
+export type Vehicle = (typeof VEHICLES)[number];
 
 /** Promised delivery window counted from the moment the order is created. */
 export const PROMISE_MS = 30 * MINUTE;
 /** Orders a courier may carry at once. */
 export const MAX_ACTIVE_PER_COURIER = 3;
 export const CODE_ATTEMPTS = 3;
-/** Average speed per vehicle, meters per minute (15 and 28 km/h). */
-export const SPEED_M_PER_MIN: Record<Vehicle, number> = { bike: 250, moto: 467 };
+/** Average urban speed per vehicle, meters per minute (truck 22, van 26, car/moto 28, bike 15 km/h). */
+export const SPEED_M_PER_MIN: Record<Vehicle, number> = {
+  truck: 367,
+  van: 433,
+  car: 467,
+  moto: 467,
+  bike: 250,
+};
 
 export const ACTIVE_STATUSES = [
   'assigned',

@@ -1,3 +1,4 @@
+import { VEHICLES } from '../domain/orders';
 import { and, asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { routePoints } from '../domain/routing';
@@ -30,7 +31,7 @@ export async function routeFromQuery(c: {
   const rawPoints = c.req.query('points');
   const from = c.req.query('from');
   const to = c.req.query('to');
-  const vehicle = c.req.query('vehicle') === 'bike' ? 'bike' : 'moto';
+  const vehicle = VEHICLES.find((v) => v === c.req.query('vehicle')) ?? 'moto';
   const points: { lat: number; lng: number }[] = [];
   const parsePair = (raw: string): { lat: number; lng: number } | null => {
     const [latRaw, lngRaw] = raw.split(',').map((v) => Number(v.trim()));

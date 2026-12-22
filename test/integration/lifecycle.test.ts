@@ -136,7 +136,7 @@ describe('courier pairing', () => {
     expect(
       (
         await call(t, 'POST', '/api/courier/enroll', {
-          body: { invite: data.code, consent: true, consentVersion: '1' },
+          body: { invite: data.code, consent: true, consentVersion: '1', deviceId: 'test-phone-1' },
           ip: '10.50.0.1',
         })
       ).status,
@@ -145,18 +145,23 @@ describe('courier pairing', () => {
     const next = await call(t, 'POST', `/api/couriers/${id}/pairing`, { cookie: account.cookie });
     const nextData = next.json as unknown as { code: string };
     const withoutConsent = await call(t, 'POST', '/api/courier/enroll', {
-      body: { invite: nextData.code, consent: false, consentVersion: '1' },
+      body: {
+        invite: nextData.code,
+        consent: false,
+        consentVersion: '1',
+        deviceId: 'test-phone-1',
+      },
       ip: '10.50.0.2',
     });
     expect(withoutConsent.status).toBe(400);
     const enrolled = await call(t, 'POST', '/api/courier/enroll', {
-      body: { invite: nextData.code, consent: true, consentVersion: '1' },
+      body: { invite: nextData.code, consent: true, consentVersion: '1', deviceId: 'test-phone-1' },
       ip: '10.50.0.3',
     });
     expect(enrolled.status).toBe(201);
     expect((enrolled.json as { token: string }).token).toBeTruthy();
     const reuse = await call(t, 'POST', '/api/courier/enroll', {
-      body: { invite: nextData.code, consent: true, consentVersion: '1' },
+      body: { invite: nextData.code, consent: true, consentVersion: '1', deviceId: 'test-phone-1' },
       ip: '10.50.0.4',
     });
     expect(reuse.status).toBe(400);
@@ -178,7 +183,7 @@ describe('courier pairing', () => {
       .bind(Date.now() - 1000, id)
       .run();
     const expired = await call(t, 'POST', '/api/courier/enroll', {
-      body: { invite: code, consent: true, consentVersion: '1' },
+      body: { invite: code, consent: true, consentVersion: '1', deviceId: 'test-phone-1' },
       ip: '10.51.0.1',
     });
     expect(expired.status).toBe(400);

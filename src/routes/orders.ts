@@ -19,7 +19,9 @@ import {
   unreadCount,
 } from '../services/chat';
 import { historyCsv, historyFor } from '../services/history';
-import { exportOrders, importOrders, ordersCsv } from '../services/imports';
+import { geocodeConfig, searchAddress } from '../services/geocode';
+import { importOrders } from '../services/imports';
+import { exportOrders, ordersCsv } from '../services/orders-export';
 import { listOccurrences, occurrenceAsset } from '../services/occurrences';
 import { loadContext, toCourierDto, toOrderDetail, toOrderDto } from '../services/order-dto';
 import { paymentSummary } from './payments';
@@ -55,7 +57,9 @@ orderRoutes.get('/', async (c) => {
   return c.json({
     now,
     orders: rows.map((o) => toOrderDto(o, ctx, now)),
-    couriers: [...ctx.couriers.values()].filter((x) => x.state !== 'removed').map(toCourierDto),
+    couriers: [...ctx.couriers.values()]
+      .filter((x) => x.state !== 'removed')
+      .map((x) => toCourierDto(x, ctx.gpsFlags)),
     // One-off pickups belong to their delivery only, not to the list of places.
     stores: [...ctx.stores.values()]
       .filter((s) => s.kind !== 'adhoc' && s.active === 1)
@@ -122,6 +126,10 @@ orderRoutes.post('/import', async (c) => {
     body.data.data,
     body.data.dryRun,
     Date.now(),
+    async (address) => {
+      const [found] = (await searchAddress(geocodeConfig(c.env), address)) ?? [];
+      return found ? { lat: found.lat, lng: found.lng } : null;
+    },
   );
   return c.json(report);
 });

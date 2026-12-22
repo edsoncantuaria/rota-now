@@ -16,6 +16,10 @@ GEOCODE_PROVIDER=
 GEOCODE_URL=
 GEOCODE_TOKEN=
 GEOCODE_CONTACT=
+
+# Local runs and tests only: set to 1 to ignore the network's geolocation in the GPS checks and
+# read it from x-test-ip-* headers. Ignored on demo deployments and non-local APP_URL.
+GEO_TEST_HEADERS=
 # Password-reset e-mail goes straight through SMTP. Without these the /forgot route answers 503.
 SMTP_HOST=
 SMTP_PORT=
@@ -49,8 +53,8 @@ GRAPHHOPPER_URL=
 GRAPHHOPPER_PROFILE=
 GRAPHHOPPER_API_KEY=
 VALHALLA_BASE_URL=
-FOGOCRUZADO_EMAIL=
-FOGOCRUZADO_PASSWORD=
+FOGO_CRUZADO_EMAIL=
+FOGO_CRUZADO_PASSWORD=
 FOGOCRUZADO_BASE_URL=
 FOGOCRUZADO_STATE=
 ISP_CSV_URL=

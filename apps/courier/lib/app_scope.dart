@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'overlay/floating_mode.dart';
 import 'state/app_settings.dart';
 import 'state/courier_controller.dart';
 import 'state/planner_controller.dart';
@@ -13,6 +14,7 @@ class AppScope extends InheritedWidget {
     required this.settings,
     required this.enableMapTiles,
     required this.scannerEnabled,
+    this.floating,
     required super.child,
   });
 
@@ -21,6 +23,9 @@ class AppScope extends InheritedWidget {
   final AppSettingsController settings;
   final bool enableMapTiles;
   final bool scannerEnabled;
+
+  /// Null where the platform has no floating window.
+  final FloatingModeController? floating;
 
   static AppScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();

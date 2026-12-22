@@ -6,6 +6,9 @@ import '../core/i18n.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
+import '../widgets/floating_card.dart';
+import '../widgets/vehicles.dart';
+import 'company_sheet.dart';
 
 class AccountTab extends StatelessWidget {
   const AccountTab({super.key});
@@ -80,7 +83,7 @@ class AccountTab extends StatelessWidget {
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          Icon(Icons.two_wheeler_outlined, size: 16, color: palette.soft),
+                          Icon(vehicleIcon(profile.vehicle), size: 16, color: palette.soft),
                           const SizedBox(width: 6),
                           Text(
                             t('vehicle.${profile.vehicle}'),
@@ -276,7 +279,15 @@ class AccountTab extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
+              const FloatingSetting(),
+              OutlinedButton.icon(
+                key: const Key('openCompanies'),
+                onPressed: () => showCompanySheet(context),
+                icon: const Icon(Icons.apartment_outlined, size: 18),
+                label: Text(t('company.title')),
+              ),
+              const SizedBox(height: 8),
               OutlinedButton.icon(
                 key: const Key('leaveButton'),
                 onPressed: () => _leave(context),

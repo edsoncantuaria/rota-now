@@ -1,23 +1,22 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// The device token lives in the platform keystore.
-abstract class TokenStore {
-  Future<String?> read();
+/// Small key/value store backed by the platform keystore.
+abstract class SecretStore {
+  Future<String?> get(String key);
 
-  Future<void> write(String? token);
+  Future<void> set(String key, String? value);
 }
 
-class SecureTokenStore implements TokenStore {
-  const SecureTokenStore();
+class SecureSecretStore implements SecretStore {
+  const SecureSecretStore();
 
-  static const _key = 'rotanow.device_token';
   static const _storage = FlutterSecureStorage();
 
   @override
-  Future<String?> read() => _storage.read(key: _key);
+  Future<String?> get(String key) => _storage.read(key: key);
 
   @override
-  Future<void> write(String? token) => token == null
-      ? _storage.delete(key: _key)
-      : _storage.write(key: _key, value: token);
+  Future<void> set(String key, String? value) => value == null
+      ? _storage.delete(key: key)
+      : _storage.write(key: key, value: value);
 }

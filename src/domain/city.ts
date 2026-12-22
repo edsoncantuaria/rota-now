@@ -63,45 +63,6 @@ export const REGIONS = REGION_POINTS;
 export type RegionId = keyof typeof REGION_POINTS;
 export const REGION_IDS = Object.keys(REGION_POINTS) as [RegionId, ...RegionId[]];
 
-/** Partner stores every new business starts with (Rio de Janeiro street addresses). */
-export const STORE_CATALOG: readonly {
-  name: string;
-  address: string;
-  lat: number;
-  lng: number;
-}[] = [
-  {
-    name: 'CD Centro',
-    address: 'R. da Carioca, 45, Centro, Rio de Janeiro',
-    lat: -22.9062,
-    lng: -43.1784,
-  },
-  {
-    name: 'Hub Copacabana',
-    address: 'Av. Nossa Senhora de Copacabana, 680, Copacabana, Rio de Janeiro',
-    lat: -22.9689,
-    lng: -43.1865,
-  },
-  {
-    name: 'Hub Largo',
-    address: 'R. do Lavradio, 120, Lapa, Rio de Janeiro',
-    lat: -22.9132,
-    lng: -43.1802,
-  },
-  {
-    name: 'CD Botafogo',
-    address: 'R. Voluntários da Pátria, 180, Botafogo, Rio de Janeiro',
-    lat: -22.9522,
-    lng: -43.1831,
-  },
-  {
-    name: 'Hub Ipanema',
-    address: 'R. Visconde de Pirajá, 320, Ipanema, Rio de Janeiro',
-    lat: -22.9838,
-    lng: -43.2096,
-  },
-];
-
 export function regionPoint(region: RegionId): LatLng {
   const point = REGION_POINTS[region];
   return { lat: point.lat, lng: point.lng };

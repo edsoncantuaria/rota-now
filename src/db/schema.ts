@@ -106,13 +106,20 @@ export const couriers = sqliteTable(
     name: text('name').notNull(),
     phone: text('phone').notNull().default(''),
     vehicle: text('vehicle').notNull(),
-    /** invited → active (after enrolment + consent) → removed. */
+    /**
+     * invited → active (after enrolment + consent) → removed. The company can also move it to
+     * suspended or revoked; a code redeemed on another phone waits as pending until approved.
+     */
     state: text('state').notNull().default('invited'),
     sharing: integer('sharing', { mode: 'boolean' }).notNull().default(true),
     sharingChangedAt: integer('sharing_changed_at'),
     inviteHash: text('invite_hash'),
     inviteExpiresAt: integer('invite_expires_at'),
     deviceTokenHash: text('device_token_hash'),
+    /** Installation the token belongs to; requests from any other one are refused. */
+    deviceHash: text('device_hash'),
+    deviceName: text('device_name').notNull().default(''),
+    lastAccessAt: integer('last_access_at'),
     consentVersion: text('consent_version'),
     consentedAt: integer('consented_at'),
     /** Courier photo, base64, type sniffed from the bytes at upload (src/lib/photo.ts). */
@@ -235,6 +242,8 @@ export const courierTrackPoints = sqliteTable(
     accuracy: real('accuracy'),
     at: integer('at').notNull(),
     receivedAt: integer('received_at').notNull(),
+    isMocked: integer('is_mocked', { mode: 'boolean' }).notNull().default(false),
+    provider: text('provider').notNull().default(''),
   },
   (t) => [
     primaryKey({ columns: [t.courierId, t.pointId] }),
@@ -572,3 +581,48 @@ export const demoState = sqliteTable('demo_state', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
 });
+
+/**
+ * GPS anti-fraud signals: one open row per courier and signal. Repeated pings only move
+ * `lastAt`; the dispatcher alert is raised when the row is opened.
+ */
+export const gpsSignals = sqliteTable(
+  'gps_signals',
+  {
+    id: text('id').primaryKey(),
+    businessId: text('business_id').notNull(),
+    courierId: text('courier_id').notNull(),
+    /** mock_gps | ip_mismatch | impossible_speed. */
+    signal: text('signal').notNull(),
+    /** position | checkin | delivery. */
+    source: text('source').notNull().default('position'),
+    firstAt: integer('first_at').notNull(),
+    lastAt: integer('last_at').notNull(),
+    hits: integer('hits').notNull().default(1),
+    data: text('data').notNull().default('{}'),
+    resolvedAt: integer('resolved_at'),
+  },
+  (t) => [index('gps_signals_courier_idx').on(t.businessId, t.courierId, t.resolvedAt)],
+);
+
+/** Who invited, activated, approved, suspended or revoked each driver, per company. */
+export const courierAudit = sqliteTable(
+  'courier_audit',
+  {
+    id: text('id').primaryKey(),
+    businessId: text('business_id').notNull(),
+    courierId: text('courier_id').notNull(),
+    action: text('action').notNull(),
+    /** null when the driver acted from the app. */
+    actorUserId: text('actor_user_id'),
+    actorName: text('actor_name').notNull().default(''),
+    at: integer('at').notNull(),
+    detail: text('detail').notNull().default(''),
+    /** Hash of a redeemed code, so a second attempt reads as "already used". */
+    codeHash: text('code_hash'),
+  },
+  (t) => [
+    index('courier_audit_courier_idx').on(t.businessId, t.courierId, t.at),
+    index('courier_audit_code_idx').on(t.codeHash),
+  ],
+);

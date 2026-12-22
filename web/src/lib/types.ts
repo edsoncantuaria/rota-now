@@ -9,7 +9,9 @@ export type Status =
   | 'failed'
   | 'canceled';
 export type ShownStatus = Status | 'late';
-export type Vehicle = 'bike' | 'moto';
+/** 'bike' is legacy data only: it stays readable but is no longer offered. */
+export type Vehicle = 'truck' | 'van' | 'car' | 'moto' | 'bike';
+export type GpsSignal = 'mock_gps' | 'ip_mismatch' | 'impossible_speed';
 export type Role = 'admin' | 'dispatcher' | 'viewer';
 
 export interface LatLng {
@@ -22,19 +24,22 @@ export interface LineString {
   coordinates: [number, number][];
 }
 
+export type CourierState = 'invited' | 'pending' | 'active' | 'suspended' | 'revoked' | 'removed';
+
 export interface Courier {
   id: string;
   name: string;
   firstName: string;
   phone: string;
   vehicle: Vehicle;
-  state: 'invited' | 'active' | 'removed';
+  state: CourierState;
   sharing: boolean;
   battery: number | null;
   lastSeenAt: number | null;
   position: (LatLng & { at: number }) | null;
   inviteExpiresAt: number | null;
   photoUrl: string | null;
+  gpsFlags: GpsSignal[];
 }
 
 export type PlaceKind = 'store' | 'depot' | 'fixed';
@@ -124,7 +129,14 @@ export interface Alert {
   id: string;
   orderId: string | null;
   courierId: string | null;
-  type: 'sla_risk' | 'late' | 'geofence' | 'courier_stopped' | 'infeasible_window' | 'detour';
+  type:
+    | 'sla_risk'
+    | 'late'
+    | 'geofence'
+    | 'courier_stopped'
+    | 'infeasible_window'
+    | 'detour'
+    | 'gps_fraud';
   severity: string;
   data: Record<string, unknown>;
   status: 'open' | 'acknowledged' | 'resolved';

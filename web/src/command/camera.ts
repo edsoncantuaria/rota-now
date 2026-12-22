@@ -1,5 +1,6 @@
 import type { Courier, LatLng, Order, OrdersResponse, Replay } from '../lib/types';
 import type { PlannerState } from '../planner/Planner';
+import { draftPlaces } from '../planner/model';
 import { isOpen } from './sequence';
 import type { CourierRoute } from './useOperation';
 
@@ -42,6 +43,13 @@ export function frameFor({
       points: planner.result.stops,
     };
   if (focus) return { key: `focus:${focus.key}`, points: [focus.point] };
+  // Addresses chosen for the plan are framed; points clicked on the map are already in view.
+  const chosen = planner ? draftPlaces(planner.draft).filter((p) => !p.fromMap) : [];
+  if (planner && chosen.length > 0)
+    return {
+      key: `draft:${chosen.map((p) => `${p.lat},${p.lng}`).join('|')}`,
+      points: draftPlaces(planner.draft),
+    };
   if (selectedOrder)
     return {
       key: `order:${selectedOrder.id}`,

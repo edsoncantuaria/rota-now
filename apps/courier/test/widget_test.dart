@@ -151,7 +151,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('pairCode')), 'BADCODE1');
     await tapKey(tester, const Key('validateCode'));
     expect(find.byKey(const Key('pairError')), findsOneWidget);
-    expect(find.textContaining('Invalid or expired pairing code'), findsOneWidget);
+    expect(find.textContaining('Invalid pairing code'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('pairCode')), 'ROTA2026');
     await tapKey(tester, const Key('validateCode'));
@@ -161,7 +161,7 @@ void main() {
 
     await tapKey(tester, const Key('consentCheckbox'));
     await tapKey(tester, const Key('pairButton'));
-    expect(h.tokens.token, 'device-token');
+    expect(h.secrets.token, 'device-token');
     expect(h.controller.consentVersion, '1');
     expect(find.text('RotaNow'), findsWidgets);
     expect(find.byKey(const Key('mapAttribution')), findsOneWidget);
@@ -487,7 +487,7 @@ void main() {
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
     await tester.pumpAndSettle();
-    expect(h.tokens.token, isNull);
+    expect(h.secrets.token, isNull);
     expect(h.backend.mutations.any((m) => m['path'] == '/api/courier/leave'), isTrue);
     expect(find.text('Pareie este aparelho'), findsOneWidget);
   });

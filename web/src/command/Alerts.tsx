@@ -44,7 +44,7 @@ export function AlertsPanel({
     <section
       aria-label={t('alerts.title')}
       data-testid="alerts"
-      className="sheet ticks anim-rise absolute top-[64px] right-2 left-2 z-30 max-h-[70dvh] overflow-auto !bg-sheet md:top-[76px] md:right-4 md:left-auto md:w-[408px]"
+      className="sheet ticks anim-rise absolute top-[120px] right-2 left-2 z-30 max-h-[70dvh] overflow-auto !bg-sheet lg:top-[76px] md:right-4 md:left-auto md:w-[408px]"
     >
       <h2 className="eyebrow border-b border-line px-4 py-3">{t('alerts.title')}</h2>
       {sorted.length === 0 && <p className="p-4 text-soft">{t('alerts.empty')}</p>}
@@ -76,7 +76,7 @@ export function AlertsPanel({
                   {t('alerts.openOrder')}
                 </Button>
               )}
-              {alert.type === 'detour' && (
+              {(alert.type === 'detour' || alert.type === 'gps_fraud') && (
                 <Button
                   onClick={() =>
                     onShow(

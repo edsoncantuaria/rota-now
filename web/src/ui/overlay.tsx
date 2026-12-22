@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../i18n';
 import { Button, CloseButton, cx } from './base';
@@ -136,7 +137,7 @@ export function Drawer({
       }}
       className={cx(
         'sheet ticks anim-drawer absolute z-20 flex flex-col !bg-sheet outline-none',
-        'inset-x-0 bottom-0 max-h-[76dvh] md:top-[76px] md:bottom-8 md:max-h-none md:w-[408px]',
+        'inset-x-0 bottom-0 max-h-[76dvh] md:top-[128px] md:bottom-8 md:max-h-none md:w-[408px] lg:top-[76px]',
         side === 'right' ? 'md:right-4 md:left-auto' : 'md:right-auto md:left-4',
       )}
     >
@@ -202,15 +203,54 @@ export function useFeedback(): Feedback {
   return value;
 }
 
+/** Stays 5 s (8 s for a failure) and waits while the pointer or focus is on it. */
+function ToastCard({ toast, onClose }: { toast: Toast; onClose: (id: number) => void }) {
+  const [held, setHeld] = useState(false);
+  const { t } = useI18n();
+  useEffect(() => {
+    if (held) return;
+    const timer = window.setTimeout(() => onClose(toast.id), toast.tone === 'ok' ? 5000 : 8000);
+    return () => window.clearTimeout(timer);
+  }, [held, toast, onClose]);
+  return (
+    <div
+      role={toast.tone === 'bad' ? 'alert' : 'status'}
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+      className={cx(
+        'anim-toast pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-[6px] border py-1 pr-1 pl-4 text-[13px] font-semibold shadow-lg',
+        toast.tone === 'ok'
+          ? 'border-ink bg-ink text-paper'
+          : 'border-danger bg-danger text-danger-ink',
+      )}
+    >
+      <span className="min-w-0 flex-1 py-1.5">{toast.text}</span>
+      <button
+        type="button"
+        aria-label={t('common.dismiss')}
+        className="grid size-10 shrink-0 place-items-center rounded-[4px] hover:opacity-70"
+        onClick={() => onClose(toast.id)}
+      >
+        <X size={17} />
+      </button>
+    </div>
+  );
+}
+
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [question, setQuestion] = useState<Question | null>(null);
   const next = useRef(0);
+  const dismiss = useCallback(
+    (id: number) => setToasts((list) => list.filter((item) => item.id !== id)),
+    [],
+  );
   const toast = useCallback((text: string, tone: 'ok' | 'bad' = 'ok') => {
     const id = (next.current += 1);
     setToasts((list) => [...list.slice(-2), { id, text, tone }]);
-    window.setTimeout(() => setToasts((list) => list.filter((item) => item.id !== id)), 4200);
   }, []);
   const confirm = useCallback(
     (ask: Omit<Question, 'resolve'>) =>
@@ -227,20 +267,11 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-3 bottom-20 z-[60] flex flex-col items-center gap-2 md:bottom-10"
+        data-testid="toasts"
+        className="pointer-events-none fixed inset-x-3 top-[124px] z-[100] flex flex-col items-center gap-2 lg:top-[76px]"
       >
         {toasts.map((item) => (
-          <div
-            key={item.id}
-            className={cx(
-              'anim-rise rounded-[3px] border px-4 py-2.5 text-[13px] font-semibold shadow-lg',
-              item.tone === 'ok'
-                ? 'border-ink bg-ink text-paper'
-                : 'border-danger bg-danger text-danger-ink',
-            )}
-          >
-            {item.text}
-          </div>
+          <ToastCard key={item.id} toast={item} onClose={dismiss} />
         ))}
       </div>
       {question && (

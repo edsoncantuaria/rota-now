@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:rotanow_courier/data/api.dart';
+import 'package:rotanow_courier/data/device_platform.dart';
 import 'package:rotanow_courier/data/external_nav.dart';
 import 'package:rotanow_courier/data/local_store.dart';
 import 'package:rotanow_courier/data/location.dart';
@@ -31,6 +32,40 @@ class MemoryLocalStore implements LocalStore {
 
   @override
   Future<void> close() async {}
+
+  /// Data of the companies not currently open.
+  final Map<String, List<Object>> scopes = {};
+  String scope = '';
+
+  List<Object> _snapshot() => [
+    [...actions],
+    [...positions],
+    [...batches],
+    {...cache},
+    [...events],
+  ];
+
+  @override
+  Future<void> useScope(String next) async {
+    if (next == scope) return;
+    scopes[scope] = _snapshot();
+    scope = next;
+    final saved = scopes.remove(next);
+    actions.clear();
+    positions.clear();
+    batches.clear();
+    cache.clear();
+    events.clear();
+    if (saved == null) return;
+    actions.addAll(saved[0] as List<Map<String, Object?>>);
+    positions.addAll(saved[1] as List<Map<String, Object?>>);
+    batches.addAll(saved[2] as List<Map<String, Object?>>);
+    cache.addAll(saved[3] as Map<String, String>);
+    events.addAll(saved[4] as List<Map<String, Object?>>);
+  }
+
+  @override
+  Future<void> deleteScope(String scope) async => scopes.remove(scope);
 
   @override
   Future<void> enqueueAction(PendingAction action) async {
@@ -117,6 +152,8 @@ class MemoryLocalStore implements LocalStore {
       'accuracy': position.accuracy,
       'at': position.at,
       'created_at': position.createdAt,
+      'is_mocked': position.isMocked ? 1 : 0,
+      'provider': position.provider,
     });
   }
 
@@ -204,14 +241,37 @@ class MemoryLocalStore implements LocalStore {
   }
 }
 
-class MemoryTokens implements TokenStore {
-  String? token;
+class MemorySecrets implements SecretStore {
+  final Map<String, String> values = {};
+
+  /// Token of the selected company, as the app would send it.
+  String? get token {
+    final raw = values['rotanow.credentials'];
+    if (raw == null) return values['rotanow.device_token'];
+    final items = jsonDecode(raw) as List<dynamic>;
+    final selected = values['rotanow.selected'];
+    for (final item in items.cast<Map<String, dynamic>>()) {
+      if (item['id'] == selected) return item['token'] as String;
+    }
+    return (items.first as Map<String, dynamic>)['token'] as String;
+  }
 
   @override
-  Future<String?> read() async => token;
+  Future<String?> get(String key) async => values[key];
 
   @override
-  Future<void> write(String? value) async => token = value;
+  Future<void> set(String key, String? value) async =>
+      value == null ? values.remove(key) : values[key] = value;
+}
+
+class FakeDeviceInfo implements DeviceInfo {
+  const FakeDeviceInfo();
+
+  @override
+  Future<String> name() async => 'Test Phone';
+
+  @override
+  Future<String> locationProvider() async => 'fused';
 }
 
 class FakeLocation implements LocationSource {
@@ -222,8 +282,10 @@ class FakeLocation implements LocationSource {
   int settingsOpened = 0;
   final _controller = StreamController<Fix>.broadcast();
 
-  void emit(double lat, double lng, {double accuracy = 5, required int at}) {
-    _controller.add(Fix(GeoPoint(lat, lng), accuracy, at));
+  void emit(double lat, double lng, {double accuracy = 5, required int at, bool isMocked = false}) {
+    _controller.add(
+      Fix(GeoPoint(lat, lng), accuracy, at, isMocked: isMocked, provider: 'fused'),
+    );
   }
 
   @override
@@ -346,7 +408,42 @@ http.Response jsonResponse(Object body, [int status = 200]) => http.Response.byt
 );
 
 /// Stateful in-memory server for controller and widget tests.
+class FakeCompany {
+  const FakeCompany(this.token, this.courierId, this.business);
+
+  final String token;
+  final String courierId;
+  final String business;
+}
+
 class FakeBackend {
+  /// Activation code to company.
+  final Map<String, FakeCompany> companies = {
+    'ROTA2026': const FakeCompany('device-token', 'c1', 'Ciclo Centro'),
+    'SUL20261': const FakeCompany('south-token', 'c2', 'Rota Sul'),
+  };
+
+  /// Token to the reason the company refuses it: revoked, suspended or pending_approval.
+  final Map<String, String> standing = {};
+  String? codeError;
+  bool mockBlocked = false;
+
+  static Map<String, dynamic> emptyHome(FakeCompany company) => {
+    'business': company.business,
+    'courier': {
+      'id': company.courierId,
+      'name': 'Rui Alves',
+      'firstName': 'Rui',
+      'phone': '21999990000',
+      'vehicle': 'van',
+      'state': 'active',
+      'sharing': true,
+      'sharingChangedAt': 1700000000000,
+    },
+    'orders': const <Object>[],
+    'stats': {'deliveries': 0, 'avgMinutes': null, 'distanceM': 0},
+  };
+
   bool offline = false;
   bool forcePositionsOfflineOnce = false;
   bool rejectIssuePhoto = false;
@@ -660,28 +757,49 @@ class FakeBackend {
         'body': body,
         'mutationId': request.headers['x-client-mutation-id'],
         'authorization': request.headers['authorization'],
+        'device': request.headers['x-device-id'],
       };
       mutations.add(mutation);
     }
 
     if (path.startsWith('/api/pair/')) {
-      final code = path.substring('/api/pair/'.length);
-      if (code != 'ROTA2026') return jsonResponse({'error': 'invalid_pairing'}, 404);
+      final company = companies[path.substring('/api/pair/'.length)];
+      if (company == null) return jsonResponse({'error': 'invalid_pairing'}, 404);
       return jsonResponse({
         'valid': true,
-        'business': 'Ciclo Centro',
+        'business': company.business,
         'courierName': 'Rui Alves',
         'expiresAt': 1800000000000,
       });
     }
     if (path == '/api/courier/enroll') {
-      if (body['invite'] != 'ROTA2026' || body['consent'] != true) {
+      final company = companies[body['invite']];
+      if (codeError != null) return jsonResponse({'error': codeError!}, 400);
+      if (company == null || body['consent'] != true) {
         return jsonResponse({'error': 'invalid_invite'}, 400);
       }
-      return jsonResponse({'token': 'device-token'}, 201);
+      return jsonResponse({
+        'token': company.token,
+        'courierId': company.courierId,
+        'courierName': 'Rui Alves',
+        'business': company.business,
+        'state': standing[company.token] == 'pending_approval' ? 'pending' : 'active',
+      }, 201);
     }
-    if (unauthorized || request.headers['authorization'] != 'Bearer device-token') {
+    final bearer = request.headers['authorization']?.replaceFirst('Bearer ', '');
+    final company = companies.values.where((c) => c.token == bearer).firstOrNull;
+    if (unauthorized || company == null) {
       return jsonResponse({'error': 'unauthenticated'}, 401);
+    }
+    final refused = standing[company.token];
+    if (refused != null) {
+      return jsonResponse({'error': refused}, refused == 'revoked' ? 401 : 403);
+    }
+    if (mockBlocked && path.endsWith('/pod')) return jsonResponse({'error': 'mock_gps'}, 409);
+    if (company.token != 'device-token') {
+      // The second company has its own, empty, operation.
+      if (path == '/api/courier/me') return jsonResponse(emptyHome(company));
+      if (path == '/api/courier/route') return jsonResponse({'plan': null});
     }
     if (path == '/api/courier/detours') {
       final repeated = detours.any((d) => d['clientId'] == body['clientId']);
@@ -878,7 +996,7 @@ class Harness {
   final FakeBackend backend;
   final String? token;
   late final MemoryLocalStore store;
-  late final MemoryTokens tokens;
+  late final MemorySecrets secrets;
   late final FakeLocation location;
   late final FakeLiveChannel live;
   late final FakeNavigationLauncher launcher;
@@ -902,7 +1020,8 @@ class Harness {
       'rotanow.server': 'http://test.local',
     });
     store = MemoryLocalStore();
-    tokens = MemoryTokens()..token = token;
+    secrets = MemorySecrets();
+    if (token != null) secrets.values['rotanow.device_token'] = token!;
     live = FakeLiveChannel();
     launcher = FakeNavigationLauncher();
     photos = FakePhotoSource();
@@ -913,7 +1032,8 @@ class Harness {
     controller = CourierController(
       api: api,
       store: store,
-      tokens: tokens,
+      secrets: secrets,
+      deviceInfo: const FakeDeviceInfo(),
       prefs: prefs,
       location: location,
       live: live,

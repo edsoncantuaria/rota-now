@@ -11,10 +11,15 @@ import {
 
 async function openPlanner(page: Page): Promise<Locator> {
   await openBoard(page);
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('menuitem', { name: 'Route Planner' }).click();
+  await page.getByRole('button', { name: 'Planner', exact: true }).click();
   return page.getByRole('dialog', { name: 'Route Planner' });
 }
+
+const next = (panel: Locator) => panel.getByRole('button', { name: 'Continue' }).click();
+const calculate = (panel: Locator) =>
+  panel.getByRole('button', { name: 'Calculate best route' }).click();
+const toStep = (panel: Locator, name: string) =>
+  panel.getByRole('button', { name: new RegExp(name) }).click();
 
 /** Types an address in a planner field and picks the first search result. */
 async function place(panel: Locator, field: string, query: string): Promise<void> {
@@ -36,18 +41,20 @@ test.beforeEach(async ({ page }) => {
   await newBusiness(page);
 });
 
-test('round trip A to A with a pickup and delivery pair and a single stop', async ({ page }) => {
+test('walks the three steps: round trip with a pair and a single stop', async ({ page }) => {
   const clean = watch(page);
   const panel = await openPlanner(page);
-  await panel.getByRole('button', { name: 'Calculate best route' }).click();
-  await expect(panel.getByRole('alert')).toHaveText('Set the start point.');
+  await expect(panel.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Add pickup' })).toHaveCount(0);
   await place(panel, 'Start point A', 'Praça XV');
+  await next(panel);
+  await expect(panel.getByRole('button', { name: 'Calculate best route' })).toBeDisabled();
   await panel.getByRole('button', { name: 'Add pair', exact: true }).click();
   await place(panel, 'Pickup 1', 'Rio Branco');
   await place(panel, 'Delivery 1', 'Catete');
   await panel.getByRole('button', { name: 'Add single stop' }).click();
   await place(panel, 'Single stop 1', 'Botafogo');
-  await panel.getByRole('button', { name: 'Calculate best route' }).click();
+  await calculate(panel);
 
   const rows = panel.getByTestId('timeline').getByRole('listitem');
   await expect(rows).toHaveCount(5);
@@ -58,8 +65,8 @@ test('round trip A to A with a pickup and delivery pair and a single stop', asyn
   );
   await expect(panel.getByTestId('plan-totals')).toContainText('km');
   await expect(page.getByTestId('map-pin')).toHaveCount(4);
-  await expect(page.getByTestId('map')).toHaveAttribute('data-lines', '1');
-  expect(Number(await page.getByTestId('map').getAttribute('data-line-points'))).toBeGreaterThan(5);
+  // Safe against fastest is compared without another click.
+  await expect(panel.getByTestId('route-compare')).toContainText('Audit key');
   await expectAccessible(page);
   clean();
 });
@@ -68,33 +75,52 @@ test('ends at B, with a pair placed by clicking the map', async ({ page }) => {
   const panel = await openPlanner(page);
   await place(panel, 'Start point A', 'Praça XV');
   await panel.getByRole('button', { name: 'End at B' }).click();
+  await expect(panel.getByRole('button', { name: 'Continue' })).toBeDisabled();
   await place(panel, 'End point B', 'Botafogo');
+  await next(panel);
   await panel.getByRole('button', { name: 'Add pair on map' }).click();
   await expect(panel.getByRole('status')).toHaveText('Click the map at the pickup');
   await page.mouse.click(900, 420);
   await expect(panel.getByRole('status')).toHaveText('Now click at the delivery');
   await page.mouse.click(1100, 560);
   await expect(panel.getByTestId('pair')).toHaveCount(1);
-  await expect(panel.getByLabel('Delivery 1', { exact: true })).toHaveValue(/^-22\.\d+, -43\.\d+$/);
-  await panel.getByRole('button', { name: 'Calculate best route' }).click();
+  // The clicked point is turned into an address.
+  await expect(panel.getByLabel('Delivery 1', { exact: true })).toHaveValue(/Rua do Catete/);
+  await calculate(panel);
   const rows = panel.getByTestId('timeline').getByRole('listitem');
   await expect(rows.last()).toContainText('Finish');
   await expect(page.getByTestId('map-pin')).toHaveCount(4);
+});
+
+test('keeps the house number and says when the point is approximate', async ({ page }) => {
+  const panel = await openPlanner(page);
+  const start = panel.getByRole('textbox', { name: 'Start point A', exact: true });
+  await start.fill('Rua do Catete, 310, Rio de Janeiro');
+  await start.press('Enter');
+  await panel
+    .getByRole('button', { name: /Rua do Catete, 310/ })
+    .first()
+    .click();
+  await expect(start).toHaveValue(/Rua do Catete, 310/);
+  await expect(panel.getByTestId('approximate')).toBeVisible();
+  await expect(page.getByTestId('map-pin')).toHaveCount(1);
 });
 
 test('time windows show waiting time and name the stop that cannot be met', async ({ page }) => {
   const panel = await openPlanner(page);
   await panel.getByRole('button', { name: 'Time windows' }).click();
   await place(panel, 'Start point A', 'Praça XV');
+  await next(panel);
   await panel.getByRole('button', { name: 'Add pair', exact: true }).click();
   await place(panel, 'Pickup 1', 'Rio Branco');
   await place(panel, 'Delivery 1', 'Catete');
   await panel.getByLabel('Pickup 1: Ready from').fill(clockIn(45));
-  await panel.getByRole('button', { name: 'Calculate best route' }).click();
+  await calculate(panel);
   await expect(panel.getByTestId('timeline')).toContainText(/waits \d+ min/);
 
+  await toStep(panel, 'Stops$');
   await panel.getByLabel('Delivery 1: Due by').fill(clockIn(20));
-  await panel.getByRole('button', { name: 'Calculate best route' }).click();
+  await calculate(panel);
   await expect(panel.getByText('Some windows cannot be met.')).toBeVisible();
   await expect(panel.getByTestId('timeline')).toContainText(
     /Not feasible: arrives \d+ min after the limit/,
@@ -105,9 +131,10 @@ test('saves a plan, sends it to the courier and shows the app receipt', async ({
   const courier = await newCourier(page);
   const panel = await openPlanner(page);
   await place(panel, 'Start point A', 'Praça XV');
+  await next(panel);
   await panel.getByRole('button', { name: 'Add single stop' }).click();
   await place(panel, 'Single stop 1', 'Catete');
-  await panel.getByRole('button', { name: 'Calculate best route' }).click();
+  await calculate(panel);
   await panel.getByRole('button', { name: 'Save plan' }).click();
   await expect(panel.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled();
   await panel.getByRole('button', { name: /^Send to driver/ }).click();
@@ -134,6 +161,7 @@ test('optimize routes loads the open orders into the planner', async ({ page }) 
   await openBoard(page);
   await page.getByRole('button', { name: 'Optimize routes' }).click();
   const panel = page.getByRole('dialog', { name: 'Route Planner' });
-  await expect(panel.getByTestId('pair')).toHaveCount(2);
   await expect(panel.getByTestId('timeline')).toContainText('Second Customer');
+  await toStep(panel, 'Stops$');
+  await expect(panel.getByTestId('pair')).toHaveCount(2);
 });

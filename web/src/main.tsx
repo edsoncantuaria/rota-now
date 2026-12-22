@@ -24,7 +24,7 @@ function Screen() {
   const path = address.split('?')[0]!.replace(/(.)\/+$/, '$1');
   const { t } = useI18n();
   const track = /^\/track\/([^/]+)$/.exec(path);
-  document.title = `RotaNow — ${path === '/app' ? 'Command Center' : track ? t('track.title') : t('landing.eyebrow')}`;
+  document.title = `RotaNow — ${path === '/app' ? t('nav.operation') : track ? t('track.title') : t('landing.eyebrow')}`;
   if (path === '/') return <Landing />;
   if (path === '/app') return <Command />;
   if (track) return <Track token={decodeURIComponent(track[1]!)} />;

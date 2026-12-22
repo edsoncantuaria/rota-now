@@ -43,7 +43,7 @@ function sampleStops(): PlanStop[] {
       waitMs: 9 * 60_000,
       readyFrom: base + 15 * 60_000,
     }),
-    stop(3, 'pickup', 'Hub Copacabana', 27),
+    stop(3, 'pickup', 'Filial Copacabana', 27),
     stop(4, 'dropoff', 'R. do Ouvidor, 120', 38, { dueBy: base + 50 * 60_000, marginMin: 12 }),
     stop(5, 'dropoff', 'R. do Catete, 200', 52, {
       dueBy: base + 45 * 60_000,

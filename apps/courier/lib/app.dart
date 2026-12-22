@@ -6,6 +6,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'app_scope.dart';
 import 'core/i18n.dart';
 import 'core/theme.dart';
+import 'overlay/floating_mode.dart';
+import 'screens/access_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/pairing_screen.dart';
 import 'state/app_settings.dart';
@@ -20,6 +22,7 @@ class RotaNowApp extends StatefulWidget {
     required this.settings,
     this.enableMapTiles = true,
     this.scannerEnabled = true,
+    this.floating,
   });
 
   final CourierController controller;
@@ -27,6 +30,7 @@ class RotaNowApp extends StatefulWidget {
   final AppSettingsController settings;
   final bool enableMapTiles;
   final bool scannerEnabled;
+  final FloatingModeController? floating;
 
   @override
   State<RotaNowApp> createState() => _RotaNowAppState();
@@ -37,6 +41,8 @@ class _RotaNowAppState extends State<RotaNowApp> {
   void initState() {
     super.initState();
     unawaited(widget.controller.boot());
+    final floating = widget.floating;
+    if (floating != null) unawaited(floating.start());
   }
 
   @override
@@ -50,6 +56,7 @@ class _RotaNowAppState extends State<RotaNowApp> {
           settings: widget.settings,
           enableMapTiles: widget.enableMapTiles,
           scannerEnabled: widget.scannerEnabled,
+          floating: widget.floating,
           child: MaterialApp(
             title: 'RotaNow Driver',
             debugShowCheckedModeBanner: false,
@@ -94,6 +101,8 @@ class _RotaNowAppState extends State<RotaNowApp> {
       );
     }
     if (!controller.authenticated) return const PairingScreen();
-    return const HomeShell();
+    if (controller.blocked) return const AccessScreen();
+    // Keyed by company: switching rebuilds every screen state from zero.
+    return HomeShell(key: ValueKey(controller.credentialId));
   }
 }

@@ -1,9 +1,15 @@
 import { BatteryMedium, PanelLeftClose, Plus } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { formatClock, initials } from '../lib/format';
-import type { Courier, Order } from '../lib/types';
+import { formatClock } from '../lib/format';
+import type { Courier, Order, Vehicle } from '../lib/types';
 import { Button, cx, IconButton, Segmented } from '../ui/base';
 import { StatusTag } from '../ui/overlay';
+import { VehicleIcon } from '../ui/VehicleIcon';
+import { FLEET } from '../lib/vehicles';
+import { useState } from 'react';
+import { FilterChips } from './FilterChips';
+import type { Filter } from './filters';
+import { GpsBadges } from './GpsBadges';
 import type { CourierRoute } from './useOperation';
 
 export function Queue({
@@ -20,6 +26,9 @@ export function Queue({
   onCourier,
   onAddCourier,
   onHide,
+  filter,
+  counts,
+  onFilter,
 }: {
   tab: 'orders' | 'couriers';
   onTab: (tab: 'orders' | 'couriers') => void;
@@ -34,13 +43,18 @@ export function Queue({
   onCourier: (id: string) => void;
   onAddCourier: () => void;
   onHide: () => void;
+  filter: Filter;
+  counts: Record<Filter, number>;
+  onFilter: (filter: Filter) => void;
 }) {
   const { t } = useI18n();
+  const [fleet, setFleet] = useState<Vehicle | 'all'>('all');
+  const shownCouriers = couriers.filter((c) => fleet === 'all' || c.vehicle === fleet);
   return (
     <section
       aria-label={t('queue.title')}
       data-testid="queue"
-      className="sheet ticks anim-rise absolute inset-x-0 bottom-0 z-10 flex max-h-[58dvh] flex-col md:top-[76px] md:right-auto md:bottom-8 md:left-4 md:max-h-none md:w-[332px]"
+      className="sheet ticks anim-rise absolute inset-x-0 bottom-0 z-10 flex max-h-[58dvh] flex-col md:top-[128px] md:right-auto md:bottom-8 md:left-4 md:max-h-none md:w-[332px] lg:top-[76px]"
     >
       <div className="flex items-center gap-1 border-b border-line p-1.5">
         <Segmented
@@ -71,6 +85,7 @@ export function Queue({
           <PanelLeftClose size={17} />
         </IconButton>
       </div>
+      {tab === 'orders' && <FilterChips filter={filter} counts={counts} onFilter={onFilter} />}
       <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
         {tab === 'orders' && orders.length === 0 && (
           <li className="p-4 text-soft">{t('queue.emptyOrders')}</li>
@@ -114,11 +129,31 @@ export function Queue({
               </button>
             </li>
           ))}
+        {tab === 'couriers' && couriers.length > 0 && (
+          <li className="flex gap-1 p-1.5">
+            {(['all', ...FLEET] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={fleet === id}
+                aria-label={t(id === 'all' ? 'fleet.all' : `vehicle.${id}`)}
+                title={t(id === 'all' ? 'fleet.all' : `vehicle.${id}`)}
+                onClick={() => setFleet(id)}
+                className={cx(
+                  'lift grid min-h-10 flex-1 place-items-center rounded-[6px] border text-xs font-semibold md:min-h-8',
+                  fleet === id ? 'border-route text-route' : 'border-line text-soft',
+                )}
+              >
+                {id === 'all' ? t('fleet.all') : <VehicleIcon vehicle={id} />}
+              </button>
+            ))}
+          </li>
+        )}
         {tab === 'couriers' && couriers.length === 0 && (
           <li className="p-4 text-soft">{t('queue.emptyCouriers')}</li>
         )}
         {tab === 'couriers' &&
-          couriers.map((courier) => {
+          shownCouriers.map((courier) => {
             const color = routes.find((r) => r.courierId === courier.id)?.color;
             const load = allOrders.filter(
               (o) =>
@@ -138,22 +173,24 @@ export function Queue({
                   )}
                 >
                   <span
-                    className="num grid size-9 shrink-0 place-items-center rounded-full border-[3px] text-xs font-bold"
+                    className="grid size-9 shrink-0 place-items-center rounded-full border-[3px]"
                     style={{ borderColor: color }}
+                    title={t(`vehicle.${courier.vehicle}`)}
                   >
-                    {initials(courier.name)}
+                    <VehicleIcon vehicle={courier.vehicle} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{courier.name}</span>
                     <span className="block truncate text-xs text-soft">
-                      {courier.state === 'invited'
-                        ? t('queue.invited')
+                      {courier.state !== 'active'
+                        ? t(`access.state.${courier.state}`)
                         : !courier.sharing
                           ? t('queue.paused')
                           : courier.position
                             ? `${t('queue.load', { n: load })} · ${formatClock(courier.position.at)}`
                             : t('queue.noSignal')}
                     </span>
+                    <GpsBadges flags={courier.gpsFlags} />
                   </span>
                   {courier.battery !== null && (
                     <span className="num flex items-center gap-1 text-xs text-soft">

@@ -8,6 +8,10 @@ export interface Place {
   readyFrom: string;
   dueBy: string;
   dwell: string;
+  /** Set by a map click: the camera stays where it is. */
+  fromMap?: boolean | undefined;
+  /** Only the street was found; the number is as typed. */
+  approximate?: boolean | undefined;
 }
 
 export interface Pair {
@@ -66,6 +70,16 @@ export const emptyDraft = (): Draft => ({
 export const newId = (): string => Math.random().toString(36).slice(2, 10);
 
 const located = (p: Place): boolean => p.lat !== null && p.lng !== null;
+
+/** Every place of the draft that already has a point. */
+export function draftPlaces(draft: Draft): (Place & LatLng)[] {
+  return [
+    draft.start,
+    ...(draft.endMode === 'end' ? [draft.end] : []),
+    ...draft.pairs.flatMap((p) => [p.pickup, p.dropoff]),
+    ...draft.singles.map((s) => s.place),
+  ].filter((p): p is Place & LatLng => located(p));
+}
 
 export type DraftError =
   'planner.needStart' | 'planner.needStops' | 'planner.needEnd' | 'new.invalidTime';

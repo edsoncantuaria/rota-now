@@ -1,6 +1,9 @@
 import type { Order } from '../lib/types';
-import type { Filter } from './CommandBar';
 import { isOpen } from './sequence';
+
+export type Filter = 'all' | 'pending' | 'moving' | 'late' | 'done';
+
+export const FILTERS: Filter[] = ['all', 'pending', 'moving', 'late', 'done'];
 
 export const CLOSED = ['delivered', 'failed', 'canceled'];
 

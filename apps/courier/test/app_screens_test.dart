@@ -194,6 +194,22 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await pod.dispose();
 
+    final companies = await _pump(tester, language: 'pt');
+    await companies.controller.pairDevice('SUL20261', consent: true);
+    await tester.pumpAndSettle();
+    await _tapKey(tester, const Key('companySwitcher'));
+    await print_('app-empresas');
+    await tester.pumpWidget(const SizedBox());
+    await companies.dispose();
+
+    final waiting = await _pump(tester, language: 'pt');
+    waiting.backend.standing['device-token'] = 'pending_approval';
+    await waiting.controller.refresh();
+    await tester.pumpAndSettle();
+    await print_('app-aguardando');
+    await tester.pumpWidget(const SizedBox());
+    await waiting.dispose();
+
     final account = await _pump(tester);
     await _tapKey(tester, const Key('navAccount'));
     expect(find.text('Account'), findsWidgets);

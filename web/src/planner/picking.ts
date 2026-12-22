@@ -1,15 +1,18 @@
+import { reverseGeocode } from '../lib/geocode';
 import type { LatLng } from '../lib/types';
 import { emptyPlace, newId, placeAt, type Draft, type Place } from './model';
 import type { Picking, PlannerState } from './Planner';
 
 /** Applies a map click to the field that is waiting for a point. */
 function place(draft: Draft, { target, id }: Picking, point: LatLng): Draft {
-  const picked = placeAt(point);
+  const picked = { ...placeAt(point), fromMap: true };
   const move = (current: Place): Place => ({
     ...current,
     lat: point.lat,
     lng: point.lng,
     text: picked.text,
+    fromMap: true,
+    approximate: false,
   });
   switch (target) {
     case 'start':
@@ -39,20 +42,45 @@ function place(draft: Draft, { target, id }: Picking, point: LatLng): Draft {
   }
 }
 
+/** Writes the address of a clicked point into every field still showing its coordinates. */
+function named(draft: Draft, point: LatLng, address: string): Draft {
+  const coordinates = placeAt(point).text;
+  const name = (p: Place): Place =>
+    p.lat === point.lat && p.lng === point.lng && p.text === coordinates
+      ? { ...p, text: address }
+      : p;
+  return {
+    ...draft,
+    start: name(draft.start),
+    end: name(draft.end),
+    pairs: draft.pairs.map((p) => ({ ...p, pickup: name(p.pickup), dropoff: name(p.dropoff) })),
+    singles: draft.singles.map((s) => ({ ...s, place: name(s.place) })),
+  };
+}
+
 export function mapPicker(
   picking: Picking,
   setPlanner: (update: (state: PlannerState) => PlannerState) => void,
   setPicking: (picking: Picking | null) => void,
+  onError: (error: unknown) => void,
 ): (point: LatLng) => void {
   const change = (update: (draft: Draft) => Draft) =>
     setPlanner((s) => ({ ...s, draft: update(s.draft), result: null, planId: null, sent: null }));
+  const describe = (point: LatLng) =>
+    reverseGeocode(point).then((address) => {
+      if (address) setPlanner((s) => ({ ...s, draft: named(s.draft, point, address) }));
+    }, onError);
   return (point) => {
+    void describe(point);
     // A new pair takes two clicks: the first creates it at the pickup, the second sets the delivery.
     if (picking.target === 'new-pair' && !picking.id) {
       const id = newId();
       change((d) => ({
         ...d,
-        pairs: [...d.pairs, { id, pickup: placeAt(point), dropoff: emptyPlace() }],
+        pairs: [
+          ...d.pairs,
+          { id, pickup: { ...placeAt(point), fromMap: true }, dropoff: emptyPlace() },
+        ],
       }));
       setPicking({ target: 'new-pair', id });
       return;

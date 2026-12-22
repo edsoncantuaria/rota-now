@@ -33,6 +33,9 @@ class CourierApi {
   String _baseUrl;
   String? token;
 
+  /// Installation id the token is bound to.
+  String? deviceId;
+
   String get baseUrl => _baseUrl;
 
   set baseUrl(String value) => _baseUrl = _trim(value);
@@ -52,11 +55,15 @@ class CourierApi {
     String? clientMutationId,
     bool auth = true,
     Duration? wait,
+    String? server,
+    String? bearer,
   }) async {
-    final uri = Uri.parse('$_baseUrl$path');
+    final uri = Uri.parse('${server == null ? _baseUrl : _trim(server)}$path');
     final request = http.Request(method.toUpperCase(), uri);
+    final device = deviceId;
+    if (auth && device != null) request.headers['x-device-id'] = device;
     if (auth) {
-      final value = token;
+      final value = bearer ?? token;
       if (value == null || value.isEmpty) {
         throw const ApiException(401, 'unauthenticated');
       }
@@ -104,12 +111,24 @@ class CourierApi {
     bool auth = true,
   }) => sendRaw('GET', path, null, auth: auth);
 
-  Future<PairInfo> pairLookup(String code) async {
-    final data = await _get('/api/pair/${Uri.encodeComponent(code.trim().toUpperCase())}', auth: false);
+  Future<PairInfo> pairLookup(String code, {String? server}) async {
+    final data = await sendRaw(
+      'GET',
+      '/api/pair/${Uri.encodeComponent(code.trim().toUpperCase())}',
+      null,
+      auth: false,
+      server: server,
+    );
     return PairInfo.fromJson(data);
   }
 
-  Future<String> enroll(String code, {String consentVersion = '1'}) async {
+  Future<Enrolment> enroll(
+    String code, {
+    required String deviceId,
+    String deviceName = '',
+    String consentVersion = '1',
+    String? server,
+  }) async {
     final data = await sendRaw(
       'POST',
       '/api/courier/enroll',
@@ -117,14 +136,17 @@ class CourierApi {
         'invite': code.trim().toUpperCase(),
         'consent': true,
         'consentVersion': consentVersion,
+        'deviceId': deviceId,
+        'deviceName': deviceName,
       },
       auth: false,
+      server: server,
     );
-    final issued = data['token'];
-    if (issued is! String || issued.isEmpty) {
+    final enrolment = Enrolment.fromJson(data);
+    if (enrolment.token.isEmpty || enrolment.courierId.isEmpty) {
       throw const ApiException(400, 'invalid_invite');
     }
-    return issued;
+    return enrolment;
   }
 
   Future<Map<String, dynamic>> meRaw() => _get('/api/courier/me');
@@ -175,7 +197,14 @@ class CourierApi {
     await sendRaw('POST', path, const <String, dynamic>{});
   }
 
-  Future<void> leave() => sendRaw('POST', '/api/courier/leave', const <String, dynamic>{});
+  /// Signs a credential out on its own server, selected or not.
+  Future<void> leave({String? server, String? bearer}) => sendRaw(
+    'POST',
+    '/api/courier/leave',
+    const <String, dynamic>{},
+    server: server,
+    bearer: bearer,
+  );
 
   void close() => _client.close();
 }

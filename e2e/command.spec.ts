@@ -65,7 +65,7 @@ test('command palette jumps to orders, couriers, stores and actions by keyboard'
   await page.keyboard.press('Control+k');
   await palette.getByRole('combobox').fill('CD');
   await palette
-    .getByRole('option', { name: /CD Centro/ })
+    .getByRole('option', { name: /CD Botafogo/ })
     .last()
     .click();
   await expect(page.getByTestId('map-pin')).toBeVisible();

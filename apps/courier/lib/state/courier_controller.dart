@@ -7,6 +7,8 @@ import 'package:uuid/uuid.dart';
 
 import '../core/geo.dart';
 import '../data/api.dart';
+import '../data/credentials.dart';
+import '../data/device_platform.dart';
 import '../data/external_nav.dart';
 import '../data/local_store.dart';
 import '../data/location.dart';
@@ -54,7 +56,8 @@ class CourierController extends ChangeNotifier {
   CourierController({
     required this.api,
     required this.store,
-    required this.tokens,
+    required SecretStore secrets,
+    this.deviceInfo = const NativeDeviceInfo(),
     required this.prefs,
     required this.location,
     required this.live,
@@ -70,6 +73,7 @@ class CourierController extends ChangeNotifier {
        _newId = newId ?? (() => DateTime.now().microsecondsSinceEpoch.toString()),
        geofenceRadiusM = geofenceRadiusM,
        geofence = GeofenceDetector(radiusM: geofenceRadiusM),
+       vault = CredentialVault(secrets),
        queue = queue ??
            OfflineQueue(
              store: store,
@@ -81,7 +85,8 @@ class CourierController extends ChangeNotifier {
 
   final CourierApi api;
   final LocalStore store;
-  final TokenStore tokens;
+  final DeviceInfo deviceInfo;
+  final CredentialVault vault;
   final PrefsStore prefs;
   final LocationSource location;
   final LiveChannel live;
@@ -131,6 +136,18 @@ class CourierController extends ChangeNotifier {
   final Map<String, String> _localStatus = {};
   final Set<String> _completedStops = {};
 
+  /// Server of the code being redeemed; never the one of the company in use.
+  String _pairingServer = '';
+
+  /// `active`, `pending_approval` or `suspended` for the selected company.
+  String access = 'active';
+
+  /// Set when the server ended a credential, until the driver dismisses it.
+  ({String code, String business})? accessEnded;
+
+  /// Grows on every company switch: late answers of the previous one are dropped.
+  int _epoch = 0;
+
   bool pairingBusy = false;
   bool pairingEnrolling = false;
   String? pairingError;
@@ -138,7 +155,9 @@ class CourierController extends ChangeNotifier {
 
   Timer? _timer;
   bool _disposed = false;
-  bool _refreshing = false;
+  int? _refreshingEpoch;
+  Fix? _lastFix;
+  bool _mockSeen = false;
   bool _syncing = false;
   bool _syncAgain = false;
   bool _startingTracking = false;
@@ -154,11 +173,17 @@ class CourierController extends ChangeNotifier {
 
   bool get authenticated => api.token != null;
 
-  String get serverUrl => api.baseUrl;
+  String get serverUrl => _pairingServer;
+
+  List<Credential> get credentials => vault.items;
+
+  String? get credentialId => vault.selected?.id;
+
+  bool get blocked => authenticated && access != 'active';
 
   String get courierName => home?.courier.name ?? '';
 
-  String get businessName => home?.business ?? '';
+  String get businessName => home?.business ?? vault.selected?.business ?? '';
 
   bool get sharing => _sharingOverride ?? home?.courier.sharing ?? false;
 
@@ -170,7 +195,11 @@ class CourierController extends ChangeNotifier {
   bool get trackingActive => _trackingSubscription != null;
 
   bool get shouldTrack =>
-      authenticated && consentAccepted && sharing && (hasActiveOrders || plannerRoute != null);
+      authenticated &&
+      !blocked &&
+      consentAccepted &&
+      sharing &&
+      (hasActiveOrders || plannerRoute != null);
 
   int get unreadTotal => unread.values.fold(0, (a, b) => a + b);
 
@@ -191,27 +220,138 @@ class CourierController extends ChangeNotifier {
   Future<void> boot() async {
     if (booted) return;
     await store.open();
+    _pairingServer = prefs.serverUrl;
     api.baseUrl = prefs.serverUrl;
-    api.token = await tokens.read();
+    await vault.load(prefs.serverUrl);
+    api.deviceId = vault.deviceId;
     consentVersion = prefs.consentVersion;
     consentedAt = prefs.consentedAt;
-    if (api.token != null && consentVersion.isEmpty) {
+    if (vault.selected != null && consentVersion.isEmpty) {
       consentVersion = '1';
       consentedAt = _clock();
       await prefs.recordConsent(consentVersion, consentedAt!);
     }
     _liveSub = live.events.listen(_onLiveEvent);
     _connSub = live.connection.listen(_onConnection);
-    await _refreshQueueState();
-    if (api.token != null) {
-      await _loadCache();
-      _startTimers();
-      live.connect();
-      await refresh();
-      unawaited(_syncNow());
-    }
+    await _activate(vault.selected);
     booted = true;
     loading = false;
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------- company context
+
+  /// Points the app at one credential (or none) and loads only its data.
+  Future<void> _activate(Credential? credential) async {
+    await queue.exclusive(() async {
+      await store.useScope(credential?.scope ?? '');
+      api.token = credential?.token;
+      api.baseUrl = credential?.serverUrl ?? _pairingServer;
+    });
+    await _refreshQueueState();
+    if (credential == null) return;
+    await _loadCache();
+    _startTimers();
+    live.connect();
+    await refresh();
+    unawaited(_syncNow());
+  }
+
+  /// Stops everything tied to the current company before another one is opened.
+  Future<void> _deactivate() async {
+    _epoch += 1;
+    _timer?.cancel();
+    await _stopTracking();
+    live.disconnect();
+    access = 'active';
+    _clearOperation();
+    offline = false;
+    liveConnected = false;
+    errorCode = null;
+  }
+
+  void _clearOperation() {
+    home = null;
+    assignedPlan = null;
+    plannerRoute = null;
+    position = null;
+    positionAccuracy = null;
+    positionAt = null;
+    _lastFix = null;
+    _mockSeen = false;
+    geofenceNotice = null;
+    events = const [];
+    threads.clear();
+    threadLoading.clear();
+    unread.clear();
+    _localStatus.clear();
+    _completedStops.clear();
+    _sharingOverride = null;
+    _seenPlanSignature = null;
+    _ackedPlanId = null;
+    _ackedPlanAssignedAt = null;
+    geofence.reset();
+  }
+
+  Future<void> switchCredential(String id) async {
+    if (id == credentialId) return;
+    await _deactivate();
+    await vault.select(id);
+    loading = true;
+    notifyListeners();
+    await _activate(vault.selected);
+    loading = false;
+    notifyListeners();
+  }
+
+  /// Leaves one company and erases its data; the others are untouched.
+  Future<void> removeCredential(String id, {bool tellServer = true}) async {
+    Credential? target;
+    for (final item in vault.items) {
+      if (item.id == id) target = item;
+    }
+    if (target == null) return;
+    final current = id == credentialId;
+    if (tellServer) {
+      try {
+        await api.leave(server: target.serverUrl, bearer: target.token);
+      } on ApiException {
+        // Offline, waiting or already revoked: the local credential is still destroyed.
+      }
+    }
+    if (current) {
+      await _deactivate();
+      // The legacy database is the default file, so it is emptied instead of deleted.
+      await queue.exclusive(() async {
+        await store.clearQueue();
+        await store.clearCacheAndEvents();
+      });
+    }
+    await vault.remove(id);
+    if (current) {
+      await _activate(vault.selected);
+      if (vault.selected == null) {
+        await prefs.clearConsent();
+        consentVersion = '';
+        consentedAt = null;
+      }
+    }
+    if (target.scope.isNotEmpty) await store.deleteScope(target.scope);
+    notifyListeners();
+  }
+
+  void dismissAccessEnded() {
+    accessEnded = null;
+    notifyListeners();
+  }
+
+  /// The company suspended this driver or has not approved this phone yet.
+  Future<void> _block(String code) async {
+    access = code;
+    await _stopTracking();
+    live.disconnect();
+    _clearOperation();
+    await store.clearCacheAndEvents();
     notifyListeners();
   }
 
@@ -219,7 +359,7 @@ class CourierController extends ChangeNotifier {
     _timer?.cancel();
     if (!pollingEnabled) return;
     _timer = Timer.periodic(pollEvery, (_) async {
-      if (authenticated && !liveConnected) {
+      if (authenticated && (blocked || !liveConnected)) {
         await refresh(silent: true);
       }
       if (pendingCount > 0 || pendingPositionCount > 0) {
@@ -252,7 +392,8 @@ class CourierController extends ChangeNotifier {
   Future<bool> setServerUrl(String raw) async {
     final normalized = normalizeServerUrl(raw);
     if (normalized == null) return false;
-    api.baseUrl = normalized;
+    _pairingServer = normalized;
+    if (!authenticated) api.baseUrl = normalized;
     await prefs.setServerUrl(normalized);
     notifyListeners();
     return true;
@@ -270,7 +411,7 @@ class CourierController extends ChangeNotifier {
     pairingError = null;
     notifyListeners();
     try {
-      pairingInfo = await api.pairLookup(trimmed);
+      pairingInfo = await api.pairLookup(trimmed, server: _pairingServer);
       return pairingInfo;
     } on ApiException catch (failure) {
       pairingInfo = null;
@@ -295,40 +436,45 @@ class CourierController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Redeems a code and adds that company next to the ones already credentialed.
   Future<bool> pairDevice(String code, {String? serverUrl, bool consent = false}) async {
     if (!consent) {
       pairingError = 'consent_required';
       notifyListeners();
       return false;
     }
-    if (serverUrl != null) {
-      final normalized = normalizeServerUrl(serverUrl);
-      if (normalized == null) {
-        pairingError = 'invalid_server';
-        notifyListeners();
-        return false;
-      }
-      api.baseUrl = normalized;
-      await prefs.setServerUrl(normalized);
+    if (serverUrl != null && !await setServerUrl(serverUrl)) {
+      pairingError = 'invalid_server';
+      notifyListeners();
+      return false;
     }
     pairingEnrolling = true;
     pairingError = null;
     notifyListeners();
     try {
-      final token = await api.enroll(code, consentVersion: '1');
-      api.token = token;
-      await tokens.write(token);
+      final enrolment = await api.enroll(
+        code,
+        deviceId: vault.deviceId,
+        deviceName: await deviceInfo.name(),
+        server: _pairingServer,
+      );
       consentVersion = '1';
       consentedAt = _clock();
       await prefs.recordConsent(consentVersion, consentedAt!);
       pairingInfo = null;
-      _sharingOverride = null;
-      _localStatus.clear();
-      _completedStops.clear();
-      _startTimers();
-      live.connect();
-      await refresh();
-      unawaited(_syncNow());
+      accessEnded = null;
+      await _deactivate();
+      await vault.put(
+        Credential(
+          id: enrolment.courierId,
+          token: enrolment.token,
+          serverUrl: _pairingServer,
+          business: enrolment.business,
+          courierName: enrolment.courierName,
+        ),
+      );
+      if (enrolment.pending) access = 'pending_approval';
+      await _activate(vault.selected);
       return true;
     } on ApiException catch (failure) {
       pairingError = failure.code;
@@ -340,72 +486,43 @@ class CourierController extends ChangeNotifier {
   }
 
   Future<void> leaveDevice() async {
-    try {
-      await api.leave();
-    } on ApiException {
-      // Offline or already revoked: local credentials are still destroyed.
-    }
-    await _forgetSession(clearConsent: true);
+    final id = credentialId;
+    if (id != null) await removeCredential(id);
   }
 
-  Future<void> _handleUnauthorized() async {
-    await _forgetSession(clearConsent: true, error: 'unauthenticated');
-  }
-
-  Future<void> _forgetSession({required bool clearConsent, String? error}) async {
-    await _stopTracking();
-    live.disconnect();
-    await tokens.write(null);
-    api.token = null;
-    await queue.store.clearQueue();
-    await queue.store.clearCacheAndEvents();
-    if (clearConsent) {
-      await prefs.clearConsent();
-      consentVersion = '';
-      consentedAt = null;
-    }
-    home = null;
-    assignedPlan = null;
-    plannerRoute = null;
-    position = null;
-    positionAccuracy = null;
-    positionAt = null;
-    geofenceNotice = null;
-    events = const [];
-    threads.clear();
-    threadLoading.clear();
-    unread.clear();
-    _localStatus.clear();
-    _completedStops.clear();
-    pendingCount = 0;
-    pendingPositionCount = 0;
-    pendingActionCount = 0;
-    pendingActions = const [];
-    failedActions = const [];
-    offline = false;
-    liveConnected = false;
-    errorCode = error;
-    geofence.reset();
-    await _refreshQueueState(skipStore: true);
-    notifyListeners();
+  Future<void> _handleUnauthorized(String code) async {
+    final current = vault.selected;
+    if (current == null) return;
+    accessEnded = (code: code, business: current.business);
+    await removeCredential(current.id, tellServer: false);
   }
 
   // --------------------------------------------------------------- refresh
 
   Future<void> refresh({bool silent = false}) async {
-    if (!authenticated || _refreshing) return;
-    _refreshing = true;
+    final epoch = _epoch;
+    if (!authenticated || _refreshingEpoch == epoch) return;
+    _refreshingEpoch = epoch;
     if (!silent) loading = loading && home == null;
     try {
       final rawHome = await api.meRaw();
       final parsedHome = CourierHome.fromJson(rawHome);
       final rawRoute = await api.routeRaw();
+      if (epoch != _epoch) return;
       final rawPlan = rawRoute['plan'];
       final parsedPlan = rawPlan is Map<String, dynamic> ? AssignedPlan.fromJson(rawPlan) : null;
+      final restored = blocked;
+      access = 'active';
       home = parsedHome;
       assignedPlan = parsedPlan;
       offline = false;
       errorCode = null;
+      final current = vault.selected;
+      if (current != null &&
+          (current.business != parsedHome.business ||
+              current.courierName != parsedHome.courier.name)) {
+        await vault.update(current.named(parsedHome.business, parsedHome.courier.name));
+      }
       await store.putCache('home', jsonEncode(rawHome));
       if (parsedPlan != null) {
         await store.putCache('route', jsonEncode(parsedPlan.toJson()));
@@ -415,16 +532,23 @@ class CourierController extends ChangeNotifier {
       _reconcileStatuses();
       await _announcePlanIfNew(parsedPlan);
       await _syncTracking();
+      if (restored) {
+        live.connect();
+        unawaited(_syncNow());
+      }
     } on ApiException catch (failure) {
+      if (epoch != _epoch) return;
       if (failure.status == 401) {
-        await _handleUnauthorized();
+        await _handleUnauthorized(failure.code);
+      } else if (failure.code == 'suspended' || failure.code == 'pending_approval') {
+        await _block(failure.code);
       } else if (failure.offline) {
         offline = true;
       } else {
         errorCode = failure.code;
       }
     } finally {
-      _refreshing = false;
+      if (_refreshingEpoch == epoch) _refreshingEpoch = null;
       if (!silent) loading = false;
       notifyListeners();
     }
@@ -524,6 +648,7 @@ class CourierController extends ChangeNotifier {
       case 'risk':
         riskRevision += 1;
         notifyListeners();
+      case 'credential':
       case 'assignment':
       case 'route_reordered':
       case 'route_ack':
@@ -567,9 +692,10 @@ class CourierController extends ChangeNotifier {
     }
     if (_trackingSubscription != null || _startingTracking) return;
     _startingTracking = true;
+    final epoch = _epoch;
     final permitted = await location.allowed();
     _startingTracking = false;
-    if (_disposed || !shouldTrack) return;
+    if (_disposed || epoch != _epoch || !shouldTrack) return;
     if (!permitted) {
       locationDenied = true;
       notifyListeners();
@@ -598,8 +724,10 @@ class CourierController extends ChangeNotifier {
   }
 
   Future<void> _stopTracking() async {
-    await _trackingSubscription?.cancel();
+    // Delivery stops at once; waiting for the platform side would only delay the switch.
+    final subscription = _trackingSubscription;
     _trackingSubscription = null;
+    unawaited(subscription?.cancel());
     _lastQueuedPoint = null;
     _lastQueuedAt = null;
   }
@@ -608,6 +736,8 @@ class CourierController extends ChangeNotifier {
     position = fix.point;
     positionAccuracy = fix.accuracy;
     positionAt = fix.at;
+    _lastFix = fix;
+    if (fix.isMocked) _mockSeen = true;
     _checkGeofence(fix);
     if (worthSending(_lastQueuedPoint, fix.point, fix.at, _lastQueuedAt)) {
       _lastQueuedPoint = fix.point;
@@ -623,6 +753,8 @@ class CourierController extends ChangeNotifier {
       lng: fix.point.lng,
       accuracy: fix.accuracy.clamp(0, 5000).toDouble(),
       at: fix.at,
+      isMocked: fix.isMocked,
+      provider: fix.provider,
     );
     await _refreshQueueState();
     notifyListeners();
@@ -709,12 +841,37 @@ class CourierController extends ChangeNotifier {
     return result;
   }
 
+  /// Where the phone was at a check-in, when a recent fix exists. Never a guessed point.
+  Map<String, dynamic> _checkinBody() {
+    final fix = _lastFix;
+    if (fix == null || _clock() - fix.at > _fixFreshMs) return const <String, dynamic>{};
+    return {
+      'lat': fix.point.lat,
+      'lng': fix.point.lng,
+      'capturedAt': fix.at,
+      ...fix.evidence,
+    };
+  }
+
+  /// After a mocked fix the server waits for a real position before accepting a delivery.
+  Future<void> _sendRealPosition(Fix fix) async {
+    await queue.enqueuePosition(
+      lat: fix.point.lat,
+      lng: fix.point.lng,
+      accuracy: fix.accuracy.clamp(0, 5000).toDouble(),
+      at: fix.at,
+      isMocked: false,
+      provider: fix.provider,
+    );
+    await _syncNow();
+  }
+
   Future<ActionResult> startToPickup(CourierOrder order) async {
     final result = await _submitAction(
       kind: 'en_route_pickup',
       method: 'POST',
       path: '/api/courier/orders/${order.id}/en-route-pickup',
-      body: const <String, dynamic>{},
+      body: _checkinBody(),
       orderId: order.id,
       label: order.label,
     );
@@ -738,7 +895,7 @@ class CourierController extends ChangeNotifier {
       kind: 'pickup',
       method: 'POST',
       path: '/api/courier/orders/${order.id}/pickup',
-      body: const <String, dynamic>{},
+      body: _checkinBody(),
       orderId: order.id,
       label: order.label,
     );
@@ -757,7 +914,7 @@ class CourierController extends ChangeNotifier {
       kind: 'en_route_dropoff',
       method: 'POST',
       path: '/api/courier/orders/${order.id}/en-route-dropoff',
-      body: const <String, dynamic>{},
+      body: _checkinBody(),
       orderId: order.id,
       label: order.label,
     );
@@ -773,7 +930,7 @@ class CourierController extends ChangeNotifier {
       kind: 'arrive',
       method: 'POST',
       path: '/api/courier/orders/${order.id}/arrive',
-      body: const <String, dynamic>{},
+      body: _checkinBody(),
       orderId: order.id,
       label: order.label,
     );
@@ -794,6 +951,13 @@ class CourierController extends ChangeNotifier {
     double? lng,
     int? capturedAt,
   }) async {
+    var fix = await currentFix();
+    if (_mockSeen) {
+      // The tracked fix may still be the mocked one: ask the phone again.
+      final fresh = await location.current();
+      if (fresh != null) fix = fresh;
+      if (fix != null && !fix.isMocked) await _sendRealPosition(fix);
+    }
     final result = await _submitAction(
       kind: 'pod',
       method: 'POST',
@@ -805,11 +969,20 @@ class CourierController extends ChangeNotifier {
         'signature': signature,
         if (lat != null && lng != null) ...{'lat': lat, 'lng': lng},
         'capturedAt': capturedAt ?? _clock(),
+        ...?fix?.evidence,
       },
       orderId: order.id,
       label: order.label,
     );
+    if (result.error == 'mock_gps') _mockSeen = true;
     if (result.ok) {
+      _mockSeen = false;
+      for (final old in failedActions.toList()) {
+        if (old.kind == 'pod' && old.orderId == order.id) {
+          await queue.dismissFailed(old.clientMutationId);
+        }
+      }
+      await _refreshQueueState();
       _localStatus[order.id] = 'delivered';
       _completedStops.add('order:${order.id}:dropoff');
       _markPlanStops(order.id, type: 'dropoff');
@@ -911,7 +1084,24 @@ class CourierController extends ChangeNotifier {
   }
 
   Future<void> retryFailedAction(String actionId) async {
-    await queue.retryFailed(actionId);
+    final action = await store.actionById(actionId);
+    if (action != null && action.error == 'mock_gps') {
+      // Resending the old body would repeat the mocked evidence.
+      final fix = await location.current();
+      if (fix == null || fix.isMocked) return;
+      await _sendRealPosition(fix);
+      await queue.dismissFailed(actionId);
+      await queue.enqueueAction(
+        kind: action.kind,
+        method: action.method,
+        path: action.path,
+        body: {...?action.body, ...fix.evidence},
+        orderId: action.orderId,
+        label: action.label,
+      );
+    } else {
+      await queue.retryFailed(actionId);
+    }
     await _syncNow();
   }
 
@@ -925,11 +1115,8 @@ class CourierController extends ChangeNotifier {
 
   /// The tracked position when recent, otherwise a new fix. Never a stored or guessed point.
   Future<Fix?> currentFix() async {
-    final point = position;
-    final at = positionAt;
-    if (point != null && at != null && _clock() - at <= _fixFreshMs) {
-      return Fix(point, positionAccuracy ?? 0, at);
-    }
+    final last = _lastFix;
+    if (last != null && _clock() - last.at <= _fixFreshMs) return last;
     return location.current();
   }
 
@@ -997,15 +1184,20 @@ class CourierController extends ChangeNotifier {
     final key = orderId ?? '';
     if (!silent) threadLoading[key] = true;
     notifyListeners();
+    final epoch = _epoch;
     try {
       final raw = await api.messagesRaw(orderId: orderId);
+      if (epoch != _epoch) return;
       final thread = ChatThread.fromJson(raw);
       threads[key] = thread;
       unread[key] = thread.unread;
       await store.putCache('chat:$key', jsonEncode(raw));
     } on ApiException catch (failure) {
+      if (epoch != _epoch) return;
       if (failure.status == 401) {
-        await _handleUnauthorized();
+        await _handleUnauthorized(failure.code);
+      } else if (failure.code == 'suspended' || failure.code == 'pending_approval') {
+        await _block(failure.code);
       } else {
         final cached = await store.getCache('chat:$key');
         if (cached != null) {
@@ -1251,16 +1443,23 @@ class CourierController extends ChangeNotifier {
   Future<void> syncNow() => _syncNow();
 
   Future<void> _syncNow() async {
-    if (_syncing || !authenticated) return;
+    if (_syncing || !authenticated || blocked) return;
     _syncing = true;
     syncing = true;
     notifyListeners();
+    final epoch = _epoch;
     SyncReport? report;
     try {
       final battery = await location.battery();
+      if (epoch != _epoch) return;
       report = await queue.sync(battery: battery);
+      if (epoch != _epoch) return;
       if (report.unauthorized) {
-        await _handleUnauthorized();
+        await _handleUnauthorized(report.code ?? 'unauthenticated');
+        return;
+      }
+      if (report.code != null) {
+        await _block(report.code!);
         return;
       }
       if (report.offline) {
@@ -1281,7 +1480,7 @@ class CourierController extends ChangeNotifier {
       notifyListeners();
       if (_syncAgain) {
         _syncAgain = false;
-        if (report == null || !report.unauthorized) _requestSync();
+        if (report == null || report.code == null) _requestSync();
       }
     }
   }
@@ -1313,6 +1512,12 @@ class CourierController extends ChangeNotifier {
 
   /// Used by screens to show a localized action name for queued items.
   String actionLabelKey(PendingAction action) => 'action.${action.kind}';
+
+  /// Requests in flight may answer after the app is gone.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
 
   @override
   void dispose() {

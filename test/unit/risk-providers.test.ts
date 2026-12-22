@@ -120,7 +120,7 @@ describe('Fogo Cruzado v2', () => {
       return json({ pageMeta: { hasNextPage: false }, data: [occurrence] });
     });
     const events = await fogoCruzado.fetchEvents!({
-      env: { FOGOCRUZADO_EMAIL: 'a@b.c', FOGOCRUZADO_PASSWORD: 'x' } as Env,
+      env: { FOGO_CRUZADO_EMAIL: 'a@b.c', FOGO_CRUZADO_PASSWORD: 'x' } as Env,
       fetch: fake as unknown as typeof fetch,
       now: NOW,
       zones: async () => [],

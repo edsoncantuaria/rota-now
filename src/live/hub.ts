@@ -7,6 +7,8 @@ export type LiveEvent =
   /** Zones or live events changed: the board refetches the risk layer. */
   | { type: 'risk' }
   | { type: 'courier'; courierId: string }
+  /** The company changed what this driver's app may do. */
+  | { type: 'credential'; courierId: string; state: string }
   | {
       type: 'position';
       orderIds: string[];
@@ -65,8 +67,11 @@ export class LiveHub extends DurableObject<Env> {
     if (url.pathname === '/broadcast' && request.method === 'POST') {
       const message = await request.text();
       let target: LiveTarget | undefined;
+      let ended = false;
       try {
-        target = (JSON.parse(message) as Envelope)._target;
+        const parsed = JSON.parse(message) as Envelope & { type?: string; state?: string };
+        target = parsed._target;
+        ended = parsed.type === 'credential' && parsed.state !== 'active';
       } catch {
         target = undefined;
       }
@@ -84,6 +89,7 @@ export class LiveHub extends DurableObject<Env> {
         if (!match) continue;
         try {
           socket.send(message);
+          if (ended) socket.close(4001, 'credential');
         } catch {
           socket.close(1011, 'send failed');
         }

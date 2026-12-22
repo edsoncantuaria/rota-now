@@ -9,7 +9,13 @@ import { notify } from '../live/notify';
 import { assignOrder, findOrder } from './orders';
 
 export type AlertType =
-  'sla_risk' | 'late' | 'geofence' | 'courier_stopped' | 'infeasible_window' | 'detour';
+  | 'sla_risk'
+  | 'late'
+  | 'geofence'
+  | 'courier_stopped'
+  | 'infeasible_window'
+  | 'detour'
+  | 'gps_fraud';
 
 export type AlertRow = typeof alerts.$inferSelect;
 

@@ -6,9 +6,11 @@ import {
   chatMessages,
   companySettings,
   courierTrackPoints,
+  courierAudit,
   couriers,
   deliveryWindows,
   driverDetours,
+  gpsSignals,
   idempotencyMutations,
   occurrences,
   orderEvents,
@@ -79,6 +81,8 @@ export async function exportAccount(db: AppDb, businessId: string, now: number) 
       vehicle: couriers.vehicle,
       state: couriers.state,
       consentedAt: couriers.consentedAt,
+      deviceName: couriers.deviceName,
+      lastAccessAt: couriers.lastAccessAt,
     })
     .from(couriers)
     .where(eq(couriers.businessId, businessId))
@@ -106,7 +110,20 @@ export async function exportAccount(db: AppDb, businessId: string, now: number) 
     .where(eq(riskZones.businessId, businessId))
     .all();
   const branding = await labelBranding(db, businessId);
+  const gps = await db.select().from(gpsSignals).where(eq(gpsSignals.businessId, businessId)).all();
   return {
+    gpsSignals: gps,
+    courierAudit: await db
+      .select({
+        courierId: courierAudit.courierId,
+        action: courierAudit.action,
+        actorName: courierAudit.actorName,
+        at: courierAudit.at,
+        detail: courierAudit.detail,
+      })
+      .from(courierAudit)
+      .where(eq(courierAudit.businessId, businessId))
+      .all(),
     labelBranding: {
       companyName: branding.companyName,
       includeLogo: branding.includeLogo,
@@ -148,6 +165,8 @@ export async function deleteBusinessData(db: AppDb, businessId: string): Promise
     db.delete(orderEvents).where(inArray(orderEvents.orderId, orderIds)),
     db.delete(payments).where(eq(payments.businessId, businessId)),
     db.delete(orders).where(eq(orders.businessId, businessId)),
+    db.delete(gpsSignals).where(eq(gpsSignals.businessId, businessId)),
+    db.delete(courierAudit).where(eq(courierAudit.businessId, businessId)),
     db.delete(couriers).where(eq(couriers.businessId, businessId)),
     db.delete(deliveryWindows).where(eq(deliveryWindows.businessId, businessId)),
     db.delete(stores).where(eq(stores.businessId, businessId)),

@@ -1,5 +1,23 @@
 # Changelog
 
+## Driver credentials and floating route — 2026-12-22
+
+- Company access only through a single-use activation code, bound to one phone; approval, suspension and revocation from the new Access panel, with a history per company (migration `0008_courier_credentials`).
+- RotaNow Driver keeps several companies side by side, each with its own token, local data and queue.
+- Floating route window over other apps, with a permanent notification when the permission is denied.
+- GPS evidence sent with positions, check-ins and delivery confirmation.
+- Fogo Cruzado secrets renamed to `FOGO_CRUZADO_EMAIL` and `FOGO_CRUZADO_PASSWORD`.
+
+## Fixes from hands-on QA — 2026-12-22
+
+- Route planner as a three-step wizard (start, stops, route) with one address field per point, type-ahead, map clicks turned into addresses and safe × fastest compared on the last step.
+- New accounts start without any place; demo places renamed and the deployed demo re-seeds on its next request (seed version 2).
+- House numbers: structured search with fallbacks, the typed number kept and the point marked as approximate when only the street is found.
+- GPS anti-fraud (simulated location, IP mismatch, impossible speed), one alert per episode, badges on the board and blocked delivery for simulated locations (migration `0007_gps_antifraud`); contract in `docs/app-contract.md`.
+- Fleet types truck, van, car and motorcycle; "My location" and driver markers with vehicle and last update.
+- CSV import with headers in English, Portuguese or Spanish, comma, semicolon or tab, decimal commas and both date formats.
+- Phone mask, toasts below the navigation with a dismiss button, main navigation with active state, logo to the board when signed in, new display font.
+
 ## Public demo on a SQLite Durable Object — 2026-12-22
 
 - `DemoDatabase` Durable Object with a D1-compatible adapter (`prepare`, `bind`, `all`, `first`, `run`, `raw`, `batch` with `transactionSync`, `exec`), applying `migrations/*.sql` once each on first use.

@@ -5,6 +5,7 @@ import { app } from '../../src/index';
 import type { Env } from '../../src/env';
 
 export const ORIGIN = 'http://rotanow.test';
+const devices = new Map<string, string>();
 
 export async function createTestApp(overrides: Partial<Env> = {}) {
   const proxy = await getPlatformProxy<{ DB: D1Database }>({
@@ -39,6 +40,8 @@ interface Options {
   raw?: string;
   cookie?: string;
   token?: string;
+  /** Installation id sent with a token; defaults to the one the helper enrolled it with. */
+  device?: string;
   ip?: string;
   headers?: Record<string, string>;
 }
@@ -48,7 +51,11 @@ export async function call(t: TestApp, method: string, path: string, options: Op
   if (options.body !== undefined || options.raw !== undefined)
     headers['content-type'] = 'application/json';
   if (options.cookie) headers.cookie = options.cookie;
-  if (options.token) headers.authorization = `Bearer ${options.token}`;
+  if (options.token) {
+    headers.authorization = `Bearer ${options.token}`;
+    const device = options.device ?? devices.get(options.token);
+    if (device) headers['x-device-id'] = device;
+  }
   if (options.ip) headers['cf-connecting-ip'] = options.ip;
   const response = await app.request(
     ORIGIN + path,
@@ -77,7 +84,13 @@ export async function call(t: TestApp, method: string, path: string, options: Op
 
 let counter = 0;
 
-/** A registered business with its session cookie and the demo stores. */
+/** Places a test business registers for itself: new accounts start with none. */
+export const TEST_PLACES = [
+  { name: 'CD Centro', address: 'R. da Carioca, 45, Centro', lat: -22.9062, lng: -43.1784 },
+  { name: 'CD Botafogo', address: 'R. Voluntários da Pátria, 180', lat: -22.9522, lng: -43.1831 },
+];
+
+/** A registered business with its session cookie and two registered places. */
 export async function signUp(t: TestApp) {
   counter += 1;
   const email = `owner${counter}@example.com`;
@@ -85,6 +98,8 @@ export async function signUp(t: TestApp) {
     body: { business: `Business ${counter}`, name: 'Owner', email, password: 'a-good-password' },
     ip: `10.0.0.${counter}`,
   });
+  for (const place of TEST_PLACES)
+    await call(t, 'POST', '/api/stores', { cookie: res.cookie, body: place });
   const queue = await call(t, 'GET', '/api/orders', { cookie: res.cookie });
   const { stores } = queue.json as unknown as { stores: { id: string; name: string }[] };
   return { cookie: res.cookie, email, storeId: stores[0]?.id ?? '' };
@@ -117,11 +132,12 @@ export async function newCourier(t: TestApp, account: Account, name = 'Davi Aran
   });
   const { id, invite } = created.json as unknown as { id: string; invite: string };
   const enrolled = await call(t, 'POST', '/api/courier/enroll', {
-    body: { invite, consent: true, consentVersion: '1' },
+    body: { invite, consent: true, consentVersion: '1', deviceId: `device-${id}` },
     ip: `10.1.0.${(counter += 1)}`,
   });
   const { token } = enrolled.json as unknown as { token: string };
-  return { id, invite, token };
+  devices.set(token, `device-${id}`);
+  return { id, invite, token, device: `device-${id}` };
 }
 
 export const assign = (

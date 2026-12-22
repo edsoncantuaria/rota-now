@@ -6,6 +6,12 @@ export interface Env {
   /** "1" enables the public demo: automatic seed, demo sign-in, lazy daily reset, no mail or charges. */
   SEED_DEMO?: string;
   ASSETS: Fetcher;
+  /** "1" lets local tests inject IP geolocation headers; ignored on demo and non-local hosts. */
+  GEO_TEST_HEADERS?: string;
+  /** Second geocoder used when the first one finds nothing (Photon by default). */
+  GEOCODE_FALLBACK_URL?: string;
+  /** Brazilian postal code lookup (ViaCEP by default). */
+  VIACEP_URL?: string;
   LIVE: DurableObjectNamespace;
   /** Optional object storage for POD photos and signatures; D1 base64 is used when absent. */
   PODS?: R2Bucket;
@@ -61,8 +67,8 @@ export interface Env {
   GRAPHHOPPER_API_KEY?: string;
   VALHALLA_BASE_URL?: string;
   /** Fogo Cruzado account; the adapter stays off without it. */
-  FOGOCRUZADO_EMAIL?: string;
-  FOGOCRUZADO_PASSWORD?: string;
+  FOGO_CRUZADO_EMAIL?: string;
+  FOGO_CRUZADO_PASSWORD?: string;
   FOGOCRUZADO_BASE_URL?: string;
   FOGOCRUZADO_STATE?: string;
   ISP_CSV_URL?: string;

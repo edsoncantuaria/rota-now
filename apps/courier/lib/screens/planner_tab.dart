@@ -10,6 +10,7 @@ import '../models/planner_models.dart';
 import '../state/planner_controller.dart';
 import '../widgets/app_map.dart';
 import '../widgets/common.dart';
+import '../widgets/vehicles.dart';
 import 'route_tab.dart';
 
 class _Picking {
@@ -413,23 +414,20 @@ class _PlannerTabState extends State<PlannerTab> {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(t('planner.vehicle'), style: AppText.bodyStyle(context, size: 12, color: palette.soft)),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          key: const Key('vehicleMoto'),
-                          label: Text(t('vehicle.moto')),
-                          selected: draft.vehicle == 'moto',
-                          onSelected: (_) => planner.updateDraft((d) => d.copyWith(vehicle: 'moto')),
-                        ),
-                        const SizedBox(width: 6),
-                        ChoiceChip(
-                          key: const Key('vehicleBike'),
-                          label: Text(t('vehicle.bike')),
-                          selected: draft.vehicle == 'bike',
-                          onSelected: (_) => planner.updateDraft((d) => d.copyWith(vehicle: 'bike')),
-                        ),
+                        for (final id in fleetVehicles)
+                          ChoiceChip(
+                            key: Key('vehicle-$id'),
+                            avatar: Icon(vehicleIcon(id), size: 16),
+                            showCheckmark: false,
+                            label: Text(t('vehicle.$id')),
+                            selected: draft.vehicle == id,
+                            onSelected: (_) => planner.updateDraft((d) => d.copyWith(vehicle: id)),
+                          ),
                       ],
                     ),
                     if (draft.windows) ...[

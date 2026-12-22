@@ -1,7 +1,19 @@
-import { asc, eq, and, ne } from 'drizzle-orm';
+import { eq, and, ne } from 'drizzle-orm';
+import type { ZodIssue } from 'zod';
+import { REGIONS, REGION_IDS, type RegionId } from '../domain/city';
+import { parseCsv } from '../domain/csv';
+import { haversineM, type LatLng } from '../domain/geo';
+import {
+  canonicalKey,
+  columnOf,
+  parseDeadline,
+  parseDecimal,
+  regionOf,
+  type ImportColumn,
+} from '../domain/import-columns';
 import { orderInput } from '../domain/validation';
 import type { AppDb } from '../db/client';
-import { orders, stores } from '../db/schema';
+import { stores } from '../db/schema';
 import { createOrder } from './orders';
 
 export interface ImportError {
@@ -17,95 +29,176 @@ export interface ImportReport {
   dryRun: boolean;
 }
 
-const csvCell = (value: string | number): string => {
-  const text = String(value);
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-};
+/** Coordinates for an address of a row that carries none; null when nothing was found. */
+export type AddressLookup = (address: string) => Promise<LatLng | null>;
 
-/** RFC-4180 style parser: quoted cells, escaped quotes and line endings. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') {
-          cell += '"';
-          i += 1;
-        } else quoted = false;
-      } else cell += ch;
-      continue;
-    }
-    if (ch === '"') {
-      quoted = true;
-      continue;
-    }
-    if (ch === ',') {
-      row.push(cell);
-      cell = '';
-      continue;
-    }
-    if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i += 1;
-      row.push(cell);
-      cell = '';
-      if (row.some((value) => value.trim() !== '')) rows.push(row);
-      row = [];
-      continue;
-    }
-    cell += ch;
-  }
-  if (cell !== '' || row.length > 0) {
-    row.push(cell);
-    if (row.some((value) => value.trim() !== '')) rows.push(row);
-  }
-  return rows;
+/** Address searches one import may spend (the public geocoder allows one per second). */
+const LOOKUP_LIMIT = 25;
+
+interface Cells {
+  values: Partial<Record<ImportColumn, string>>;
+  /** Weight and priority have no field of their own: they travel in the note. */
+  extras: string[];
 }
 
-const canonicalKey = (key: string): string =>
-  key
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
-
-interface ImportRow {
-  customer?: unknown;
-  customerPhone?: unknown;
-  address?: unknown;
-  region?: unknown;
-  storeId?: unknown;
-  store?: unknown;
-  note?: unknown;
-  destLat?: unknown;
-  destLng?: unknown;
-  dueAt?: unknown;
+function readCells(record: Record<string, unknown>): Cells {
+  const values: Cells['values'] = {};
+  const extras: string[] = [];
+  for (const [header, raw] of Object.entries(record)) {
+    const column = columnOf(header);
+    const value = raw === undefined || raw === null ? '' : String(raw).trim();
+    if (!column || !value || values[column] !== undefined) continue;
+    values[column] = value;
+    if (column === 'weight' || column === 'priority') extras.push(`${header.trim()}: ${value}`);
+  }
+  return { values, extras };
 }
 
-function mapRow(record: Record<string, unknown>): ImportRow {
-  const mapped: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(record)) mapped[canonicalKey(key)] = value;
-  const num = (value: unknown): unknown => {
-    if (value === undefined || value === null || value === '') return undefined;
-    if (typeof value === 'number') return value;
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : value;
+interface Place {
+  id: string;
+  name: string;
+  address: string;
+}
+
+type Pickup = { storeId: string } | { address: string } | null;
+
+/** A registered place by id, name or address; else the only one, or a one-off address. */
+function pickupOf({ values }: Cells, places: Place[]): Pickup {
+  if (values.storeId) return { storeId: values.storeId };
+  const text = values.pickup;
+  if (!text) return places.length === 1 ? { storeId: places[0]!.id } : null;
+  const key = canonicalKey(text);
+  const found = places.find((p) => canonicalKey(p.name) === key || canonicalKey(p.address) === key);
+  if (found) return { storeId: found.id };
+  return text.length >= 6 && /[\d,]/.test(text) ? { address: text } : null;
+}
+
+const nearestRegion = (point: LatLng): RegionId =>
+  [...REGION_IDS].sort((a, b) => haversineM(point, REGIONS[a]) - haversineM(point, REGIONS[b]))[0]!;
+
+const OWN_CODES = /^[a-z_]+$/;
+
+function codeOf(issue: ZodIssue, value: unknown): string {
+  if (OWN_CODES.test(issue.message)) return issue.message;
+  if (value === undefined || value === '') return 'missing';
+  if (issue.code === 'too_small') return 'too_short';
+  return issue.code === 'too_big' ? 'too_long' : 'invalid_value';
+}
+
+interface RowContext {
+  row: number;
+  places: Place[];
+  lookup: AddressLookup | null;
+}
+
+type Parsed = { data: ReturnType<typeof orderInput.parse> } | { errors: ImportError[] };
+
+async function parseRow(cells: Cells, ctx: RowContext): Promise<Parsed> {
+  const { values } = cells;
+  const errors: ImportError[] = [];
+  const fail = (field: string, error: string) => errors.push({ row: ctx.row, field, error });
+  const coordinate = (column: 'lat' | 'lng'): number | undefined => {
+    const text = values[column];
+    if (!text) return undefined;
+    const value = parseDecimal(text);
+    if (value === null) fail(column, 'invalid_number');
+    return value ?? undefined;
   };
+  let lat = coordinate('lat');
+  let lng = coordinate('lng');
+
+  let dueAt = values.dueAt ? Number(values.dueAt) : undefined;
+  if (dueAt !== undefined && !Number.isFinite(dueAt)) fail('deadline', 'invalid_date');
+  if (values.deadline) {
+    const parsed = parseDeadline(values.deadline);
+    if (parsed === null) fail('deadline', 'invalid_date');
+    else dueAt = parsed;
+  }
+
+  let region: string | undefined = values.region;
+  if (region) region = regionOf(region) ?? region;
+
+  const pickup = pickupOf(cells, ctx.places);
+  if (!pickup) fail('store', 'store_not_found');
+
+  // Without coordinates or a region the address has to be found, never guessed.
+  if (lat === undefined && lng === undefined && !region && values.address && ctx.lookup) {
+    const found = await ctx.lookup(values.address);
+    if (found) ({ lat, lng } = found);
+    else fail('address', 'place_not_found');
+  }
+  if (!region)
+    region = lat !== undefined && lng !== undefined ? nearestRegion({ lat, lng }) : 'centro';
+
+  let oneOff: { address: string; lat: number; lng: number } | undefined;
+  if (pickup && 'address' in pickup) {
+    const found = ctx.lookup ? await ctx.lookup(pickup.address) : { lat: 0, lng: 0 };
+    if (found) oneOff = { address: pickup.address.slice(0, 160), ...found };
+    else fail('store', 'place_not_found');
+  }
+
+  const candidate = {
+    customer: values.customer ?? '',
+    customerPhone: values.customerPhone ?? '',
+    address: values.address ?? '',
+    region,
+    ...(pickup && 'storeId' in pickup ? { storeId: pickup.storeId } : {}),
+    ...(oneOff ? { pickup: oneOff } : {}),
+    note: [values.note, ...cells.extras].filter(Boolean).join(' · ').slice(0, 140),
+    ...(lat !== undefined ? { destLat: lat } : {}),
+    ...(lng !== undefined ? { destLng: lng } : {}),
+    ...(dueAt !== undefined && Number.isFinite(dueAt) ? { dueAt } : {}),
+  };
+  const parsed = orderInput.safeParse(candidate);
+  if (!parsed.success)
+    for (const issue of parsed.error.issues) {
+      const field = issue.path.join('.');
+      if (field === 'storeId' && !pickup) continue;
+      fail(field || 'row', codeOf(issue, (candidate as Record<string, unknown>)[field]));
+    }
+  return errors.length || !parsed.success ? { errors } : { data: parsed.data };
+}
+
+type Records = { row: number; record: Record<string, unknown> }[];
+
+function readRecords(
+  format: 'json' | 'csv',
+  data: string | Record<string, unknown>[],
+): { records: Records } | { failure: ImportError } {
+  if (format === 'csv') {
+    if (typeof data !== 'string') return { failure: { row: 0, error: 'invalid_csv' } };
+    const [header, ...lines] = parseCsv(data);
+    if (!header) return { failure: { row: 1, error: 'missing_header' } };
+    return {
+      records: lines.map((cells, index) => ({
+        row: index + 2,
+        record: Object.fromEntries(header.map((key, column) => [key, cells[column] ?? ''])),
+      })),
+    };
+  }
+  let parsed: unknown = data;
+  if (typeof data === 'string') {
+    try {
+      parsed = JSON.parse(data.replace(/^\uFEFF/, '')) as unknown;
+    } catch {
+      return { failure: { row: 0, error: 'invalid_json' } };
+    }
+  }
+  const wrapped = (parsed as { orders?: unknown } | null)?.orders;
+  const list = Array.isArray(parsed) ? parsed : Array.isArray(wrapped) ? wrapped : null;
+  if (!list) return { failure: { row: 0, error: 'invalid_json' } };
   return {
-    customer: mapped['customer'],
-    customerPhone: mapped['customerphone'] ?? mapped['phone'],
-    address: mapped['address'],
-    region: mapped['region'],
-    storeId: mapped['storeid'],
-    store: mapped['store'] ?? mapped['storename'],
-    note: mapped['note'] ?? '',
-    destLat: num(mapped['destlat'] ?? mapped['lat']),
-    destLng: num(mapped['destlng'] ?? mapped['lng']),
-    dueAt: num(mapped['dueat']),
+    records: list.map((record, index) => ({
+      row: index + 1,
+      record: (record && typeof record === 'object' ? record : {}) as Record<string, unknown>,
+    })),
   };
+}
+
+/** Bounds the address searches of one import. */
+function limited(lookup: AddressLookup): AddressLookup {
+  let spent = 0;
+  return async (address) => (spent++ < LOOKUP_LIMIT ? lookup(address) : null);
 }
 
 export async function importOrders(
@@ -115,88 +208,28 @@ export async function importOrders(
   data: string | Record<string, unknown>[],
   dryRun: boolean,
   now: number,
+  lookup: AddressLookup = async () => null,
 ): Promise<ImportReport> {
-  let records: { row: number; record: Record<string, unknown> }[] = [];
-  const errors: ImportError[] = [];
-  if (format === 'json') {
-    let parsed: unknown = data;
-    if (typeof data === 'string') {
-      try {
-        parsed = JSON.parse(data) as unknown;
-      } catch {
-        return { total: 0, imported: 0, errors: [{ row: 0, error: 'invalid_json' }], dryRun };
-      }
-    }
-    const list = Array.isArray(parsed)
-      ? parsed
-      : parsed &&
-          typeof parsed === 'object' &&
-          Array.isArray((parsed as { orders?: unknown }).orders)
-        ? (parsed as { orders: unknown[] }).orders
-        : null;
-    if (!list)
-      return { total: 0, imported: 0, errors: [{ row: 0, error: 'invalid_json' }], dryRun };
-    records = list.map((record, index) => ({
-      row: index + 1,
-      record: (record && typeof record === 'object' ? record : {}) as Record<string, unknown>,
-    }));
-  } else if (typeof data === 'string') {
-    const table = parseCsv(data);
-    const header = table[0];
-    if (!header)
-      return { total: 0, imported: 0, errors: [{ row: 1, error: 'missing_header' }], dryRun };
-    const keys = header.map((value) => value.trim());
-    records = table.slice(1).map((cells, index) => {
-      const record: Record<string, unknown> = {};
-      keys.forEach((key, column) => {
-        record[key] = cells[column] ?? '';
-      });
-      return { row: index + 2, record };
-    });
-  } else {
-    return { total: 0, imported: 0, errors: [{ row: 0, error: 'invalid_csv' }], dryRun };
-  }
-
-  const storeRows = await db
-    .select({ id: stores.id, name: stores.name })
+  const read = readRecords(format, data);
+  if ('failure' in read) return { total: 0, imported: 0, errors: [read.failure], dryRun };
+  const places = await db
+    .select({ id: stores.id, name: stores.name, address: stores.address })
     .from(stores)
     .where(and(eq(stores.businessId, businessId), ne(stores.kind, 'adhoc')))
     .all();
-  const storeByName = new Map(storeRows.map((s) => [canonicalKey(s.name), s.id]));
-  const storeIds = new Set(storeRows.map((s) => s.id));
+  const placeIds = new Set(places.map((p) => p.id));
+  // A dry run checks the file without spending address searches.
+  const search = dryRun ? null : limited(lookup);
+  const errors: ImportError[] = [];
   let imported = 0;
-  for (const { row, record } of records) {
-    const mapped = mapRow(record);
-    const storeIdRaw =
-      typeof mapped.storeId === 'string' && mapped.storeId.trim() !== ''
-        ? mapped.storeId.trim()
-        : typeof mapped.store === 'string'
-          ? storeByName.get(canonicalKey(mapped.store))
-          : undefined;
-    const parsed = orderInput.safeParse({
-      customer: mapped.customer,
-      customerPhone: mapped.customerPhone,
-      address: mapped.address,
-      region: mapped.region,
-      storeId: storeIdRaw,
-      note: typeof mapped.note === 'string' ? mapped.note : '',
-      ...(mapped.destLat !== undefined ? { destLat: mapped.destLat } : {}),
-      ...(mapped.destLng !== undefined ? { destLng: mapped.destLng } : {}),
-      ...(mapped.dueAt !== undefined ? { dueAt: mapped.dueAt } : {}),
-    });
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        errors.push({
-          row,
-          field: issue.path.join('.') || undefined,
-          error: issue.message,
-        });
-      }
+  for (const { row, record } of read.records) {
+    const parsed = await parseRow(readCells(record), { row, places, lookup: search });
+    if ('errors' in parsed) {
+      errors.push(...parsed.errors);
       continue;
     }
-    // Imported rows always name a registered place.
-    if (!parsed.data.storeId || !storeIds.has(parsed.data.storeId)) {
-      errors.push({ row, field: 'storeId', error: 'store_not_found' });
+    if (parsed.data.storeId && !placeIds.has(parsed.data.storeId)) {
+      errors.push({ row, field: 'store', error: 'store_not_found' });
       continue;
     }
     if (dryRun) {
@@ -204,81 +237,8 @@ export async function importOrders(
       continue;
     }
     const created = await createOrder(db, businessId, parsed.data, now);
-    if ('error' in created) {
-      errors.push({ row, field: 'storeId', error: created.error });
-      continue;
-    }
-    imported += 1;
+    if ('error' in created) errors.push({ row, field: 'store', error: created.error });
+    else imported += 1;
   }
-  return { total: records.length, imported, errors, dryRun };
-}
-
-export async function exportOrders(db: AppDb, businessId: string) {
-  const rows = await db
-    .select()
-    .from(orders)
-    .where(eq(orders.businessId, businessId))
-    .orderBy(asc(orders.number))
-    .all();
-  return rows.map((order) => ({
-    number: order.number,
-    customer: order.customer,
-    customerPhone: order.customerPhone,
-    address: order.address,
-    region: order.region,
-    note: order.note,
-    storeId: order.storeId,
-    destLat: order.destLat,
-    destLng: order.destLng,
-    status: order.status,
-    courierId: order.courierId,
-    dueAt: order.dueAt,
-    createdAt: order.createdAt,
-    deliveredAt: order.deliveredAt,
-    receivedBy: order.receivedBy,
-    distanceM: order.distanceM,
-    publicToken: order.publicToken,
-  }));
-}
-
-export function ordersCsv(rows: Awaited<ReturnType<typeof exportOrders>>): string {
-  const header = [
-    'number',
-    'customer',
-    'customer_phone',
-    'address',
-    'region',
-    'note',
-    'store_id',
-    'dest_lat',
-    'dest_lng',
-    'status',
-    'courier_id',
-    'due_at',
-    'created_at',
-    'delivered_at',
-    'received_by',
-  ];
-  const lines = rows.map((order) =>
-    [
-      order.number,
-      order.customer,
-      order.customerPhone,
-      order.address,
-      order.region,
-      order.note,
-      order.storeId,
-      order.destLat,
-      order.destLng,
-      order.status,
-      order.courierId ?? '',
-      order.dueAt,
-      order.createdAt,
-      order.deliveredAt ?? '',
-      order.receivedBy,
-    ]
-      .map(csvCell)
-      .join(','),
-  );
-  return [header.join(','), ...lines].join('\n') + '\n';
+  return { total: read.records.length, imported, errors, dryRun };
 }

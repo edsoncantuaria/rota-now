@@ -21,21 +21,22 @@ class UrlNavigationLauncher implements NavigationLauncher {
     }
   }
 
-  @override
-  Future<bool> openGoogle(GeoPoint point) => _launch(
-    Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=${point.lat},${point.lng}&travelmode=driving',
-    ),
+  static Uri googleUri(GeoPoint point) => Uri.parse(
+    'https://www.google.com/maps/dir/?api=1&destination=${point.lat},${point.lng}&travelmode=driving',
   );
 
+  static Uri wazeUri(GeoPoint point) =>
+      Uri.parse('waze://?ll=${point.lat},${point.lng}&navigate=yes');
+
+  static Uri wazeWebUri(GeoPoint point) =>
+      Uri.parse('https://waze.com/ul?ll=${point.lat},${point.lng}&navigate=yes');
+
   @override
-  Future<bool> openWaze(GeoPoint point) async {
-    final deep = Uri.parse('waze://?ll=${point.lat},${point.lng}&navigate=yes');
-    if (await _launch(deep)) return true;
-    return _launch(
-      Uri.parse('https://waze.com/ul?ll=${point.lat},${point.lng}&navigate=yes'),
-    );
-  }
+  Future<bool> openGoogle(GeoPoint point) => _launch(googleUri(point));
+
+  @override
+  Future<bool> openWaze(GeoPoint point) async =>
+      await _launch(wazeUri(point)) || await _launch(wazeWebUri(point));
 
   @override
   Future<bool> openDial(String phone) => _launch(Uri.parse('tel:$phone'));

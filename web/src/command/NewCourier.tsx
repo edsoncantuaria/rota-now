@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import type { Vehicle } from '../lib/types';
-import { Button, Field, Input, Segmented } from '../ui/base';
+import { isPhone, maskPhone } from '../lib/phone';
+import { FLEET } from '../lib/vehicles';
+import { Button, cx, Field, Input } from '../ui/base';
+import { VehicleIcon } from '../ui/VehicleIcon';
 import { Modal } from '../ui/overlay';
 
 export function NewCourier({
@@ -20,9 +23,7 @@ export function NewCourier({
   const submit = async () => {
     const next = {
       ...(name.trim().length < 3 ? { name: t('auth.field.invalid') } : {}),
-      ...(!/^(55)?[1-9]{2}9?\d{8}$/.test(phone.replace(/\D/g, ''))
-        ? { phone: t('new.invalidPhone') }
-        : {}),
+      ...(!isPhone(phone) ? { phone: t('new.invalidPhone') } : {}),
     };
     setErrors(next);
     if (Object.keys(next).length) return;
@@ -67,19 +68,30 @@ export function NewCourier({
               inputMode="tel"
               placeholder="(21) 98888-7777"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => setPhone(maskPhone(e.target.value))}
             />
           )}
         </Field>
-        <Segmented
-          label={t('courier.vehicle')}
-          value={vehicle}
-          onChange={setVehicle}
-          options={[
-            { id: 'moto', label: t('vehicle.moto') },
-            { id: 'bike', label: t('vehicle.bike') },
-          ]}
-        />
+        <fieldset>
+          <legend className="mb-1 text-xs font-semibold text-soft">{t('courier.vehicle')}</legend>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            {FLEET.map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={vehicle === id}
+                onClick={() => setVehicle(id)}
+                className={cx(
+                  'lift flex min-h-16 flex-col items-center justify-center gap-1 rounded-[6px] border px-1 text-xs font-semibold',
+                  vehicle === id ? 'border-route text-route' : 'border-line text-soft',
+                )}
+              >
+                <VehicleIcon vehicle={id} size={22} />
+                {t(`vehicle.${id}`)}
+              </button>
+            ))}
+          </div>
+        </fieldset>
         {errors.form && (
           <p role="alert" className="text-danger">
             {errors.form}

@@ -9,6 +9,9 @@ import { randomToken } from '../lib/crypto';
 import { seedDemo } from './demo';
 
 const SEED_KEY = 'seed';
+/** Bump when the demo data changes shape: deployed demos reset on their next request. */
+export const SEED_VERSION = 3;
+const DONE = `done:${SEED_VERSION}:`;
 const CLAIM_LEASE_MS = 120_000;
 const WAIT_LIMIT_MS = 30_000;
 const WAIT_STEP_MS = 25;
@@ -24,7 +27,7 @@ export async function demoSeedState(db: AppDb): Promise<string | null> {
 }
 
 export async function markDemoSeeded(db: AppDb, now: number): Promise<void> {
-  const value = `done:${now}`;
+  const value = `${DONE}${now}`;
   await db
     .insert(demoState)
     .values({ key: SEED_KEY, value })
@@ -63,8 +66,10 @@ export async function ensureDemoSeeded(
   let claimed = false;
   while (!claimed) {
     const current = await demoSeedState(db);
-    if (current?.startsWith('done:')) return;
-    if (!current) {
+    if (current?.startsWith(DONE)) return;
+    if (!current || current.startsWith('done:')) {
+      // A marker of an older seed version is replaced like a missing one.
+      if (current) await db.delete(demoState).where(eq(demoState.value, current));
       await db.insert(demoState).values({ key: SEED_KEY, value: mine }).onConflictDoNothing();
       if ((await demoSeedState(db)) === mine) {
         claimed = true;
@@ -97,10 +102,13 @@ export async function ensureDemoSeeded(
   }
 }
 
-/** True when the marker is missing or was written on an earlier America/Sao_Paulo day. */
+/** True when the marker is of the running seed version. */
+export const demoSeedIsCurrent = (marker: string | null): boolean => !!marker?.startsWith(DONE);
+
+/** True when the marker is missing, of an older seed, or from an earlier America/Sao_Paulo day. */
 export function demoSeedIsStale(marker: string | null, now: number): boolean {
-  if (!marker?.startsWith('done:')) return true;
-  const stamp = Number(marker.slice('done:'.length));
+  if (!marker?.startsWith(DONE)) return true;
+  const stamp = Number(marker.slice(DONE.length));
   if (!Number.isFinite(stamp)) return true;
   return startOfLocalDay(stamp) < startOfLocalDay(now);
 }
