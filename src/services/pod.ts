@@ -5,7 +5,13 @@ import type { podInput } from '../domain/validation';
 import type { AppDb } from '../db/client';
 import { orders, pods, positions, stores } from '../db/schema';
 import type { Env } from '../env';
-import { PHOTO_MAX_BYTES, base64ToBytes, bytesToBase64, sniffPhoto, type PhotoType } from '../lib/photo';
+import {
+  PHOTO_MAX_BYTES,
+  base64ToBytes,
+  bytesToBase64,
+  sniffPhoto,
+  type PhotoType,
+} from '../lib/photo';
 import { validatePodSignature } from '../lib/signature';
 import { routeLengthM, type LatLng } from '../domain/geo';
 import { codeHash, recordEvent } from './orders';
@@ -67,7 +73,10 @@ export async function readPODAsset(
 
 export type PodResult =
   | { ok: true }
-  | { ok: false; error: 'not_found' | 'invalid_state' | 'locked' | 'invalid_photo' | 'invalid_signature' }
+  | {
+      ok: false;
+      error: 'not_found' | 'invalid_state' | 'locked' | 'invalid_photo' | 'invalid_signature';
+    }
   | { ok: false; error: 'wrong_pin'; attemptsLeft: number };
 
 async function trailLength(db: AppDb, orderId: string, route: LatLng[]): Promise<number> {
@@ -119,7 +128,12 @@ export async function submitPod(
     return { ok: false, error: 'wrong_pin', attemptsLeft: CODE_ATTEMPTS - attempts };
   }
 
-  const photoStored = await storePODAsset(env, `${order.businessId}/${orderId}/pod-photo`, photo.type, photo.base64);
+  const photoStored = await storePODAsset(
+    env,
+    `${order.businessId}/${orderId}/pod-photo`,
+    photo.type,
+    photo.base64,
+  );
   const signatureStored = await storePODAsset(
     env,
     `${order.businessId}/${orderId}/pod-signature`,

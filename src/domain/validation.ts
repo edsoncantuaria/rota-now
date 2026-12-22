@@ -193,11 +193,7 @@ const placeFields = {
   dueBy: z.number().int().positive().optional(),
   serviceMinutes: z.number().int().min(0).max(240).optional(),
 };
-const hasPlace = (v: {
-  lat?: number;
-  lng?: number;
-  address?: string;
-}): boolean =>
+const hasPlace = (v: { lat?: number; lng?: number; address?: string }): boolean =>
   (v.lat !== undefined && v.lng !== undefined) ||
   (v.lat === undefined && v.lng === undefined && typeof v.address === 'string');
 export const placeInput = z.object(placeFields).refine(hasPlace, { message: 'invalid_place' });

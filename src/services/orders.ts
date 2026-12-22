@@ -97,6 +97,7 @@ export async function createOrder(
     destLat: dest.lat,
     destLng: dest.lng,
     codeHash: await codeHash(id, code),
+    recipientCode: code,
     dueAt: input.dueAt ?? now + PROMISE_MS,
     createdAt: now,
     publicToken: randomToken(18),
@@ -235,12 +236,7 @@ export async function transitionOrder(
   const moved = await db
     .update(orders)
     .set(patch)
-    .where(
-      and(
-        eq(orders.id, orderId),
-        eq(orders.version, input.expectedVersion ?? order.version),
-      ),
-    )
+    .where(and(eq(orders.id, orderId), eq(orders.version, input.expectedVersion ?? order.version)))
     .returning({ id: orders.id })
     .get();
   if (!moved) return 'conflict';
@@ -267,9 +263,7 @@ export async function candidatesFor(db: AppDb, businessId: string, order: OrderR
   const open = await db
     .select()
     .from(orders)
-    .where(
-      and(eq(orders.businessId, businessId), inArray(orders.status, ACTIVE_STATUSES)),
-    )
+    .where(and(eq(orders.businessId, businessId), inArray(orders.status, ACTIVE_STATUSES)))
     .all();
   const ranked = active.map((c) => {
     const point = courierPoint(c);

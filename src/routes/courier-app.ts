@@ -17,17 +17,20 @@ import type { AppBindings } from '../env';
 import { notify, openSocket } from '../live/notify';
 import { allow } from '../lib/rate-limit';
 import { resolveOrderAlerts } from '../services/alerts';
-import { listMessages, markRead, sendMessage, threadByOrderForCourier, unreadCount } from '../services/chat';
+import {
+  listMessages,
+  markRead,
+  sendMessage,
+  threadByOrderForCourier,
+  unreadCount,
+} from '../services/chat';
 import { deliver, courierHome, pickUp, setSharing } from '../services/courier-flow';
 import { ENROLL_LIMIT, enrollCourier, leave } from '../services/couriers';
 import { courierView } from '../services/courier-view';
 import { mutationIdFrom, withIdempotency } from '../services/idempotency';
 import { createOccurrence } from '../services/occurrences';
 import { recordEvent, transitionOrder } from '../services/orders';
-import {
-  acknowledgePlan,
-  courierAssignedPlan,
-} from '../services/planning';
+import { acknowledgePlan, courierAssignedPlan } from '../services/planning';
 import { submitPod } from '../services/pod';
 import { POSITION_LIMIT, ingestPositions } from '../services/positions';
 import { pushTrackingOrder } from '../services/tracking';
@@ -271,14 +274,9 @@ for (const [slug, target] of Object.entries(TRANSITIONS)) {
       courierId,
       mutationIdFrom(c.req.header('x-client-mutation-id'), undefined),
       async () => {
-        const outcome = await transitionOrder(
-          db,
-          businessId,
-          id,
-          { to: target },
-          now,
-          { courierId },
-        );
+        const outcome = await transitionOrder(db, businessId, id, { to: target }, now, {
+          courierId,
+        });
         if (outcome !== 'ok') return { status: STATUS[outcome], body: { error: outcome } };
         await notify(c.env, businessId, { type: 'order', orderId: id });
         await pushTrackingOrder(db, c.env, id, now);
@@ -338,7 +336,8 @@ courierAppRoutes.post('/orders/:id/issue', async (c) => {
       const outcome = await createOccurrence(db, c.env, courierId, id, body.data, now);
       if (!outcome.ok)
         return {
-          status: outcome.error === 'not_found' ? 404 : outcome.error === 'invalid_photo' ? 415 : 409,
+          status:
+            outcome.error === 'not_found' ? 404 : outcome.error === 'invalid_photo' ? 415 : 409,
           body: { error: outcome.error },
         };
       await notify(c.env, businessId, { type: 'order', orderId: id });
@@ -494,8 +493,7 @@ courierAppRoutes.post('/route/ack', async (c) => {
     body.data.planId,
     Date.now(),
   );
-  if (result !== 'ok')
-    return c.json({ error: result }, result === 'not_found' ? 404 : 409);
+  if (result !== 'ok') return c.json({ error: result }, result === 'not_found' ? 404 : 409);
   return c.json({ ok: true });
 });
 

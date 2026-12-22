@@ -1,5 +1,11 @@
 # Changelog
 
+## RotaNow web — 2026-12-22
+
+- New web front end in `web/` (React, TypeScript, Vite, Tailwind, MapLibre GL JS): landing page, sign-in, Command Center, Route Planner and public tracking, in EN, PT-BR and ES, light and dark.
+- Backend additions: `GET /api/config`, `GET /api/track/{token}/route`, delivery code and pickup on the tracking snapshot (migration `0004_recipient_code`).
+- Removed the previous static front end, including the browser version of the courier app; the Flutter app replaces it. Old addresses redirect.
+
 ## Renovação visual — 2026-12-21
 
 - Identidade nova "quadro de rotas do turno": papel frio `#EDF1F4`, faixa tinta `#17242E`, azul-rota `#1D6FB8` só em ação, rota e foco; fontes Geologica e Golos Text embutidas; raio máximo 6px, sem sombra decorativa.

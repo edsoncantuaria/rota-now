@@ -8,12 +8,7 @@ import { MINUTE } from '../lib/time';
 import { notify } from '../live/notify';
 import { assignOrder, findOrder } from './orders';
 
-export type AlertType =
-  | 'sla_risk'
-  | 'late'
-  | 'geofence'
-  | 'courier_stopped'
-  | 'infeasible_window';
+export type AlertType = 'sla_risk' | 'late' | 'geofence' | 'courier_stopped' | 'infeasible_window';
 
 export type AlertRow = typeof alerts.$inferSelect;
 
@@ -112,7 +107,10 @@ export async function createAlert(
   };
   await db.insert(alerts).values(row);
   const alert = toAlertDto(row as AlertRow);
-  await notify(env, businessId, { type: 'alert', alert: alert as unknown as Record<string, unknown> });
+  await notify(env, businessId, {
+    type: 'alert',
+    alert: alert as unknown as Record<string, unknown>,
+  });
   return { alert, created: true };
 }
 
@@ -187,7 +185,13 @@ export type ReassignAlertResult =
   | { ok: true; alert: AlertDto; orderId: string; previousCourierId: string | null }
   | {
       ok: false;
-      error: 'not_found' | 'no_order' | 'invalid_state' | 'conflict' | 'courier_unavailable' | 'courier_busy';
+      error:
+        | 'not_found'
+        | 'no_order'
+        | 'invalid_state'
+        | 'conflict'
+        | 'courier_unavailable'
+        | 'courier_busy';
     };
 
 /** Reassigns the alert's order to another courier and resolves the alert. */
@@ -248,7 +252,14 @@ export async function reassignAlert(
 export async function evaluateOrderSla(
   db: AppDb,
   env: Env,
-  order: { id: string; businessId: string; number: number; status: string; dueAt: number; courierId: string | null },
+  order: {
+    id: string;
+    businessId: string;
+    number: number;
+    status: string;
+    dueAt: number;
+    courierId: string | null;
+  },
   etaAt: number | null,
   now: number,
 ): Promise<'sla_risk' | 'late' | 'on_time'> {
@@ -307,9 +318,7 @@ export async function scanAlerts(
   const active = await db
     .select()
     .from(orders)
-    .where(
-      and(eq(orders.businessId, businessId), inArray(orders.status, ACTIVE_STATUSES)),
-    )
+    .where(and(eq(orders.businessId, businessId), inArray(orders.status, ACTIVE_STATUSES)))
     .all();
   const createdAlerts: AlertDto[] = [];
   for (const order of active) {
@@ -334,7 +343,9 @@ export async function scanAlerts(
   const stoppedMinutesRaw = Number(env.COURIER_STOPPED_MINUTES);
   const stoppedMinutes =
     Number.isFinite(stoppedMinutesRaw) && stoppedMinutesRaw > 0 ? stoppedMinutesRaw : 10;
-  const courierIds = [...new Set(active.map((o) => o.courierId).filter((id): id is string => !!id))];
+  const courierIds = [
+    ...new Set(active.map((o) => o.courierId).filter((id): id is string => !!id)),
+  ];
   for (const courierId of courierIds) {
     const courier = await db
       .select()

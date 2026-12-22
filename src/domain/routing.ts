@@ -181,9 +181,7 @@ interface OsrmTableAnswer {
 function geodesicMatrix(points: readonly LatLng[], vehicle: Vehicle): MatrixResult {
   const speed = geodesicSpeedMps(vehicle);
   const distancesM = points.map((a) => points.map((b) => Math.round(haversineM(a, b))));
-  const durationsS = points.map((a) =>
-    points.map((b) => Math.round(haversineM(a, b) / speed)),
-  );
+  const durationsS = points.map((a) => points.map((b) => Math.round(haversineM(a, b) / speed)));
   return { source: 'geodesic', durationsS, distancesM };
 }
 
@@ -195,10 +193,8 @@ export async function matrixPoints(
 ): Promise<MatrixResult> {
   const vehicle = options.vehicle ?? 'moto';
   if (points.length === 0) return { source: 'geodesic', durationsS: [], distancesM: [] };
-  if (points.length === 1)
-    return { source: 'geodesic', durationsS: [[0]], distancesM: [[0]] };
-  const url =
-    `${osrmBase(env)}/table/v1/driving/${coordString(points)}?annotations=duration,distance`;
+  if (points.length === 1) return { source: 'geodesic', durationsS: [[0]], distancesM: [[0]] };
+  const url = `${osrmBase(env)}/table/v1/driving/${coordString(points)}?annotations=duration,distance`;
   const data = (await fetchOsrm(url)) as OsrmTableAnswer | null;
   if (
     data?.code === 'Ok' &&
@@ -229,7 +225,10 @@ export async function matrixPoints(
 }
 
 /** Path length over a cost matrix for an ordered index list. */
-export function sequenceCost(cost: readonly (readonly number[])[], order: readonly number[]): number {
+export function sequenceCost(
+  cost: readonly (readonly number[])[],
+  order: readonly number[],
+): number {
   let total = 0;
   for (let i = 1; i < order.length; i += 1) {
     total += cost[order[i - 1] as number]?.[order[i] as number] ?? 0;

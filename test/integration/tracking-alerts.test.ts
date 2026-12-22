@@ -20,7 +20,8 @@ const courierPost = (token: string, path: string, body: unknown = {}) =>
 
 async function storesOf(cookie: string) {
   const queue = await call(t, 'GET', '/api/orders', { cookie });
-  return (queue.json as { stores: { id: string; name: string; lat: number; lng: number }[] }).stores;
+  return (queue.json as { stores: { id: string; name: string; lat: number; lng: number }[] })
+    .stores;
 }
 
 const detailOf = async (cookie: string, id: string) =>
@@ -59,7 +60,9 @@ describe('geofencing from GPS positions', () => {
     expect(detail.order.events.filter((e) => e.type === 'arrived_pickup')).toHaveLength(1);
     expect(t.events.some((e) => e.event.type === 'geofence')).toBe(true);
     const alerts = await call(t, 'GET', '/api/alerts?type=geofence', { cookie: account.cookie });
-    expect((alerts.json as { alerts: { orderId: string }[] }).alerts.some((a) => a.orderId === order.id)).toBe(true);
+    expect(
+      (alerts.json as { alerts: { orderId: string }[] }).alerts.some((a) => a.orderId === order.id),
+    ).toBe(true);
 
     expect((await courierPost(courier.token, `/orders/${order.id}/pickup`)).status).toBe(200);
     for (let i = 0; i < 2; i += 1) {
@@ -122,12 +125,20 @@ describe('public tracking and privacy', () => {
     expect(text).not.toContain('customerPhone');
     expect(text).not.toContain(other.id);
 
-    expect((await call(t, 'POST', `/api/courier/orders/${order.id}/deliver`, {
-      token: courier.token,
-      body: { code: order.code, receivedBy: 'Sofia' },
-    })).status).toBe(200);
+    expect(
+      (
+        await call(t, 'POST', `/api/courier/orders/${order.id}/deliver`, {
+          token: courier.token,
+          body: { code: order.code, receivedBy: 'Sofia' },
+        })
+      ).status,
+    ).toBe(200);
     const done = await call(t, 'GET', `/api/track/${token}`);
-    const doneSnapshot = done.json as unknown as { position: unknown; status: string; receivedBy: string };
+    const doneSnapshot = done.json as unknown as {
+      position: unknown;
+      status: string;
+      receivedBy: string;
+    };
     expect(doneSnapshot.position).toBeNull();
     expect(doneSnapshot.status).toBe('delivered');
     expect(doneSnapshot.receivedBy).toBe('Sofia');
@@ -170,7 +181,8 @@ describe('ETA, SLA alerts and alert actions', () => {
     const detail = await detailOf(account.cookie, order.id);
     expect(detail.order.slaState).toBe('sla_risk');
     const risk = await call(t, 'GET', '/api/alerts?type=sla_risk', { cookie: account.cookie });
-    const riskAlerts = (risk.json as { alerts: { id: string; orderId: string; status: string }[] }).alerts;
+    const riskAlerts = (risk.json as { alerts: { id: string; orderId: string; status: string }[] })
+      .alerts;
     const riskAlert = riskAlerts.find((a) => a.orderId === order.id);
     expect(riskAlert).toBeTruthy();
     expect(t.events.some((e) => e.event.type === 'alert')).toBe(true);
@@ -182,9 +194,9 @@ describe('ETA, SLA alerts and alert actions', () => {
     const scan = await call(t, 'POST', '/api/alerts/scan', { cookie: account.cookie });
     expect(scan.status).toBe(200);
     const lateList = await call(t, 'GET', '/api/alerts?type=late', { cookie: account.cookie });
-    const lateAlert = (lateList.json as { alerts: { id: string; orderId: string; status: string }[] }).alerts.find(
-      (a) => a.orderId === order.id,
-    );
+    const lateAlert = (
+      lateList.json as { alerts: { id: string; orderId: string; status: string }[] }
+    ).alerts.find((a) => a.orderId === order.id);
     expect(lateAlert).toBeTruthy();
 
     const ack = await call(t, 'POST', `/api/alerts/${riskAlert?.id}/acknowledge`, {

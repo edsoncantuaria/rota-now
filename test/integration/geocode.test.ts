@@ -58,7 +58,7 @@ describe('address search', () => {
     t = await createTestApp({
       GEOCODE_PROVIDER: 'nominatim',
       GEOCODE_URL: `http://127.0.0.1:${port}`,
-      GEOCODE_CONTACT: 'ops@rodek.test',
+      GEOCODE_CONTACT: 'ops@rotanow.test',
     });
   });
   afterAll(() => t.dispose());
@@ -74,7 +74,7 @@ describe('address search', () => {
     };
     expect(results[0]).toMatchObject({ lat: -22.9068, lng: -43.1729 });
     expect(results[0]?.label).toContain('Praça XV');
-    expect(requests.at(-1)?.userAgent).toContain('ops@rodek.test');
+    expect(requests.at(-1)?.userAgent).toContain('ops@rotanow.test');
   });
 
   it('speaks Photon and Mapbox shapes when the provider says so', async () => {

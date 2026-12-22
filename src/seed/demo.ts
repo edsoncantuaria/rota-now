@@ -26,16 +26,15 @@ import {
   type DemoOrder,
   type DemoState,
 } from './demo-data';
+import { DEMO_POD_PHOTO } from './pod-photo';
 
-export const DEMO_EMAIL = 'demo@rodek.test';
-export const DEMO_PASSWORD = 'demo-rodek-2026';
+export const DEMO_EMAIL = 'demo@rotanow.test';
+export const DEMO_PASSWORD = 'demo-rotanow-2026';
 /** Delivery code of every seeded order (the mockup's demo code). Never shown on screen. */
 export const DEMO_CODE = '4271';
 /** Invite of a courier nobody has enrolled yet: lets you try the courier app from scratch. */
 export const DEMO_INVITE = 'ROTA2026';
 
-const POD_PHOTO =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z7xgAAAAASUVORK5CYII=';
 const POD_SIGNATURE = btoa(
   '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="80"><path d="M8 62 C40 8 70 78 110 34 S170 12 212 54" fill="none" stroke="#16222b" stroke-width="3"/></svg>',
 );
@@ -175,8 +174,7 @@ async function insertMovement(
   }
   if (times.pickedUpAt === null) return null;
   const end = times.deliveredAt ?? ctx.now;
-  const progress =
-    d.state === 'delivered' || d.state === 'arrived' ? 1 : (d.progress ?? 0.5);
+  const progress = d.state === 'delivered' || d.state === 'arrived' ? 1 : (d.progress ?? 0.5);
   const last = await insertTrail(ctx, id, courierId, route, times.pickedUpAt, end, progress);
   if (d.state !== 'delivered') await placeCourier(ctx, courierId, last, end - 4000);
   return last;
@@ -216,24 +214,22 @@ async function insertOrder(ctx: Ctx, d: DemoOrder, number: number): Promise<Inse
     status: d.state,
     courierId,
     codeHash: await codeHash(id, DEMO_CODE),
+    recipientCode: DEMO_CODE,
     dueAt: times.createdAt + PROMISE_MS,
     ...times,
     failureReason: d.failureReason ?? '',
     etaAt,
     etaUpdatedAt: etaAt ? ctx.now : null,
-    slaState: etaAt && (etaAt > times.createdAt + PROMISE_MS || ctx.now > times.createdAt + PROMISE_MS) ? 'late' : 'on_time',
+    slaState:
+      etaAt && (etaAt > times.createdAt + PROMISE_MS || ctx.now > times.createdAt + PROMISE_MS)
+        ? 'late'
+        : 'on_time',
     receivedBy: d.state === 'delivered' ? 'Recepção' : '',
     distanceM: times.deliveredAt ? Math.round(routeLengthM(route)) : null,
     publicToken: randomToken(18),
   });
   await insertEvents(ctx, id, courierId, d, times);
-  if (courierId)
-    await insertMovement(
-      ctx,
-      d,
-      { id, courierId, store, dest, route },
-      times,
-    );
+  if (courierId) await insertMovement(ctx, d, { id, courierId, store, dest, route }, times);
   return { id, courierId, deliveredAt: times.deliveredAt, dest };
 }
 
@@ -339,8 +335,8 @@ async function insertDemoProofAndChat(ctx: Ctx, delivered: InsertedOrder[]): Pro
       businessId,
       courierId: withPod.courierId,
       receivedBy: 'Recepção',
-      photoData: POD_PHOTO,
-      photoType: 'image/png',
+      photoData: DEMO_POD_PHOTO,
+      photoType: 'image/jpeg',
       signatureData: POD_SIGNATURE,
       signatureType: 'image/svg+xml',
       lat: withPod.dest.lat,
@@ -354,12 +350,21 @@ async function insertDemoProofAndChat(ctx: Ctx, delivered: InsertedOrder[]): Pro
       type: 'pod',
       at: withPod.deliveredAt,
       courierId: withPod.courierId,
-      detail: JSON.stringify({ receivedBy: 'Recepção', lat: withPod.dest.lat, lng: withPod.dest.lng }),
+      detail: JSON.stringify({
+        receivedBy: 'Recepção',
+        lat: withPod.dest.lat,
+        lng: withPod.dest.lng,
+      }),
     });
   }
   const martaId = ctx.courierIds.get('marta');
   const active = await db
-    .select({ id: orders.id, courierId: orders.courierId, number: orders.number, status: orders.status })
+    .select({
+      id: orders.id,
+      courierId: orders.courierId,
+      number: orders.number,
+      status: orders.status,
+    })
     .from(orders)
     .where(eq(orders.businessId, businessId))
     .all();

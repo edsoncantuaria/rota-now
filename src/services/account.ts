@@ -87,7 +87,9 @@ export async function exportAccount(db: AppDb, businessId: string, now: number) 
     business: business?.name ?? '',
     users: accounts,
     couriers: team,
-    orders: orderRows.map(({ codeHash: _hash, businessId: _business, ...order }) => order),
+    orders: orderRows.map(
+      ({ codeHash: _hash, recipientCode: _code, businessId: _business, ...order }) => order,
+    ),
     events,
     positions: trail,
     payments: charges,

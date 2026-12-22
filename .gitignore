@@ -10,4 +10,4 @@ playwright-report/
 test-results/
 capturas/
 *.log
-public/vendor/
+web/dist/

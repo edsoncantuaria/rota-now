@@ -1,0 +1,227 @@
+export type Status =
+  | 'pending'
+  | 'assigned'
+  | 'en_route_pickup'
+  | 'picked_up'
+  | 'en_route_dropoff'
+  | 'arrived'
+  | 'delivered'
+  | 'failed'
+  | 'canceled';
+export type ShownStatus = Status | 'late';
+export type Vehicle = 'bike' | 'moto';
+export type Role = 'admin' | 'dispatcher' | 'viewer';
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+export interface LineString {
+  type: 'LineString';
+  coordinates: [number, number][];
+}
+
+export interface Courier {
+  id: string;
+  name: string;
+  firstName: string;
+  phone: string;
+  vehicle: Vehicle;
+  state: 'invited' | 'active' | 'removed';
+  sharing: boolean;
+  battery: number | null;
+  lastSeenAt: number | null;
+  position: (LatLng & { at: number }) | null;
+  inviteExpiresAt: number | null;
+  photoUrl: string | null;
+}
+
+export interface StoreRef extends LatLng {
+  id: string;
+  name: string;
+}
+
+export interface Order {
+  id: string;
+  number: number;
+  label: string;
+  status: ShownStatus;
+  storedStatus: Status;
+  customer: string;
+  customerPhone: string;
+  address: string;
+  region: string;
+  note: string;
+  store: StoreRef;
+  dest: LatLng;
+  courier: Courier | null;
+  etaMin: number | null;
+  lateMin: number;
+  locked: boolean;
+  version: number;
+  trackPath: string | null;
+  etaAt: number | null;
+  slaState: string;
+  createdAt: number;
+  dueAt: number;
+  assignedAt: number | null;
+  deliveredAt: number | null;
+  failureReason: string;
+  paidCents: number;
+}
+
+export interface Payment {
+  id: string;
+  status: string;
+  method: string;
+  amountCents: number;
+  currency: string;
+  checkoutUrl: string | null;
+  pixCode: string | null;
+  createdAt: number;
+}
+
+export interface Pod {
+  receivedBy: string;
+  lat: number | null;
+  lng: number | null;
+  capturedAt: number;
+  photoUrl: string;
+  signatureUrl: string;
+}
+
+export interface OrderDetail extends Order {
+  events: { type: string; at: number; detail: string }[];
+  pod: Pod | null;
+  payments: Payment[];
+  receivedBy: string;
+  distanceM: number | null;
+}
+
+export interface OrdersResponse {
+  now: number;
+  orders: Order[];
+  couriers: Courier[];
+  stores: StoreRef[];
+  payments: { enabled: boolean; feeCents: number; currency: string; subscriptionEnabled: boolean };
+}
+
+export interface ChatMessage {
+  id: string;
+  orderId: string | null;
+  courierId: string;
+  sender: 'dispatch' | 'courier';
+  body: string;
+  at: number;
+}
+
+export interface Alert {
+  id: string;
+  orderId: string | null;
+  courierId: string | null;
+  type: 'sla_risk' | 'late' | 'geofence' | 'courier_stopped' | 'infeasible_window';
+  severity: string;
+  data: Record<string, unknown>;
+  status: 'open' | 'acknowledged' | 'resolved';
+  createdAt: number;
+}
+
+export interface Occurrence {
+  id: string;
+  reason: string;
+  note: string;
+  at?: number;
+  createdAt?: number;
+  photoUrl?: string | null;
+}
+
+export interface PlanStop extends LatLng {
+  order: number;
+  seq?: number;
+  type: 'start' | 'end' | 'pickup' | 'dropoff' | 'single';
+  id: string;
+  label: string;
+  orderId?: string | null;
+  readyFrom?: number | null;
+  dueBy?: number | null;
+  serviceMinutes: number;
+  eta: number;
+  serviceStart: number;
+  waitMs: number;
+  marginMin: number | null;
+  feasible: boolean;
+  reason: string;
+  legDistanceM: number;
+  legDurationS: number;
+}
+
+export interface PlanResult {
+  departureAt: number;
+  stops: PlanStop[];
+  geometry: LineString;
+  geometrySource: 'osrm' | 'geodesic';
+  distanceM: number;
+  durationS: number;
+  feasible: boolean;
+  planId?: string;
+}
+
+export interface SavedPlan {
+  id: string;
+  name: string;
+  status: 'draft' | 'assigned' | 'acknowledged';
+  assignedCourierId: string | null;
+  acknowledgedAt: number | null;
+  distanceM: number;
+  durationS: number;
+  departureAt: number;
+  stopCount: number;
+  feasible: boolean;
+  createdAt: number;
+}
+
+export interface PlanDetail extends Omit<SavedPlan, 'stopCount' | 'feasible'> {
+  result: PlanResult | null;
+}
+
+export interface Replay {
+  courierId: string;
+  planId: string;
+  planName: string;
+  planned: { geometry: LineString | null; distanceM: number | null };
+  trail: (LatLng & { at: number })[];
+  totals: {
+    plannedDistanceM: number;
+    plannedDurationS: number;
+    traveledDistanceM: number;
+    traveledDurationS: number;
+    startAt: number | null;
+    endAt: number | null;
+    pointCount: number;
+  };
+}
+
+export interface Tracking {
+  label: string;
+  status: Status;
+  shownStatus: ShownStatus;
+  customer: string;
+  destination: LatLng & { address: string };
+  pickup: (LatLng & { name: string }) | null;
+  courier: { name: string; vehicle: Vehicle } | null;
+  position: (LatLng & { at: number }) | null;
+  stopsAway: number | null;
+  etaAt: number | null;
+  etaMin: number | null;
+  timeline: { type: string; at: number }[];
+  receivedBy: string | null;
+  deliveryCode: string | null;
+}
+
+export interface AppConfig {
+  mapStyleUrl: string;
+  mapStyleDarkUrl: string;
+  courierAppUrl: string | null;
+  subscription: { priceCents: number; currency: string } | null;
+}

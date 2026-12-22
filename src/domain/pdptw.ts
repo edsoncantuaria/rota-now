@@ -152,8 +152,7 @@ function evaluate(
 }
 
 const better = (a: Evaluation, b: Evaluation): boolean =>
-  a.lateMs < b.lateMs ||
-  (a.lateMs === b.lateMs && a.totalDurationS < b.totalDurationS - 1e-6);
+  a.lateMs < b.lateMs || (a.lateMs === b.lateMs && a.totalDurationS < b.totalDurationS - 1e-6);
 
 /** Indices of the movable stops in a route: everything but a fixed start/end. */
 function constraints(nodes: readonly PdptwNode[]) {
@@ -235,10 +234,7 @@ function exactSolveState(
   const key0 = stateKey(0, m);
   states.set(key0, { lateMs: startLate, time: startService, prev: -1, from: -1 });
 
-  const incoming = (
-    fromKey: number,
-    nextPos: number,
-  ): { lateMs: number; time: number } | null => {
+  const incoming = (fromKey: number, nextPos: number): { lateMs: number; time: number } | null => {
     const state = states.get(fromKey);
     if (!state) return null;
     const nodeIndex = movable[nextPos] as number;
@@ -403,7 +399,10 @@ function heuristicSolve(
     }
     remaining.delete(idx);
   }
-  const pending = [...pairs.map((p) => ({ pickup: p, drop: dropFor.get(`${p}`) as number })), ...singles.map((s) => ({ single: s }))];
+  const pending = [
+    ...pairs.map((p) => ({ pickup: p, drop: dropFor.get(`${p}`) as number })),
+    ...singles.map((s) => ({ single: s })),
+  ];
   while (pending.length > 0) {
     let chosenIndex = 0;
     let chosenEvaluation: Evaluation | null = null;

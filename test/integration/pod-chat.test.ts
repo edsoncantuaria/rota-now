@@ -1,6 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../../src/index';
-import { assign, call, createTestApp, newCourier, newOrder, ORIGIN, signUp, type TestApp } from '../helpers/app';
+import {
+  assign,
+  call,
+  createTestApp,
+  newCourier,
+  newOrder,
+  ORIGIN,
+  signUp,
+  type TestApp,
+} from '../helpers/app';
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const PNG_B64 = Buffer.from(PNG_BYTES).toString('base64');
@@ -65,7 +74,9 @@ describe('proof of delivery', () => {
     });
     expect(sent.status).toBe(200);
 
-    const detail = await call(t, 'GET', `/api/orders/${ok.order.id}`, { cookie: ok.account.cookie });
+    const detail = await call(t, 'GET', `/api/orders/${ok.order.id}`, {
+      cookie: ok.account.cookie,
+    });
     const order = (detail.json as { order: Record<string, unknown> }).order;
     expect(order).toMatchObject({
       storedStatus: 'delivered',
@@ -158,9 +169,9 @@ describe('dispatch <-> courier chat', () => {
       token: courier.token,
     });
     expect(courierInbox.json).toMatchObject({ unread: 1 });
-    expect(
-      (courierInbox.json as { messages: { body: string }[] }).messages[0]?.body,
-    ).toBe('Levar pela entrada lateral.');
+    expect((courierInbox.json as { messages: { body: string }[] }).messages[0]?.body).toBe(
+      'Levar pela entrada lateral.',
+    );
     const read = await call(t, 'POST', `/api/courier/orders/${order.id}/messages/read`, {
       token: courier.token,
     });

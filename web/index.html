@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>RotaNow — last-mile dispatch on a live map</title>
+    <meta
+      name="description"
+      content="Delivery management with live map dispatch, pickup and delivery route planning, public tracking and proof of delivery."
+    />
+    <meta name="theme-color" content="#F6F6F3" />
+    <meta property="og:title" content="RotaNow — last-mile dispatch on a live map" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/og.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // Paints the saved theme before the bundle loads.
+      (function () {
+        var saved = null;
+        try {
+          saved = localStorage.getItem('rotanow.theme');
+        } catch (e) {
+          saved = null;
+        }
+        var dark =
+          saved === 'dark' ||
+          (saved === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

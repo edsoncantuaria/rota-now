@@ -3,12 +3,13 @@ main = "src/index.ts"
 compatibility_date = "2025-06-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Static pages. API routes and the dispatcher pages go through the Worker first (session check).
+# Web app built from web/ (npm run build:web). API routes and the Command Center go through the
+# Worker first; every other unknown path falls back to the single-page app.
 [assets]
-directory = "./public"
+directory = "./web/dist"
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/health", "/robots.txt", "/sitemap.xml", "/painel", "/historico", "/equipe", "/painel.html", "/historico.html", "/equipe.html"]
-not_found_handling = "404-page"
+run_worker_first = ["/api/*", "/health", "/robots.txt", "/sitemap.xml", "/app", "/app/*", "/painel", "/painel.html", "/historico.html", "/equipe.html", "/entrar.html"]
+not_found_handling = "single-page-application"
 
 # Daily clean-up of old routes and expired sessions (src/jobs/retention.ts).
 [triggers]

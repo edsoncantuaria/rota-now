@@ -28,6 +28,21 @@ tags:
 security:
   - session: []
 paths:
+  /api/config:
+    get:
+      summary: Public web settings (map styles, courier app download, subscription price)
+      security: []
+      responses:
+        '200': { description: Settings }
+  /api/track/{publicToken}/route:
+    get:
+      summary: Street path still ahead of a tracked order
+      security: []
+      parameters:
+        - { name: publicToken, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Route geometry, or null when there is nothing left to travel' }
+        '404': { description: Unknown token }
   /health:
     get: { summary: Liveness, security: [], responses: { '200': { description: ok } } }
   /api/health:
@@ -564,7 +579,11 @@ paths:
       tags: [alerts]
       summary: Actionable exceptions (sla_risk, late, geofence, courier_stopped, infeasible_window)
       parameters:
-        - { name: status, in: query, schema: { type: string, enum: [open, acknowledged, resolved] } }
+        - {
+            name: status,
+            in: query,
+            schema: { type: string, enum: [open, acknowledged, resolved] },
+          }
         - { name: type, in: query, schema: { type: string } }
       responses:
         '200': { description: '{alerts}' }
@@ -619,7 +638,10 @@ paths:
       summary: Build a pickup-delivery plan with precedence, optional time windows and road geometry
       requestBody: { $ref: '#/components/requestBodies/RoutePlan' }
       responses:
-        '200': { description: 'Plan with stops (eta, serviceStart, waitMs, marginMin, feasible, reason), legs and geometry' }
+        '200':
+          {
+            description: 'Plan with stops (eta, serviceStart, waitMs, marginMin, feasible, reason), legs and geometry',
+          }
         '400': { $ref: '#/components/responses/Invalid' }
         '502': { description: geocode_failed }
   /api/routes/plans:
@@ -1089,7 +1111,8 @@ components:
             type: object
             properties:
               kind: { type: string, enum: [absent, address, no_code, other] }
-              reason: { type: string, enum: [absent, address, no_code, refused, damaged, delayed, other] }
+              reason:
+                { type: string, enum: [absent, address, no_code, refused, damaged, delayed, other] }
               note: { type: string, maxLength: 1000 }
               photo: { type: string, description: image data URL or base64 }
               lat: { type: number }
@@ -1104,7 +1127,18 @@ components:
             properties:
               to:
                 type: string
-                enum: [pending, assigned, en_route_pickup, picked_up, en_route_dropoff, arrived, delivered, failed, canceled]
+                enum:
+                  [
+                    pending,
+                    assigned,
+                    en_route_pickup,
+                    picked_up,
+                    en_route_dropoff,
+                    arrived,
+                    delivered,
+                    failed,
+                    canceled,
+                  ]
               expectedVersion: { type: integer, minimum: 1 }
               note: { type: string, maxLength: 200 }
               reason: { type: string, maxLength: 200 }

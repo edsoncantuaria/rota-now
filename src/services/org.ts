@@ -10,7 +10,15 @@ import {
   type teamRoleInput,
 } from '../domain/validation';
 import type { AppDb } from '../db/client';
-import { businesses, couriers, deliveryWindows, orders, sessions, stores, users } from '../db/schema';
+import {
+  businesses,
+  couriers,
+  deliveryWindows,
+  orders,
+  sessions,
+  stores,
+  users,
+} from '../db/schema';
 import { hashPassword } from '../lib/crypto';
 
 export async function businessSettings(db: AppDb, businessId: string) {
@@ -260,7 +268,10 @@ export async function removeDeliveryWindow(
 }
 
 const norm = (value: string): string =>
-  value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
 
 /** Global command-palette search over orders, couriers and stores of one organization. */
 export async function globalSearch(db: AppDb, businessId: string, rawQuery: string) {

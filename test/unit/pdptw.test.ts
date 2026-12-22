@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { haversineM } from '../../src/domain/geo';
-import {
-  pdptwNode,
-  solvePdptw,
-  type PdptwMatrix,
-  type PdptwNode,
-} from '../../src/domain/pdptw';
+import { pdptwNode, solvePdptw, type PdptwMatrix, type PdptwNode } from '../../src/domain/pdptw';
 import { matrixPoints, routePoints } from '../../src/domain/routing';
 
 const lineMatrix = (positions: number[]): PdptwMatrix => ({
@@ -45,7 +40,14 @@ describe('PDPTW solver', () => {
     expect(solution.stops[0]?.type).toBe('start');
     expect(solution.stops[solution.stops.length - 1]?.type).toBe('end');
     expect(solution.totalDistanceM).toBeGreaterThan(0);
-    expect(solution.stops.map((s) => s.id).sort()).toEqual(['da', 'db', 'end', 'pa', 'pb', 'start']);
+    expect(solution.stops.map((s) => s.id).sort()).toEqual([
+      'da',
+      'db',
+      'end',
+      'pa',
+      'pb',
+      'start',
+    ]);
   });
 
   it('ends at B when an open-ended route is requested', () => {
@@ -73,14 +75,7 @@ describe('PDPTW solver', () => {
       departureAt: 0,
     });
     const sequence = solution.stops.map((s) => `${s.type}:${s.pairId ?? ''}`);
-    expect(sequence).toEqual([
-      'start:',
-      'pickup:a',
-      'pickup:b',
-      'dropoff:b',
-      'dropoff:a',
-      'end:',
-    ]);
+    expect(sequence).toEqual(['start:', 'pickup:a', 'pickup:b', 'dropoff:b', 'dropoff:a', 'end:']);
     expect(solution.totalDistanceM).toBe(14);
   });
 
@@ -95,9 +90,7 @@ describe('PDPTW solver', () => {
       const nodes: PdptwNode[] = [nodeAt('start', 'start', 0)];
       for (let i = 0; i < pairs; i += 1) {
         nodes.push(nodeAt(`p${i}`, 'pickup', positions[1 + i * 2] as number, { pairId: `p${i}` }));
-        nodes.push(
-          nodeAt(`d${i}`, 'dropoff', positions[2 + i * 2] as number, { pairId: `p${i}` }),
-        );
+        nodes.push(nodeAt(`d${i}`, 'dropoff', positions[2 + i * 2] as number, { pairId: `p${i}` }));
       }
       nodes.push(nodeAt('end', 'end', 0));
       const solution = solvePdptw(nodes, lineMatrix(positions), { departureAt: 0 });

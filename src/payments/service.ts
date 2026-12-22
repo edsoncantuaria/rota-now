@@ -164,8 +164,8 @@ async function stCharge(
     currency: row.currency,
     title: `Entrega do pedido ${order.number} — ${order.customer}`,
     reference: row.id,
-    successUrl: `${env.APP_URL}/historico.html?paid=${row.id}`,
-    cancelUrl: `${env.APP_URL}/painel.html`,
+    successUrl: `${env.APP_URL}/app?panel=history&paid=${row.id}`,
+    cancelUrl: `${env.APP_URL}/app`,
     method: row.method as 'pix' | 'card',
   });
   return { ref: charge.id, url: charge.url, pix: null };
@@ -231,12 +231,12 @@ export async function startSubscription(
   const settings = paymentSettings(env);
   if (!settings || settings.subscriptionCents <= 0) return { ok: false, error: 'not_configured' };
   const id = newId();
-  const backUrl = `${env.APP_URL}/painel.html`;
+  const backUrl = `${env.APP_URL}/app`;
   try {
     const charge =
       settings.provider === 'mercadopago'
         ? await mp.createPreapproval(mp.mercadoPagoConfig(env)!, {
-            reason: 'Rodek — plano mensal de operação',
+            reason: 'RotaNow — plano mensal de operação',
             amountCents: settings.subscriptionCents,
             payerEmail,
             backUrl,

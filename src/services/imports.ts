@@ -66,7 +66,11 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-const canonicalKey = (key: string): string => key.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+const canonicalKey = (key: string): string =>
+  key
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 
 interface ImportRow {
   customer?: unknown;
@@ -125,10 +129,13 @@ export async function importOrders(
     }
     const list = Array.isArray(parsed)
       ? parsed
-      : parsed && typeof parsed === 'object' && Array.isArray((parsed as { orders?: unknown }).orders)
-        ? ((parsed as { orders: unknown[] }).orders)
+      : parsed &&
+          typeof parsed === 'object' &&
+          Array.isArray((parsed as { orders?: unknown }).orders)
+        ? (parsed as { orders: unknown[] }).orders
         : null;
-    if (!list) return { total: 0, imported: 0, errors: [{ row: 0, error: 'invalid_json' }], dryRun };
+    if (!list)
+      return { total: 0, imported: 0, errors: [{ row: 0, error: 'invalid_json' }], dryRun };
     records = list.map((record, index) => ({
       row: index + 1,
       record: (record && typeof record === 'object' ? record : {}) as Record<string, unknown>,
@@ -136,7 +143,8 @@ export async function importOrders(
   } else if (typeof data === 'string') {
     const table = parseCsv(data);
     const header = table[0];
-    if (!header) return { total: 0, imported: 0, errors: [{ row: 1, error: 'missing_header' }], dryRun };
+    if (!header)
+      return { total: 0, imported: 0, errors: [{ row: 1, error: 'missing_header' }], dryRun };
     const keys = header.map((value) => value.trim());
     records = table.slice(1).map((cells, index) => {
       const record: Record<string, unknown> = {};
@@ -232,9 +240,7 @@ export async function exportOrders(db: AppDb, businessId: string) {
   }));
 }
 
-export function ordersCsv(
-  rows: Awaited<ReturnType<typeof exportOrders>>,
-): string {
+export function ordersCsv(rows: Awaited<ReturnType<typeof exportOrders>>): string {
   const header = [
     'number',
     'customer',

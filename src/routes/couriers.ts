@@ -67,7 +67,6 @@ courierRoutes.delete('/:id', async (c) => {
   return c.json({ ok: true, released: released.length });
 });
 
-
 courierRoutes.post('/:id/pairing', async (c) => {
   const { businessId } = c.get('user');
   const pairing = await issuePairing(
@@ -117,7 +116,12 @@ courierRoutes.post('/:id/messages', async (c) => {
   await notify(
     c.env,
     user.businessId,
-    { type: 'chat', courierId: id, orderId: null, message: message as unknown as Record<string, unknown> },
+    {
+      type: 'chat',
+      courierId: id,
+      orderId: null,
+      message: message as unknown as Record<string, unknown>,
+    },
     { channels: ['dispatch', 'courier'], courierId: id },
   );
   return c.json({ message }, 201);
@@ -128,7 +132,12 @@ courierRoutes.post('/:id/messages/read', async (c) => {
   const db = getDb(c.env.DB);
   const id = c.req.param('id');
   if (!(await courierExists(db, businessId, id))) return c.json({ error: 'not_found' }, 404);
-  const marked = await markRead(db, { businessId, courierId: id, orderId: null }, 'dispatch', Date.now());
+  const marked = await markRead(
+    db,
+    { businessId, courierId: id, orderId: null },
+    'dispatch',
+    Date.now(),
+  );
   return c.json({ marked });
 });
 

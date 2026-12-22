@@ -25,9 +25,20 @@ describe('demo seed', () => {
     };
     expect(data.orders.length).toBeGreaterThanOrEqual(15);
     const statuses = new Set(data.orders.map((o) => o.status));
-    for (const status of ['pending', 'assigned', 'en_route_pickup', 'picked_up', 'en_route_dropoff', 'arrived', 'delivered', 'failed'])
+    for (const status of [
+      'pending',
+      'assigned',
+      'en_route_pickup',
+      'picked_up',
+      'en_route_dropoff',
+      'arrived',
+      'delivered',
+      'failed',
+    ])
       expect(statuses.has(status)).toBe(true);
-    expect(data.orders.every((o) => !!o.publicToken && o.trackPath.startsWith('/track/'))).toBe(true);
+    expect(data.orders.every((o) => !!o.publicToken && o.trackPath.startsWith('/track/'))).toBe(
+      true,
+    );
     expect(data.couriers.length).toBeGreaterThanOrEqual(4);
 
     const counts = async (table: string) =>
@@ -36,9 +47,12 @@ describe('demo seed', () => {
     expect(await counts('chat_messages')).toBeGreaterThanOrEqual(2);
     expect(await counts('occurrences')).toBe(1);
     const stores = await call(t, 'GET', '/api/stores', { cookie: login.cookie });
-    const storeRows = (stores.json as { stores: { lat: number; lng: number; address: string }[] }).stores;
+    const storeRows = (stores.json as { stores: { lat: number; lng: number; address: string }[] })
+      .stores;
     expect(storeRows.every((s) => s.address.includes('Rio de Janeiro'))).toBe(true);
-    expect(storeRows.every((s) => s.lat < -22 && s.lat > -23 && s.lng < -43 && s.lng > -44)).toBe(true);
+    expect(storeRows.every((s) => s.lat < -22 && s.lat > -23 && s.lng < -43 && s.lng > -44)).toBe(
+      true,
+    );
 
     const firstDelivered = data.orders.find((o) => o.status === 'delivered');
     expect(firstDelivered).toBeTruthy();

@@ -66,25 +66,33 @@ describe('organization roles', () => {
     expect(denied.json).toMatchObject({ error: 'forbidden' });
 
     const dispatcher = await login('dispatcher-role@example.com');
-    expect((await call(t, 'POST', '/api/orders', {
-      cookie: dispatcher,
-      body: {
-        customer: 'Pode Criar',
-        customerPhone: '21988887777',
-        address: 'R. do Ouvidor, 11',
-        region: 'centro',
-        storeId: admin.storeId,
-      },
-    })).status).toBe(201);
-    expect((await call(t, 'POST', '/api/team', {
-      cookie: dispatcher,
-      body: {
-        name: 'Nao Pode',
-        email: 'nope-role@example.com',
-        password: 'a-good-password',
-        role: 'viewer',
-      },
-    })).status).toBe(403);
+    expect(
+      (
+        await call(t, 'POST', '/api/orders', {
+          cookie: dispatcher,
+          body: {
+            customer: 'Pode Criar',
+            customerPhone: '21988887777',
+            address: 'R. do Ouvidor, 11',
+            region: 'centro',
+            storeId: admin.storeId,
+          },
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await call(t, 'POST', '/api/team', {
+          cookie: dispatcher,
+          body: {
+            name: 'Nao Pode',
+            email: 'nope-role@example.com',
+            password: 'a-good-password',
+            role: 'viewer',
+          },
+        })
+      ).status,
+    ).toBe(403);
 
     const changed = await call(t, 'PATCH', `/api/team/${memberId}`, {
       cookie: admin.cookie,
@@ -92,8 +100,14 @@ describe('organization roles', () => {
     });
     expect(changed.status).toBe(200);
     const list = await call(t, 'GET', '/api/team', { cookie: admin.cookie });
-    expect((list.json as { members: { id: string; role: string }[] }).members.find((m) => m.id === memberId)?.role).toBe('viewer');
-    expect((await call(t, 'DELETE', `/api/team/${memberId}`, { cookie: admin.cookie })).status).toBe(200);
+    expect(
+      (list.json as { members: { id: string; role: string }[] }).members.find(
+        (m) => m.id === memberId,
+      )?.role,
+    ).toBe('viewer');
+    expect(
+      (await call(t, 'DELETE', `/api/team/${memberId}`, { cookie: admin.cookie })).status,
+    ).toBe(200);
   });
 });
 
@@ -128,29 +142,35 @@ describe('stores, delivery windows and settings', () => {
     });
     expect(badWindow.status).toBe(400);
     const listed = await call(t, 'GET', '/api/stores', { cookie: account.cookie });
-    const store = (listed.json as { stores: { id: string; windows: { id: string }[] }[] }).stores.find(
-      (s) => s.id === storeId,
-    );
+    const store = (
+      listed.json as { stores: { id: string; windows: { id: string }[] }[] }
+    ).stores.find((s) => s.id === storeId);
     expect(store?.windows.map((w) => w.id)).toEqual([windowId]);
     expect(
-      (await call(t, 'DELETE', `/api/stores/${storeId}/windows/${windowId}`, {
-        cookie: account.cookie,
-      })).status,
+      (
+        await call(t, 'DELETE', `/api/stores/${storeId}/windows/${windowId}`, {
+          cookie: account.cookie,
+        })
+      ).status,
     ).toBe(200);
     expect(
-      (await call(t, 'PATCH', `/api/stores/${storeId}`, {
-        cookie: account.cookie,
-        body: { active: false },
-      })).status,
+      (
+        await call(t, 'PATCH', `/api/stores/${storeId}`, {
+          cookie: account.cookie,
+          body: { active: false },
+        })
+      ).status,
     ).toBe(200);
 
     const settings = await call(t, 'GET', '/api/settings', { cookie: account.cookie });
     expect(settings.json).toMatchObject({ settings: { geofenceRadiusM: 80 } });
     expect(
-      (await call(t, 'PATCH', '/api/settings', {
-        cookie: account.cookie,
-        body: { geofenceRadiusM: 140 },
-      })).status,
+      (
+        await call(t, 'PATCH', '/api/settings', {
+          cookie: account.cookie,
+          body: { geofenceRadiusM: 140 },
+        })
+      ).status,
     ).toBe(200);
 
     const map = (await call(t, 'GET', '/api/orders', { cookie: account.cookie })).json as {
@@ -208,7 +228,8 @@ describe('order import and export', () => {
     expect(real.status).toBe(200);
     expect(real.json).toMatchObject({ imported: 1, total: 2 });
     const after = await call(t, 'GET', '/api/orders', { cookie: account.cookie });
-    const orders = (after.json as { orders: { customer: string; address: string; note: string }[] }).orders;
+    const orders = (after.json as { orders: { customer: string; address: string; note: string }[] })
+      .orders;
     expect(orders[0]).toMatchObject({
       customer: 'Camila Duarte',
       address: 'R. do Ouvidor, 20',

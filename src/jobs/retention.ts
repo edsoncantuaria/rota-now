@@ -1,6 +1,14 @@
 import { lt } from 'drizzle-orm';
 import type { AppDb } from '../db/client';
-import { courierTrackPoints, couriers, idempotencyMutations, passwordResets, positions, rateLimits, sessions } from '../db/schema';
+import {
+  courierTrackPoints,
+  couriers,
+  idempotencyMutations,
+  passwordResets,
+  positions,
+  rateLimits,
+  sessions,
+} from '../db/schema';
 import { DAY } from '../lib/time';
 
 export const DEFAULT_RETENTION_DAYS = 90;

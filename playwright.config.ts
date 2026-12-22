@@ -1,87 +1,71 @@
 import { defineConfig, devices } from '@playwright/test';
 
-/** Web project port. The tiles project runs its own Worker below. */
 export const PORT = 8862;
-const TILES_PORT = 8863;
-/** Local doubles (tests only): SMTP reset mail, geocoding, map tiles, Mercado Pago API. */
+/** Local doubles (tests only): SMTP, geocoding, map style and tiles, Mercado Pago, street routing. */
 export const SMTP_PORT = 18893;
 export const GEOCODE_PORT = 18894;
 export const TILE_PORT = 18895;
 export const MP_PORT = 18896;
+export const ADMIN_PORT = 18897;
+export const OSRM_PORT = 18898;
+export const APK_URL = 'https://downloads.example.com/rotanow-courier.apk';
 
-const prepare = (persist: string) =>
-  `node scripts/vendor.mjs && rm -rf ${persist} && npx wrangler d1 migrations apply rotanow-db --local --persist-to ${persist} && ROTANOW_PERSIST_TO="$PWD/${persist}/v3" tsx scripts/seed-demo.ts`;
-
-const worker = (port: number, persist: string, extra: Record<string, string>) => {
-  const vars = [
-    `SMTP_HOST:127.0.0.1`,
-    `SMTP_PORT:${SMTP_PORT}`,
-    `SMTP_USER:e2e`,
-    `SMTP_PASS:e2e-pass`,
-    `SMTP_FROM:no-reply@rodek.test`,
-    `APP_URL:http://127.0.0.1:${port}`,
-    `AUTH_LIMITS_MAX:500`,
-    `GEOCODE_PROVIDER:nominatim`,
-    `GEOCODE_URL:http://127.0.0.1:${GEOCODE_PORT}`,
-    `GEOCODE_CONTACT:e2e@rodek.test`,
-    `PAYMENT_PROVIDER:mercadopago`,
-    `DELIVERY_FEE_CENTS:900`,
-    `SUBSCRIPTION_PRICE_CENTS:4990`,
-    `MERCADOPAGO_ACCESS_TOKEN:APP_USR-e2e-token`,
-    `MERCADOPAGO_API_URL:http://127.0.0.1:${MP_PORT}`,
-    `MERCADOPAGO_WEBHOOK_SECRET:e2e-mp-secret`,
-    ...Object.entries(extra).map(([k, v]) => `${k}:${v}`),
-  ];
-  return `${prepare(persist)} && npx wrangler dev --local --port ${port} --persist-to ${persist} ${vars
-    .map((v) => `--var "${v}"`)
-    .join(' ')}`;
+const persist = '.wrangler/e2e';
+const vars = {
+  SMTP_HOST: '127.0.0.1',
+  SMTP_PORT,
+  SMTP_USER: 'e2e',
+  SMTP_PASS: 'e2e-pass',
+  SMTP_FROM: 'no-reply@rotanow.test',
+  APP_URL: `http://127.0.0.1:${PORT}`,
+  AUTH_LIMITS_MAX: 500,
+  GEOCODE_PROVIDER: 'nominatim',
+  GEOCODE_URL: `http://127.0.0.1:${GEOCODE_PORT}`,
+  GEOCODE_CONTACT: 'e2e@rotanow.test',
+  OSRM_BASE_URL: `http://127.0.0.1:${OSRM_PORT}`,
+  MAP_STYLE_URL: `http://127.0.0.1:${TILE_PORT}/style/light.json`,
+  MAP_STYLE_URL_DARK: `http://127.0.0.1:${TILE_PORT}/style/dark.json`,
+  COURIER_APP_URL: APK_URL,
+  PAYMENT_PROVIDER: 'mercadopago',
+  DELIVERY_FEE_CENTS: 900,
+  SUBSCRIPTION_PRICE_CENTS: 4990,
+  MERCADOPAGO_ACCESS_TOKEN: 'APP_USR-e2e-token',
+  MERCADOPAGO_API_URL: `http://127.0.0.1:${MP_PORT}`,
+  MERCADOPAGO_WEBHOOK_SECRET: 'e2e-mp-secret',
 };
+
+const server = [
+  'npm run build:web',
+  `rm -rf ${persist}`,
+  `npx wrangler d1 migrations apply rotanow-db --local --persist-to ${persist}`,
+  `ROTANOW_PERSIST_TO="$PWD/${persist}/v3" npx tsx scripts/seed-demo.ts`,
+  `npx wrangler dev --local --port ${PORT} --persist-to ${persist} ${Object.entries(vars)
+    .map(([k, v]) => `--var "${k}:${v}"`)
+    .join(' ')}`,
+].join(' && ');
 
 export default defineConfig({
   testDir: 'e2e',
+  testMatch: /.*\.spec\.ts/,
   globalSetup: 'e2e/global-setup.ts',
   globalTeardown: 'e2e/global-teardown.ts',
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,
+  expect: { timeout: 15_000 },
   reporter: [['list']],
-  projects: [
-    {
-      name: 'web',
-      testIgnore: /tiles\.spec\.ts/,
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1440, height: 900 },
-        baseURL: `http://127.0.0.1:${PORT}`,
-        locale: 'pt-BR',
-      },
-    },
-    {
-      name: 'tiles',
-      testMatch: /tiles\.spec\.ts/,
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1440, height: 900 },
-        baseURL: `http://127.0.0.1:${TILES_PORT}`,
-        locale: 'pt-BR',
-      },
-    },
-  ],
-  webServer: [
-    {
-      command: worker(PORT, '.wrangler/e2e', {}),
-      url: `http://127.0.0.1:${PORT}/api/health`,
-      reuseExistingServer: false,
-      timeout: 180_000,
-    },
-    {
-      command: worker(TILES_PORT, '.wrangler/e2e-tiles', {
-        MAP_TILE_URL: `http://127.0.0.1:${TILE_PORT}/{z}/{x}/{y}.png`,
-        MAP_TILE_ATTRIBUTION: '© OpenStreetMap contributors',
-      }),
-      url: `http://127.0.0.1:${TILES_PORT}/api/health`,
-      reuseExistingServer: false,
-      timeout: 180_000,
-    },
-  ],
+  use: {
+    ...devices['Desktop Chrome'],
+    viewport: { width: 1440, height: 900 },
+    baseURL: `http://127.0.0.1:${PORT}`,
+    locale: 'en-US',
+    actionTimeout: 20_000,
+    navigationTimeout: 30_000,
+  },
+  webServer: {
+    command: server,
+    url: `http://127.0.0.1:${PORT}/api/health`,
+    reuseExistingServer: false,
+    timeout: 240_000,
+  },
 });

@@ -17,8 +17,8 @@ dispatches from a computer and couriers work from their phones. The demo data is
 
 ## Getting data in and out
 
-- In: orders and couriers are typed in the board. There is no file import or e-commerce integration.
-- Out: history as CSV, the whole account as JSON, and the HTTP API in [openapi.yaml](../openapi.yaml).
+- In: orders are typed in the Command Center or imported from CSV or JSON, with a per-row report.
+- Out: orders as CSV or JSON, history as CSV and a full account export.
 
 ## Not in the product
 

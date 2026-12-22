@@ -5,10 +5,10 @@ How the dispatch board, the courier apps and the Worker talk. Request and respon
 
 ## Parts
 
-| Part                                               | Talks to the Worker with                                |
-| -------------------------------------------------- | ------------------------------------------------------- |
-| Dispatch board (`/painel`)                         | session cookie (HttpOnly, SameSite=Lax) and a WebSocket |
-| Courier app (Flutter, or `/app.html` in a browser) | device token (`Authorization: Bearer`)                  |
+| Part                    | Talks to the Worker with                                |
+| ----------------------- | ------------------------------------------------------- |
+| Command Center (`/app`) | session cookie (HttpOnly, SameSite=Lax) and a WebSocket |
+| Courier app (Flutter)   | device token (`Authorization: Bearer`)                  |
 
 The Worker is the only writer. D1 stores the state; one `LiveHub` Durable Object per business fans
 changes out to that business's boards.

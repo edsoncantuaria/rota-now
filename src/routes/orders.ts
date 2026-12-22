@@ -11,7 +11,13 @@ import { getDb } from '../db/client';
 import type { AppBindings } from '../env';
 import { notify } from '../live/notify';
 import { resolveOrderAlerts } from '../services/alerts';
-import { listMessages, markRead, resolveOrderThread, sendMessage, unreadCount } from '../services/chat';
+import {
+  listMessages,
+  markRead,
+  resolveOrderThread,
+  sendMessage,
+  unreadCount,
+} from '../services/chat';
 import { historyCsv, historyFor } from '../services/history';
 import { exportOrders, importOrders, ordersCsv } from '../services/imports';
 import { listOccurrences, occurrenceAsset } from '../services/occurrences';
@@ -223,16 +229,23 @@ orderRoutes.post('/:id/transition', async (c) => {
   await notify(c.env, businessId, { type: 'order', orderId: id });
   const order = await findOrder(db, businessId, id);
   if (order?.courierId) {
-    const target = { channels: ['courier'] as ('courier')[], courierId: order.courierId };
+    const target = { channels: ['courier'] as 'courier'[], courierId: order.courierId };
     if (order.status === 'canceled')
-      await notify(c.env, businessId, { type: 'order_canceled', courierId: order.courierId, orderId: id }, target);
-    else
-      await notify(c.env, businessId, { type: 'order', orderId: id }, target);
+      await notify(
+        c.env,
+        businessId,
+        { type: 'order_canceled', courierId: order.courierId, orderId: id },
+        target,
+      );
+    else await notify(c.env, businessId, { type: 'order', orderId: id }, target);
   }
   if (order && ['delivered', 'canceled', 'failed'].includes(order.status))
     await resolveOrderAlerts(db, businessId, id, now);
   await pushTrackingOrder(db, c.env, id, now);
-  return c.json({ ok: true, order: order ? await toOrderDtoWithContext(db, businessId, order, now) : null });
+  return c.json({
+    ok: true,
+    order: order ? await toOrderDtoWithContext(db, businessId, order, now) : null,
+  });
 });
 
 async function toOrderDtoWithContext(
@@ -275,7 +288,11 @@ orderRoutes.get('/:id/pod/photo', async (c) => {
   });
   if (!asset) return c.json({ error: 'not_found' }, 404);
   return new Response(asset.bytes, {
-    headers: { 'content-type': asset.type, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' },
+    headers: {
+      'content-type': asset.type,
+      'cache-control': 'private, max-age=3600',
+      'x-content-type-options': 'nosniff',
+    },
   });
 });
 
@@ -290,7 +307,11 @@ orderRoutes.get('/:id/pod/signature', async (c) => {
   });
   if (!asset) return c.json({ error: 'not_found' }, 404);
   return new Response(asset.bytes, {
-    headers: { 'content-type': asset.type, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' },
+    headers: {
+      'content-type': asset.type,
+      'cache-control': 'private, max-age=3600',
+      'x-content-type-options': 'nosniff',
+    },
   });
 });
 
@@ -316,7 +337,11 @@ orderRoutes.get('/:id/occurrences/:occurrenceId/photo', async (c) => {
   });
   if (!asset) return c.json({ error: 'not_found' }, 404);
   return new Response(asset.bytes, {
-    headers: { 'content-type': asset.type, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' },
+    headers: {
+      'content-type': asset.type,
+      'cache-control': 'private, max-age=3600',
+      'x-content-type-options': 'nosniff',
+    },
   });
 });
 
@@ -357,7 +382,12 @@ orderRoutes.post('/:id/messages', async (c) => {
   await notify(
     c.env,
     user.businessId,
-    { type: 'chat', courierId: order.courierId, orderId: order.id, message: message as unknown as Record<string, unknown> },
+    {
+      type: 'chat',
+      courierId: order.courierId,
+      orderId: order.id,
+      message: message as unknown as Record<string, unknown>,
+    },
     { channels: ['dispatch', 'courier'], courierId: order.courierId },
   );
   return c.json({ message }, 201);

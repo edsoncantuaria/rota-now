@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppBindings } from '../env';
 
 /** Public pages listed for search engines. Absolute addresses come from APP_URL, per deployment. */
-const PUBLIC_PATHS = ['/', '/app.html', '/entrar.html'];
+const PUBLIC_PATHS = ['/', '/login', '/register'];
 
 export const seoRoutes = new Hono<AppBindings>();
 

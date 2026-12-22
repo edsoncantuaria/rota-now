@@ -66,7 +66,11 @@ export function routeOf(order: OrderRow, store: StoreRow): LatLng[] {
 function remainingM(order: OrderRow, route: LatLng[], point: LatLng | null): number {
   const total = routeLengthM(route);
   if (!point) return total;
-  if (order.status === 'picked_up' || order.status === 'en_route_dropoff' || order.status === 'arrived')
+  if (
+    order.status === 'picked_up' ||
+    order.status === 'en_route_dropoff' ||
+    order.status === 'arrived'
+  )
     return total * (1 - progressOnRoute(route, point));
   return haversineM(point, route[0] as LatLng) + total;
 }
@@ -99,12 +103,11 @@ export function toOrderDto(order: OrderRow, ctx: BusinessContext, now: number) {
   const status = order.status as StoredStatus;
   const point = isActive(status) ? courierPoint(courier) : null;
   const done = status === 'delivered';
-  const progress =
-    done
-      ? 1
-      : (status === 'picked_up' || status === 'en_route_dropoff' || status === 'arrived') && point
-        ? progressOnRoute(route, point)
-        : 0;
+  const progress = done
+    ? 1
+    : (status === 'picked_up' || status === 'en_route_dropoff' || status === 'arrived') && point
+      ? progressOnRoute(route, point)
+      : 0;
   const live = isActive(status);
   return {
     id: order.id,

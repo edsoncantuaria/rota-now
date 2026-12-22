@@ -28,10 +28,7 @@ export async function withIdempotency(
     .select()
     .from(idempotencyMutations)
     .where(
-      and(
-        eq(idempotencyMutations.scope, scope),
-        eq(idempotencyMutations.mutationId, mutationId),
-      ),
+      and(eq(idempotencyMutations.scope, scope), eq(idempotencyMutations.mutationId, mutationId)),
     )
     .get();
   if (existing) {

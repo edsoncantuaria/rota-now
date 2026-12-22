@@ -4,7 +4,7 @@ import { getPlatformProxy } from 'wrangler';
 import { app } from '../../src/index';
 import type { Env } from '../../src/env';
 
-export const ORIGIN = 'http://rodek.test';
+export const ORIGIN = 'http://rotanow.test';
 
 export async function createTestApp(overrides: Partial<Env> = {}) {
   const proxy = await getPlatformProxy<{ DB: D1Database }>({

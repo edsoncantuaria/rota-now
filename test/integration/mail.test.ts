@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { call, createTestApp, ORIGIN, signUp, type TestApp } from '../helpers/app';
 import { createSmtpDouble } from '../helpers/smtp-double';
 
-const SMTP_FROM = 'Rodek <no-reply@rodek.test>';
+const SMTP_FROM = 'RotaNow <no-reply@rotanow.test>';
 
 describe('password recovery by SMTP', () => {
   let t: TestApp;
@@ -17,7 +17,7 @@ describe('password recovery by SMTP', () => {
     t = await createTestApp({
       SMTP_HOST: '127.0.0.1',
       SMTP_PORT: String(port),
-      SMTP_USER: 'rodek',
+      SMTP_USER: 'rotanow',
       SMTP_PASS: 'smtp-pass',
       SMTP_FROM,
     });
@@ -51,9 +51,9 @@ describe('password recovery by SMTP', () => {
     expect(messages[0]?.data).toContain(`From: ${SMTP_FROM}`);
     expect(messages[0]?.data).toContain('Content-Type: text/plain; charset=utf-8');
     const body = res.text;
-    expect(body).not.toContain('entrar.html?reset=');
+    expect(body).not.toContain('login?reset=');
     const mail = messages[0]?.data ?? '';
-    const token = mail.split(`${ORIGIN}/entrar.html?reset=`)[1]?.trim() ?? '';
+    const token = mail.split(`${ORIGIN}/login?reset=`)[1]?.trim() ?? '';
     expect(token).not.toBe('');
 
     const reset = () =>
@@ -94,7 +94,7 @@ describe('password recovery by SMTP', () => {
     const app = await createTestApp({
       SMTP_HOST: '127.0.0.1',
       SMTP_PORT: String(failingPort),
-      SMTP_USER: 'rodek',
+      SMTP_USER: 'rotanow',
       SMTP_PASS: 'smtp-pass',
       SMTP_FROM,
     });
@@ -120,14 +120,14 @@ describe('SMTP client against the double', () => {
     const { sendOverSmtp } = await import('../../src/lib/smtp');
     try {
       await sendOverSmtp(
-        { host: '127.0.0.1', port, user: 'rodek', pass: 'x', from: SMTP_FROM },
+        { host: '127.0.0.1', port, user: 'rotanow', pass: 'x', from: SMTP_FROM },
         'ana@example.com',
         'From: ' +
           SMTP_FROM +
           '\r\nTo: ana@example.com\r\nSubject: hi\r\n\r\nline one\r\n.line two\r\n',
       );
       expect(double.messages).toHaveLength(1);
-      expect(double.messages[0]?.from).toBe('no-reply@rodek.test');
+      expect(double.messages[0]?.from).toBe('no-reply@rotanow.test');
       expect(double.messages[0]?.to).toBe('ana@example.com');
       expect(double.messages[0]?.data).toContain('..line two');
     } finally {
@@ -142,7 +142,7 @@ describe('SMTP client against the double', () => {
     try {
       await expect(
         sendOverSmtp(
-          { host: '127.0.0.1', port, user: 'rodek', pass: 'wrong', from: SMTP_FROM },
+          { host: '127.0.0.1', port, user: 'rotanow', pass: 'wrong', from: SMTP_FROM },
           'ana@example.com',
           'Subject: hi\r\n\r\nhello',
         ),

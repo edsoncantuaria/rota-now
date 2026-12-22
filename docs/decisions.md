@@ -2,21 +2,20 @@
 
 ## Stack
 
-| Choice                            | Why                                                                                                                                                                                                           | Not chosen                                                                                                   |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Cloudflare Workers + D1 + Hono    | one deployable, no server to keep, local emulation for tests                                                                                                                                                  | a Node server with PostgreSQL                                                                                |
-| One Durable Object per business   | the fan-out unit is the board of a business; hibernation makes an idle board free                                                                                                                             | one object per order (boards would hold many sockets)                                                        |
-| Plain ES modules in `public/`     | six screens, no build step, the markup stays close to the approved mockup                                                                                                                                     | React or Vue                                                                                                 |
-| Flutter for the courier           | background location with a foreground service and permission flow is covered by one maintained plugin (`geolocator`); the confirm-by-holding and map drawing are custom widgets, identical on Android and iOS | React Native / Expo: needs a native module plus a custom development build for the same background behaviour |
-| A browser courier app as well     | lets anyone try the whole flow without installing an APK, and runs in end-to-end tests                                                                                                                        | Flutter only                                                                                                 |
-| PBKDF2-SHA256, 100 000 iterations | available in Web Crypto on Workers                                                                                                                                                                            | bcrypt or Argon2 through WebAssembly                                                                         |
+| Choice                               | Why                                                                                                                                                                                                           | Not chosen                                                                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Cloudflare Workers + D1 + Hono       | one deployable, no server to keep, local emulation for tests                                                                                                                                                  | a Node server with PostgreSQL                                                                                |
+| One Durable Object per business      | the fan-out unit is the board of a business; hibernation makes an idle board free                                                                                                                             | one object per order (boards would hold many sockets)                                                        |
+| React, TypeScript and Vite in `web/` | the Command Center and Route Planner hold enough state to need typed components; Tailwind tokens carry both themes                                                                                            | plain ES modules, Next.js                                                                                    |
+| Flutter for the courier              | background location with a foreground service and permission flow is covered by one maintained plugin (`geolocator`); the confirm-by-holding and map drawing are custom widgets, identical on Android and iOS | React Native / Expo: needs a native module plus a custom development build for the same background behaviour |
+| PBKDF2-SHA256, 100 000 iterations    | available in Web Crypto on Workers                                                                                                                                                                            | bcrypt or Argon2 through WebAssembly                                                                         |
 
 ## Production architecture decisions
 
 ### Maps, tiles and geocoding
 
-- **Self-hosted MapLibre GL JS**: `scripts/vendor.mjs` copies MapLibre GL JS and CSS from `node_modules/maplibre-gl` into `public/vendor/` on `postinstall` and `predev`, avoiding third-party CDNs.
-- **Configurable raster tiles (`MAP_TILE_URL`, `MAP_TILE_ATTRIBUTION`)**: `public/js/live-style.js` renders raster tiles with the configured attribution when `MAP_TILE_URL` is set, keeping the floating cards and route layers intact. The OpenStreetMap tile usage policy discourages pointing heavy production traffic directly at `tile.openstreetmap.org`, so the URL is env-configured (self-hosted PMTiles/tile server or a commercial tile provider). When unset (offline dev or tests without tiles), the board falls back to the GeoJSON grid from `src/domain/city.ts`. Without WebGL, `public/js/map.js` renders SVG.
+- **Vector maps**: MapLibre GL JS is bundled by Vite (no CDN). `MAP_STYLE_URL` and `MAP_STYLE_URL_DARK` select the light and dark styles (default OpenFreeMap `positron` and `dark`), and `pmtiles://` sources work for self-hosted archives.
+- **Street routing**: OSRM through `OSRM_BASE_URL`; when it does not answer, the plan is flagged as a straight-line estimate on screen.
 - **Configurable geocoding (`GEOCODE_PROVIDER`, `GEOCODE_URL`, `GEOCODE_TOKEN`, `GEOCODE_CONTACT`)**: `src/services/geocode.ts` supports Nominatim by default (identifying the deployment via `User-Agent` from `GEOCODE_CONTACT`), plus Photon and Mapbox by env. Provider failures surface visibly (`502`) rather than silently faking coordinates.
 
 ### Password recovery over direct SMTP
@@ -38,34 +37,25 @@
 
 ## Other
 
-- Light theme only, as in the approved mockup. A dark theme would need its own map palette.
+- Light is the default theme; dark swaps the map style together with the interface.
+- The delivery code is also kept in clear text (`orders.recipient_code`) so the recipient sees it on the tracking page while the order is open. Trade-off: the tracking link is enough to read it.
 - The offline queue lives in `localStorage` / `shared_preferences`: 1000 small records need no database.
 - Delivery codes and invites are shown once and stored hashed.
-- The device token sits in the platform keystore in Flutter and in `localStorage` in the
-  browser app, which is weaker; the token only reaches the courier's own orders.
+- The device token sits in the platform keystore; it only reaches the courier's own orders.
 - The fan-out is best effort: boards refetch on reconnect instead of replaying events.
 
 ## References
 
-| Reference                                    | What was mirrored                                                                                  | Where                                         | Divergence                                                                       |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------- |
-| cloudflare/workers-sdk (Workers conventions) | `wrangler.toml` with assets, D1 migrations and cron; one entry exporting handlers and the DO class | `wrangler.toml`, `src/index.ts`               | tests use `getPlatformProxy` with a recorder instead of the live DO              |
-| cloudflare/durable-objects-template          | WebSocket hibernation API in a single class                                                        | `src/live/hub.ts`                             | the Worker posts events to the object; clients never publish                     |
-| maplibre/maplibre-gl-js                      | Raster tile source, GeoJSON layers, HTML markers                                                   | `public/js/live-map.js`, `live-style.js`      | markers are decorative for screen readers because the lists carry the same facts |
-| flutter/samples                              | `lib/` split into screens and widgets, injected platform services for tests                        | `apps/courier/lib`                            | a single `ChangeNotifier`, no state-management package                           |
-| flutter/flutter                              | default analysis options and widget testing                                                        | `apps/courier/analysis_options.yaml`, `test/` | none                                                                             |
+| Reference                                    | What was mirrored                                                                                  | Where                                         | Divergence                                                          |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------- |
+| cloudflare/workers-sdk (Workers conventions) | `wrangler.toml` with assets, D1 migrations and cron; one entry exporting handlers and the DO class | `wrangler.toml`, `src/index.ts`               | tests use `getPlatformProxy` with a recorder instead of the live DO |
+| cloudflare/durable-objects-template          | WebSocket hibernation API in a single class                                                        | `src/live/hub.ts`                             | the Worker posts events to the object; clients never publish        |
+| maplibre/maplibre-gl-js                      | vector style, GeoJSON layers, HTML markers                                                         | `web/src/map/`                                | stop clustering is computed on the markers                          |
+| flutter/samples                              | `lib/` split into screens and widgets, injected platform services for tests                        | `apps/courier/lib`                            | a single `ChangeNotifier`, no state-management package              |
+| flutter/flutter                              | default analysis options and widget testing                                                        | `apps/courier/analysis_options.yaml`, `test/` | none                                                                |
 
 ## Size of the code
 
-Measured with the production files only (tests excluded): every file stays under 310 lines (well below the 500-line ceiling), no `any`,
-no `@ts-ignore`, no `console.log`, no TODO.
-
-| File                                             | Before             | After         | Extracted                                                  |
-| ------------------------------------------------ | ------------------ | ------------- | ---------------------------------------------------------- |
-| `public/js/board/main.js` (`wire`, one function) | 99 lines           | six functions | chrome, queue, sheets, replay, map and action wiring       |
-| `src/seed/demo.ts` (`insertOrder`, `seedDemo`)   | 74 and 71 lines    | under 40 each | timeline, events, movement, owner, stores, couriers        |
-| `src/routes/courier-app.ts` (`/me`)              | logic in the route | 4 lines       | `src/services/courier-view.ts`                             |
-| `src/payments/service.ts`                        | 511 lines          | 306 lines     | `src/payments/webhooks.ts` (webhook verification/handling) |
-
-Known gap: the UI factories that keep their own state (`createMap`, `createDelivery`,
-`createDropdown`) and a few screen handlers are still longer than the 40-line target.
+No `any`, `@ts-ignore`, `console.log` or TODO. Known gaps against the 300-line target:
+`src/services/planning.ts`, `src/routes/courier-app.ts`, `web/src/pages/Command.tsx`,
+`web/src/planner/Planner.tsx`, `web/src/command/OrderDrawer.tsx` and the three dictionaries.

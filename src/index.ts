@@ -1,11 +1,6 @@
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
-import {
-  requireSession,
-  requireWrite,
-  sameOriginOnly,
-  SESSION_COOKIE,
-} from './auth/middleware';
+import { requireSession, requireWrite, sameOriginOnly, SESSION_COOKIE } from './auth/middleware';
 import { sessionUser } from './auth/service';
 import { getDb } from './db/client';
 import type { AppBindings, Env } from './env';
@@ -15,16 +10,11 @@ import { accountRoutes } from './routes/account';
 import { alertRoutes } from './routes/alerts';
 import { authRoutes } from './routes/auth';
 import { cityRoutes } from './routes/city';
+import { configRoutes } from './routes/config';
 import { courierAppRoutes } from './routes/courier-app';
 import { courierRoutes } from './routes/couriers';
 import { geocodeRoutes } from './routes/geocode';
-import {
-  chatRoutes,
-  searchRoutes,
-  settingsRoutes,
-  storeRoutes,
-  teamRoutes,
-} from './routes/org';
+import { chatRoutes, searchRoutes, settingsRoutes, storeRoutes, teamRoutes } from './routes/org';
 import { orderRoutes } from './routes/orders';
 import { paymentRoutes } from './routes/payments';
 import { planningRoutes } from './routes/planning';
@@ -40,6 +30,7 @@ app.on('GET', ['/health', '/api/health'], (c) => c.json({ ok: true }));
 app.route('/', seoRoutes);
 app.use('/api/*', sameOriginOnly);
 app.route('/api/city', cityRoutes);
+app.route('/api/config', configRoutes);
 app.route('/api/auth', authRoutes);
 // Provider webhooks prove themselves with signatures, not sessions.
 app.route('/api/webhooks', webhookRoutes);
@@ -70,17 +61,26 @@ app.get('/api/live', (c) => {
 });
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 
-// Public tracking page: /track/:publicToken serves the static tracker without a dispatcher session.
+// Addresses of the previous web front end keep working.
+const LEGACY_PATHS: Record<string, string> = {
+  '/painel': '/app',
+  '/painel.html': '/app',
+  '/historico.html': '/app?panel=history',
+  '/equipe.html': '/app?panel=team',
+  '/entrar.html': '/login',
+};
+
+// The web app is one static bundle; only the Command Center needs a session before it is served.
 app.get('/*', async (c) => {
   const url = new URL(c.req.url);
-  if (url.pathname.startsWith('/track/')) {
-    const assetUrl = new URL('/track.html', url);
-    return c.env.ASSETS.fetch(new Request(assetUrl.toString(), c.req.raw));
-  }
-  const token = getCookie(c, SESSION_COOKIE);
-  const user = token ? await sessionUser(getDb(c.env.DB), token, Date.now()) : null;
-  if (!user) {
-    return c.redirect(`/entrar.html?next=${encodeURIComponent(url.pathname + url.search)}`, 302);
+  const legacy = LEGACY_PATHS[url.pathname];
+  if (legacy) return c.redirect(legacy, 302);
+  if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
+    const token = getCookie(c, SESSION_COOKIE);
+    const user = token ? await sessionUser(getDb(c.env.DB), token, Date.now()) : null;
+    if (!user)
+      return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`, 302);
+    return c.env.ASSETS.fetch(new Request(new URL('/', url), c.req.raw));
   }
   return c.env.ASSETS.fetch(c.req.raw);
 });

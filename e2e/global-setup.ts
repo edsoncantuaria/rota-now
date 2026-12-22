@@ -1,80 +1,102 @@
-/* Global doubles for the whole e2e run (tests only): SMTP, geocoding, raster tiles and the
- * Mercado Pago API, plus a tiny admin HTTP server the specs use to read/set their state. */
-import { createServer, type Server } from 'node:http';
-import { SMTP_PORT, GEOCODE_PORT, TILE_PORT, MP_PORT } from '../playwright.config';
-import { startMercadoPagoDouble } from './mp-double';
+/* Doubles for the whole run, so no test needs the internet. */
+import { createServer } from 'node:http';
+import {
+  ADMIN_PORT,
+  GEOCODE_PORT,
+  MP_PORT,
+  OSRM_PORT,
+  SMTP_PORT,
+  TILE_PORT,
+} from '../playwright.config';
+import { createOsrmDouble } from '../test/helpers/osrm-double';
 import { createSmtpDouble } from '../test/helpers/smtp-double';
-
-const ADMIN_PORT = 18897;
+import { PLACES } from './places';
+import { startMercadoPagoDouble } from './mp-double';
 
 const TILE_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
 );
 
-/** SMTP reset mail. */
-export const smtp = createSmtpDouble('normal');
-/** Address search in the Nominatim dialect; queries with “nada” answer empty. */
-export const geocode: Server = createServer((request, response) => {
-  const url = new URL(request.url ?? '/', 'http://x');
-  const q = url.searchParams.get('q') ?? '';
-  const results = q.includes('nada')
-    ? []
-    : [
-        { lat: '-22.9068', lon: '-43.1729', display_name: 'Praça XV de Novembro, Centro' },
-        { lat: '-22.9111', lon: '-43.1802', display_name: 'Av. Rio Branco, 1, Centro' },
-      ];
-  response.writeHead(200, { 'content-type': 'application/json' });
-  response.end(JSON.stringify(results));
-});
-/** Raster tiles: one PNG per tile; /__count via the admin server tells how many arrived. */
-export const tiles: Server = createServer((request, response) => {
-  tileCount += 1;
-  response.writeHead(200, {
-    'content-type': 'image/png',
-    'access-control-allow-origin': '*',
-  });
-  response.end(TILE_PNG);
-});
+const smtp = createSmtpDouble('normal');
+const osrm = createOsrmDouble();
+const mp = startMercadoPagoDouble();
 let tileCount = 0;
 
-/** Mercado Pago API + hosted checkout. */
-export const mp = startMercadoPagoDouble();
-
-export const admin: Server = createServer((request, response) => {
-  const json = (data: unknown) => {
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify(data));
-  };
-  const chunks: Buffer[] = [];
-  request.on('data', (c: Buffer) => chunks.push(c));
-  request.on('end', () => {
-    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
-    if (request.url === '/smtp-inbox') return json(smtp.messages);
-    if (request.url === '/tiles-count') return json({ count: tileCount });
-    if (request.url === '/tiles-reset') {
-      tileCount = 0;
-      return json({ count: 0 });
-    }
-    if (request.url === '/mp-state') return json(mp.state);
-    if (request.url === '/mp-state' && request.method === 'POST') return json(mp.state);
-    if (request.url === '/mp-set') {
-      Object.assign(mp.state, body as Record<string, unknown>);
-      return json(mp.state);
-    }
-    response.writeHead(404).end();
-  });
+/** Address search in the Nominatim dialect: matches by name, “nada” answers empty. */
+const geocode = createServer((request, response) => {
+  const q = (new URL(request.url ?? '/', 'http://x').searchParams.get('q') ?? '').toLowerCase();
+  const found = PLACES.filter((p) => p.name.toLowerCase().includes(q));
+  response.writeHead(200, { 'content-type': 'application/json' });
+  response.end(
+    JSON.stringify(
+      found.map((p) => ({ lat: String(p.lat), lon: String(p.lng), display_name: p.name })),
+    ),
+  );
 });
 
-const listen = (server: Server, port: number) =>
-  new Promise<void>((done) => server.listen(port, '127.0.0.1', done));
+/** A minimal MapLibre style plus its raster tiles. */
+const tiles = createServer((request, response) => {
+  const cors = { 'access-control-allow-origin': '*' };
+  const style = /\/style\/(light|dark)\.json/.exec(request.url ?? '');
+  if (style) {
+    response.writeHead(200, { ...cors, 'content-type': 'application/json' });
+    response.end(
+      JSON.stringify({
+        version: 8,
+        sources: {
+          base: {
+            type: 'raster',
+            tileSize: 256,
+            attribution: '© OpenStreetMap contributors',
+            tiles: [`http://127.0.0.1:${TILE_PORT}/{z}/{x}/{y}.png`],
+          },
+        },
+        layers: [
+          {
+            id: 'background',
+            type: 'background',
+            paint: { 'background-color': style[1] === 'dark' ? '#0d1218' : '#f1f1ec' },
+          },
+          { id: 'base', type: 'raster', source: 'base' },
+        ],
+      }),
+    );
+    return;
+  }
+  tileCount += 1;
+  response.writeHead(200, { ...cors, 'content-type': 'image/png' });
+  response.end(TILE_PNG);
+});
+
+/** Lets the specs read what the doubles received. */
+const admin = createServer((request, response) => {
+  const data = request.url === '/smtp-inbox' ? smtp.messages : { count: tileCount };
+  response.writeHead(200, { 'content-type': 'application/json' });
+  response.end(JSON.stringify(data));
+});
+
+export const servers: { close(done: () => void): unknown }[] = [
+  smtp.server,
+  osrm.server,
+  geocode,
+  tiles,
+  admin,
+  mp.server,
+];
+
+const listen = (
+  server: { listen(port: number, host: string, ready: () => void): unknown },
+  port: number,
+) => new Promise<void>((done) => void server.listen(port, '127.0.0.1', done));
 
 export default async function globalSetup(): Promise<void> {
   await Promise.all([
     listen(smtp.server, SMTP_PORT),
+    listen(osrm.server, OSRM_PORT),
     listen(geocode, GEOCODE_PORT),
     listen(tiles, TILE_PORT),
-    listen(mp.server, MP_PORT),
     listen(admin, ADMIN_PORT),
+    listen(mp.server, MP_PORT),
   ]);
 }

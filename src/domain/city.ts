@@ -52,9 +52,9 @@ export function gridPoint([ix, iy]: GridAt): LatLng {
 }
 
 const REGION_POINTS = {
-  centro: { name: 'Centro', lat: -22.9056, lng: -43.1770 },
+  centro: { name: 'Centro', lat: -22.9056, lng: -43.177 },
   vila: { name: 'Botafogo', lat: -22.9519, lng: -43.1825 },
-  beira: { name: 'Copacabana', lat: -22.9700, lng: -43.1867 },
+  beira: { name: 'Copacabana', lat: -22.97, lng: -43.1867 },
   largo: { name: 'Lapa', lat: -22.9134, lng: -43.1805 },
   estacao: { name: 'Central do Brasil', lat: -22.9035, lng: -43.1915 },
 } as const satisfies Record<string, { name: string; lat: number; lng: number }>;

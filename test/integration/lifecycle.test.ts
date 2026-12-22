@@ -27,7 +27,8 @@ describe('order state machine', () => {
     expect((await assign(t, account, order.id, courier.id)).status).toBe(200);
 
     const detail = async () =>
-      (await call(t, 'GET', `/api/orders/${order.id}`, { cookie: account.cookie })).json as unknown as {
+      (await call(t, 'GET', `/api/orders/${order.id}`, { cookie: account.cookie }))
+        .json as unknown as {
         order: { version: number; status: string; events: { type: string }[] };
       };
     const afterAssign = await detail();
@@ -95,10 +96,12 @@ describe('order state machine', () => {
       order: { status: 'failed', failureReason: 'Cliente recusou a entrega' },
     });
     expect(
-      (await call(t, 'POST', `/api/orders/${order.id}/transition`, {
-        cookie: account.cookie,
-        body: { to: 'canceled' },
-      })).status,
+      (
+        await call(t, 'POST', `/api/orders/${order.id}/transition`, {
+          cookie: account.cookie,
+          body: { to: 'canceled' },
+        })
+      ).status,
     ).toBe(409);
   });
 });

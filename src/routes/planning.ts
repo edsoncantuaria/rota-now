@@ -65,7 +65,8 @@ planningRoutes.post('/optimize', async (c) => {
   const body = await readBody(c, optimizeInput);
   if ('response' in body) return body.response;
   const computed = await optimizeStops(c.env, body.data, Date.now());
-  if (!computed.ok) return c.json({ error: computed.error }, computed.error === 'geocode_failed' ? 502 : 400);
+  if (!computed.ok)
+    return c.json({ error: computed.error }, computed.error === 'geocode_failed' ? 502 : 400);
   return c.json(computed.result);
 });
 
@@ -81,7 +82,15 @@ planningRoutes.post('/plan', async (c) => {
   if (!computed.ok) return c.json({ error: computed.error }, BUILD_STATUS[computed.error]);
   let planId: string | null = null;
   if (body.data.save) {
-    const saved = await savePlan(db, c.env, user.businessId, user.userId, body.data, computed.result, now);
+    const saved = await savePlan(
+      db,
+      c.env,
+      user.businessId,
+      user.userId,
+      body.data,
+      computed.result,
+      now,
+    );
     planId = saved.id;
   }
   return c.json({ ...computed.result, ...(planId ? { planId } : {}) });
@@ -100,7 +109,15 @@ planningRoutes.post('/plans', async (c) => {
   const now = Date.now();
   const computed = await buildPlan(c.env, body.data, now);
   if (!computed.ok) return c.json({ error: computed.error }, BUILD_STATUS[computed.error]);
-  const saved = await savePlan(db, c.env, user.businessId, user.userId, body.data, computed.result, now);
+  const saved = await savePlan(
+    db,
+    c.env,
+    user.businessId,
+    user.userId,
+    body.data,
+    computed.result,
+    now,
+  );
   return c.json({ id: saved.id, plan: computed.result }, 201);
 });
 
@@ -123,8 +140,7 @@ planningRoutes.post('/plans/:id/assign', async (c) => {
     body.data.courierId,
     Date.now(),
   );
-  if (result !== 'ok')
-    return c.json({ error: result }, result === 'not_found' ? 404 : 409);
+  if (result !== 'ok') return c.json({ error: result }, result === 'not_found' ? 404 : 409);
   const plan = await getPlan(db, businessId, c.req.param('id'));
   return c.json({ ok: true, plan });
 });

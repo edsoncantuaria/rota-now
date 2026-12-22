@@ -36,7 +36,7 @@ export function createMercadoPagoDouble() {
         transaction_amount: data.transaction_amount ?? 0,
         payment_method_id: 'pix',
         installments: 1,
-        point_of_interaction: { transaction_data: { qr_code: '000201PIXRODEK' } },
+        point_of_interaction: { transaction_data: { qr_code: '000201PIXROTANOW' } },
       };
       payments.set('mp-pix-1', payment);
       return json(payment);

@@ -18,7 +18,12 @@ export const requireSession = createMiddleware<AppBindings>(async (c, next) => {
 /** Viewers are read-only across the dispatcher API. */
 export const requireWrite = createMiddleware<AppBindings>(async (c, next) => {
   const method = c.req.method;
-  if (c.get('user').role === 'viewer' && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS')
+  if (
+    c.get('user').role === 'viewer' &&
+    method !== 'GET' &&
+    method !== 'HEAD' &&
+    method !== 'OPTIONS'
+  )
     return c.json({ error: 'forbidden' }, 403);
   return next();
 });

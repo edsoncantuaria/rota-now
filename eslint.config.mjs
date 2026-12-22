@@ -13,7 +13,7 @@ export default tseslint.config(
       'playwright-report/**',
       'test-results/**',
       'migrations/**',
-      'public/vendor/**',
+      'web/dist/**',
       'apps/**',
     ],
   },
@@ -35,11 +35,7 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
   },
   {
-    files: ['public/js/**/*.js'],
-    languageOptions: { globals: { ...globals.browser }, sourceType: 'module' },
-    rules: {
-      'no-console': ['error', { allow: ['warn', 'error'] }],
-      'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-    },
+    files: ['web/**/*.{ts,tsx}'],
+    languageOptions: { globals: { ...globals.browser } },
   },
 );

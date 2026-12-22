@@ -10,6 +10,11 @@ export interface Env {
   /** Map tiles (raster) drawn under the pins; must honor the provider's usage policy. */
   MAP_TILE_URL?: string;
   MAP_TILE_ATTRIBUTION?: string;
+  /** Vector map styles (MapLibre style JSON); OpenFreeMap when absent. May reference pmtiles:// sources. */
+  MAP_STYLE_URL?: string;
+  MAP_STYLE_URL_DARK?: string;
+  /** Download address of the courier app shown on the landing page. */
+  COURIER_APP_URL?: string;
   /** Where the map's grid is anchored (defaults to the demo city's origin). */
   MAP_ORIGIN_LAT?: string;
   MAP_ORIGIN_LNG?: string;

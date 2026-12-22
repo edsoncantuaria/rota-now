@@ -39,3 +39,8 @@ OSRM_BASE_URL=
 VROOM_BASE_URL=
 # Minutes without a position before the courier_stopped alert opens (default 10).
 COURIER_STOPPED_MINUTES=
+# Vector map styles (MapLibre style JSON, may reference pmtiles://). Defaults: OpenFreeMap positron / dark.
+MAP_STYLE_URL=
+MAP_STYLE_URL_DARK=
+# Download address of the courier app shown on the landing page.
+COURIER_APP_URL=

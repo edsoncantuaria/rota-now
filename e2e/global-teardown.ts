@@ -1,7 +1,7 @@
-import { admin, geocode, mp, smtp, tiles } from './global-setup';
+import { servers } from './global-setup';
 
 export default async function globalTeardown(): Promise<void> {
-  for (const server of [admin, geocode, mp.server, smtp.server, tiles]) {
-    await new Promise<void>((done) => server.close(() => done()));
-  }
+  await Promise.all(
+    servers.map((server) => new Promise<void>((done) => void server.close(() => done()))),
+  );
 }

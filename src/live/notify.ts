@@ -29,7 +29,5 @@ export function openSocket(
   url.searchParams.set('channel', channel.channel);
   if (channel.courierId) url.searchParams.set('courierId', channel.courierId);
   if (channel.orderId) url.searchParams.set('orderId', channel.orderId);
-  return env.LIVE.get(env.LIVE.idFromName(businessId)).fetch(
-    new Request(url.toString(), request),
-  );
+  return env.LIVE.get(env.LIVE.idFromName(businessId)).fetch(new Request(url.toString(), request));
 }

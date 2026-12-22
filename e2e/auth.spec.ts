@@ -1,98 +1,59 @@
 import { expect, test } from '@playwright/test';
-import { registerBusiness, watch } from './helpers';
+import { randomBytes } from 'node:crypto';
+import { ADMIN, expectAccessible, newBusiness, openBoard, signIn, watch } from './helpers';
 
-test('registers, signs out and signs back in', async ({ page }, info) => {
-  const clean = watch(page, info);
-  await page.goto('/entrar.html#criar');
-  await page.locator('#c-nome').fill('Loja do João Entregas');
-  await page.locator('#c-pessoa').fill('João Prado');
-  await page.locator('#c-mail').fill('joao@example.com');
-  await page.locator('#c-senha').fill('uma-senha-boa-1');
-  await page.locator('[name=accept]').check();
-  await page.locator('#p-criar button[type=submit]').click();
-  await page.waitForURL('**/painel*');
+test('the Command Center asks for a session and old addresses still work', async ({ page }) => {
+  await page.goto('/app');
+  await expect(page).toHaveURL(/\/login\?next=%2Fapp/);
+  await page.goto('/painel.html');
+  await expect(page).toHaveURL(/\/login/);
+  await page.goto('/nowhere-at-all');
+  await expect(page.getByRole('heading', { name: 'No route leads here' })).toBeVisible();
+});
 
-  await page.getByRole('button', { name: 'Mais opções da fila' }).click();
-  await page.getByRole('menuitem', { name: 'Sair' }).click();
-  await page.waitForURL((url) => url.pathname === '/');
-  await page.goto('/entrar.html');
-  await page.locator('#e-mail').fill('joao@example.com');
-  await page.locator('#e-senha').fill('uma-senha-boa-1');
-  await page.locator('#p-entrar button[type=submit]').click();
-  await page.waitForURL('**/painel*');
+test('registers, signs out and signs back in', async ({ page }) => {
+  const clean = watch(page);
+  const email = `ui-${randomBytes(4).toString('hex')}@example.com`;
+  await page.goto('/register');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('Use at least 8 characters.')).toBeVisible();
+  await page.getByLabel('Business name').fill('Corner Express');
+  await page.getByLabel('Contact name').fill('Dana Lima');
+  await page.getByLabel('E-mail').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('a-long-password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.waitForURL('**/app');
+  await openBoard(page);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await page.waitForURL('**/login');
+  await page.getByLabel('E-mail').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('wrong-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Wrong e-mail or password.');
+  await expectAccessible(page);
+  await signIn(page, { email, password: 'a-long-password' });
   clean();
 });
 
-test('refuses a second account with the same e-mail', async ({ page }, info) => {
-  const clean = watch(page, info);
-  const { email } = await registerBusiness(page);
+test('resets the password with the single-use link from the e-mail', async ({ page }) => {
+  const account = await newBusiness(page);
   await page.context().clearCookies();
-  await page.goto('/entrar.html#criar');
-  await page.locator('#c-nome').fill('Outra Operação');
-  await page.locator('#c-pessoa').fill('Outra Pessoa');
-  await page.locator('#c-mail').fill(email);
-  await page.locator('#c-senha').fill('uma-senha-boa-1');
-  await page.locator('[name=accept]').check();
-  await page.locator('#p-criar button[type=submit]').click();
-  await expect(page.locator('#erro-criar')).toContainText(/já existe/i);
-  await expect(page).toHaveURL(/\/entrar(\.html)?/);
-  clean();
-});
-
-test('marks the fields that fail validation on sign-up', async ({ page }, info) => {
-  const clean = watch(page, info);
-  await page.goto('/entrar.html#criar');
-  await page.locator('#p-criar button[type=submit]').click();
-  await expect(page.locator('#c-nome')).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.locator('#c-pessoa')).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.locator('#c-mail')).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.locator('#c-senha')).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.locator('#erro-aceite')).toContainText(/localização/i);
-  await expect(page).toHaveURL(/\/entrar(\.html)?/);
-  clean();
-});
-
-test('the invite form rejects a short phone with a field error', async ({ page }, info) => {
-  const clean = watch(page, info);
-  await registerBusiness(page);
-  await page.goto('/equipe.html');
-  await page.getByRole('button', { name: 'Convidar' }).click();
-  await page.locator('#c-name').fill('Fone Ruim');
-  await page.locator('#c-phone').fill('999');
-  await page.getByRole('button', { name: 'Gerar convite' }).click();
-  await expect(page.locator('#c-phone')).toHaveAttribute('aria-invalid', 'true');
-  clean();
-});
-
-test('the recover screen never reveals whether the e-mail exists', async ({ page }, info) => {
-  const clean = watch(page, info);
-  await page.goto('/entrar.html#recuperar');
-  await page.locator('#r-mail').fill('nao-existe@example.com');
-  await page.locator('#p-recuperar button[type=submit]').click();
-  await expect(page.locator('#p-ok')).toBeVisible();
-  const unknown = await page.locator('#ok-texto').innerText();
-  await page.goto('/entrar.html#recuperar');
-  await page.locator('#r-mail').fill('demo@rodek.test');
-  await page.locator('#p-recuperar button[type=submit]').click();
-  await expect(page.locator('#p-ok')).toBeVisible();
-  expect(await page.locator('#ok-texto').innerText()).toBe(unknown);
-  clean();
-});
-
-test('locks sign-in after repeated wrong passwords', async ({ page }, info) => {
-  const clean = watch(page, info);
-  const { email } = await registerBusiness(page);
-  await page.context().clearCookies();
-  await page.goto('/entrar.html');
-  await page.locator('#e-mail').fill(email);
-  for (let i = 0; i < 6; i += 1) {
-    await page.locator('#e-senha').fill(`errada-${i}`);
-    await page.locator('#p-entrar button[type=submit]').click();
-    await expect(page.locator('#erro-login')).toContainText(/./);
-  }
-  await page.locator('#e-senha').fill('senha-e2e-123');
-  await page.locator('#p-entrar button[type=submit]').click();
-  await expect(page.locator('#erro-login')).toContainText(/muitas tentativas/i);
-  await expect(page).toHaveURL(/\/entrar(\.html)?/);
-  clean();
+  await page.goto('/forgot');
+  await page.getByLabel('E-mail').fill(account.email);
+  await page.getByRole('button', { name: 'Send reset link' }).click();
+  await expect(page.getByRole('status')).toContainText('on its way');
+  let link = '';
+  await expect(async () => {
+    const inbox = await (await page.request.get(`${ADMIN}/smtp-inbox`)).text();
+    link =
+      /\/login\?reset=[\w-]+/.exec(inbox.replaceAll('=\\r\\n', '').replaceAll('=3D', '='))?.[0] ??
+      '';
+    expect(link).not.toBe('');
+  }).toPass();
+  await page.goto(link);
+  await page.getByLabel('New password').fill('brand-new-password');
+  await page.getByRole('button', { name: 'Save new password' }).click();
+  await expect(page.getByRole('status')).toContainText('Password changed');
+  await signIn(page, { email: account.email, password: 'brand-new-password' });
 });

@@ -1,0 +1,96 @@
+import { Download } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
+import { api } from '../lib/api';
+import { formatDateTime, formatDistance } from '../lib/format';
+import type { Order } from '../lib/types';
+import { buttonClass, Input, Segmented } from '../ui/base';
+import { Drawer, Section, useFeedback } from '../ui/overlay';
+
+type Item = Order & { receivedBy: string; distanceM: number | null; durationMin: number };
+const PERIODS = ['today', 'yesterday', '7d', 'all'] as const;
+
+export function HistoryPanel({
+  tick,
+  onOrder,
+  onClose,
+}: {
+  tick: number;
+  onOrder: (id: string) => void;
+  onClose: () => void;
+}) {
+  const { t, locale, errorText } = useI18n();
+  const { toast } = useFeedback();
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]>('today');
+  const [q, setQ] = useState('');
+  const [items, setItems] = useState<Item[] | null>(null);
+  const query = new URLSearchParams({ period, q }).toString();
+
+  useEffect(() => {
+    let alive = true;
+    api<{ items: Item[] }>(`/api/orders/history?${query}`).then(
+      (res) => alive && setItems(res.items),
+      (error) => alive && toast(errorText(error), 'bad'),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [query, tick]);
+
+  return (
+    <Drawer title={t('history.title')} onClose={onClose}>
+      <Section title={t('menu.history')}>
+        <Segmented
+          label={t('menu.history')}
+          value={period}
+          onChange={setPeriod}
+          options={PERIODS.map((id) => ({ id, label: t(`history.${id}`) }))}
+        />
+        <div className="mt-2 flex gap-2">
+          <Input
+            aria-label={t('common.search')}
+            placeholder={t('common.search')}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <a
+            className={buttonClass()}
+            href={`/api/orders/history.csv?${query}`}
+            download
+            aria-label={t('history.csv')}
+            title={t('history.csv')}
+          >
+            <Download size={16} />
+            CSV
+          </a>
+        </div>
+      </Section>
+      <ul className="divide-y divide-line">
+        {items?.length === 0 && <li className="p-4 text-soft">{t('history.empty')}</li>}
+        {items?.map((item) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              className="block w-full px-4 py-2.5 text-left hover:bg-wash"
+              onClick={() => onOrder(item.id)}
+            >
+              <span className="flex justify-between gap-2">
+                <span className="font-semibold">
+                  <span className="num mr-2 text-xs">{item.label}</span>
+                  {item.customer}
+                </span>
+                <span className="num text-xs text-soft">
+                  {item.deliveredAt && formatDateTime(item.deliveredAt, locale)}
+                </span>
+              </span>
+              <span className="num block text-xs text-soft">
+                {item.courier?.name ?? '—'} · {item.durationMin} min
+                {item.distanceM !== null && ` · ${formatDistance(item.distanceM, locale)}`}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Drawer>
+  );
+}

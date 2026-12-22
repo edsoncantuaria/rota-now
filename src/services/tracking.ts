@@ -1,7 +1,13 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { ACTIVE_STATUSES, isActive, shownStatus, type StoredStatus, type Vehicle } from '../domain/orders';
+import {
+  ACTIVE_STATUSES,
+  isActive,
+  shownStatus,
+  type StoredStatus,
+  type Vehicle,
+} from '../domain/orders';
 import type { AppDb } from '../db/client';
-import { couriers, orderEvents, orders } from '../db/schema';
+import { couriers, orderEvents, orders, stores } from '../db/schema';
 import type { Env } from '../env';
 import { MINUTE } from '../lib/time';
 import { notify } from '../live/notify';
@@ -49,8 +55,7 @@ export async function trackingSnapshot(db: AppDb, order: OrderRow, now: number) 
       .all();
     mine.sort(
       (a, b) =>
-        (a.assignedAt ?? a.createdAt) - (b.assignedAt ?? b.createdAt) ||
-        a.createdAt - b.createdAt,
+        (a.assignedAt ?? a.createdAt) - (b.assignedAt ?? b.createdAt) || a.createdAt - b.createdAt,
     );
     const index = mine.findIndex((row) => row.id === order.id);
     stopsAway = index === -1 ? mine.length : mine.length - index;
@@ -70,6 +75,7 @@ export async function trackingSnapshot(db: AppDb, order: OrderRow, now: number) 
     courier.lastLng !== null &&
     courier.lastSeenAt !== null;
   const etaAt = active ? order.etaAt : null;
+  const store = await db.select().from(stores).where(eq(stores.id, order.storeId)).get();
   return {
     orderId: order.id,
     label: `R-${order.number}`,
@@ -83,7 +89,11 @@ export async function trackingSnapshot(db: AppDb, order: OrderRow, now: number) 
         ? { name: courier.name, vehicle: courier.vehicle as Vehicle }
         : null,
     position: canSharePosition
-      ? { lat: courier.lastLat as number, lng: courier.lastLng as number, at: courier.lastSeenAt as number }
+      ? {
+          lat: courier.lastLat as number,
+          lng: courier.lastLng as number,
+          at: courier.lastSeenAt as number,
+        }
       : null,
     stopsAway,
     etaAt,
@@ -92,6 +102,9 @@ export async function trackingSnapshot(db: AppDb, order: OrderRow, now: number) 
       .filter((event) => PUBLIC_EVENTS.has(event.type))
       .map((event) => ({ type: event.type, at: event.at })),
     receivedBy: status === 'delivered' ? order.receivedBy : null,
+    // The recipient hands this code to the courier; it disappears once the order is closed.
+    deliveryCode: active || status === 'pending' ? order.recipientCode : null,
+    pickup: store ? { name: store.name, lat: store.lat, lng: store.lng } : null,
     updatedAt: now,
   };
 }
@@ -110,7 +123,11 @@ export async function pushTrackingOrder(
   await notify(
     env,
     order.businessId,
-    { type: 'tracking', orderId: order.id, snapshot: snapshot as unknown as Record<string, unknown> },
+    {
+      type: 'tracking',
+      orderId: order.id,
+      snapshot: snapshot as unknown as Record<string, unknown>,
+    },
     { channels: ['tracking'], orderId: order.id },
   );
   return snapshot;

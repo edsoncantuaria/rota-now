@@ -16,7 +16,7 @@ const DELETE_LIMIT = { max: 5, windowMs: 15 * MINUTE };
 accountRoutes.get('/export', async (c) => {
   const data = await exportAccount(getDb(c.env.DB), c.get('user').businessId, Date.now());
   return c.json(data, 200, {
-    'content-disposition': 'attachment; filename="rodek-export.json"',
+    'content-disposition': 'attachment; filename="rotanow-export.json"',
   });
 });
 

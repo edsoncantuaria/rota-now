@@ -1,5 +1,4 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { MP_PORT } from '../playwright.config';
 
 /** Local Mercado Pago double (tests only): payments API, hosted checkout, preapproval.
  * The Worker is pointed at it by MP_PORT (see playwright.config). */
@@ -31,7 +30,7 @@ export function startMercadoPagoDouble() {
         return json({
           id: 'mp-e2e-1',
           status: 'pending',
-          point_of_interaction: { transaction_data: { qr_code: '000201E2EPIXRODEK' } },
+          point_of_interaction: { transaction_data: { qr_code: '000201E2EPIXROTANOW' } },
         });
       }
       if (request.url === '/checkout/preferences') {
@@ -56,7 +55,5 @@ export function startMercadoPagoDouble() {
       response.writeHead(404).end();
     });
   });
-  const start = () => new Promise<void>((done) => server.listen(MP_PORT, '127.0.0.1', done));
-  const stop = () => new Promise<void>((done) => server.close(() => done()));
-  return { state, server, start, stop };
+  return { state, server };
 }

@@ -1,90 +1,193 @@
-import { expect, type Page, type TestInfo } from '@playwright/test';
-import { randomBytes, randomInt } from 'node:crypto';
-import { PORT } from '../playwright.config';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { ADMIN_PORT, PORT, TILE_PORT } from '../playwright.config';
 
-export const DEMO = { email: 'demo@rodek.test', password: 'demo-rodek-2026' };
+export const DEMO = { email: 'demo@rotanow.test', password: 'demo-rotanow-2026' };
+export const ORIGIN = `http://127.0.0.1:${PORT}`;
+export const ADMIN = `http://127.0.0.1:${ADMIN_PORT}`;
 
-/** Collects console errors and any request that leaves the local server. `allow` lists extra origins (local doubles). */
-export function watch(page: Page, info: TestInfo, allow: string[] = []) {
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPgqo7CihiGlgQAtQM3wdsRl0kAAAAASUVORK5CYII=';
+export const PHOTO = Buffer.from(PNG, 'base64');
+const SIGNATURE = Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="80"><path d="M8 62C40 8 70 78 110 34S170 12 212 54" fill="none" stroke="#11161c" stroke-width="3"/></svg>',
+).toString('base64');
+
+/** Fails the test on page errors, console errors or any request to the outside world. */
+export function watch(page: Page): () => void {
   const problems: string[] = [];
+  const allowed = [ORIGIN, `http://127.0.0.1:${TILE_PORT}`];
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => {
-    // Failed API calls are expected in the validation paths and are asserted on screen.
+    // Failed API calls are expected on validation paths and are asserted on screen.
     if (m.type() === 'error' && !m.text().startsWith('Failed to load resource'))
       problems.push(m.text());
   });
   page.on('request', (r) => {
     const url = r.url();
-    if (!url.startsWith(info.project.use.baseURL ?? '') && !/^(data|blob):/.test(url))
-      if (!allow.some((origin) => url.startsWith(origin)))
-        problems.push(`external request: ${url}`);
+    if (!/^(data|blob):/.test(url) && !allowed.some((origin) => url.startsWith(origin)))
+      problems.push(`external request: ${url}`);
   });
   return () => expect(problems).toEqual([]);
 }
 
-export async function signIn(page: Page): Promise<void> {
-  await page.goto('/entrar.html');
-  await page.locator('#e-mail').fill(DEMO.email);
-  await page.locator('#e-senha').fill(DEMO.password);
-  await page.getByRole('button', { name: 'Entrar no painel' }).click();
-  await page.waitForURL('**/painel*');
+export async function expectAccessible(page: Page): Promise<void> {
+  // Entry animations fade text in; measure contrast once they are over.
+  await page.waitForTimeout(600);
+  const results = await new AxeBuilder({ page }).exclude('.maplibregl-canvas-container').analyze();
+  const serious = results.violations.filter(
+    (v) => v.impact === 'serious' || v.impact === 'critical',
+  );
+  expect(
+    serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`),
+  ).toEqual([]);
 }
 
-let counter = 0;
+export async function signIn(page: Page, account = DEMO): Promise<void> {
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(account.email);
+  await page.getByLabel('Password', { exact: true }).fill(account.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.waitForURL('**/app');
+}
 
-/** A registered business on the local Worker, with the session cookie ready for the browser. */
-export async function registerBusiness(page: Page): Promise<{ cookie: string; email: string }> {
-  counter += 1;
-  const email = `e2e${counter}-${randomBytes(3).toString('hex')}@example.com`;
+/** The map is up and the operation has loaded. */
+export async function mapReady(page: Page): Promise<void> {
+  await expect(page.getByTestId('map')).toHaveAttribute('data-ready', 'true');
+  await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+}
+
+export async function openBoard(page: Page): Promise<void> {
+  if (!page.url().endsWith('/app')) await page.goto('/app');
+  await expect(page.getByTestId('ready')).toHaveText('ready');
+  await mapReady(page);
+}
+
+/** A new business (with its own stores) signed in on this page. */
+export async function newBusiness(page: Page): Promise<{ email: string; password: string }> {
+  const email = `e2e-${randomBytes(4).toString('hex')}@example.com`;
+  const password = 'e2e-password-123';
   const res = await page.request.post('/api/auth/register', {
     headers: {
       'cf-connecting-ip': `10.${randomInt(1, 250)}.${randomInt(1, 250)}.${randomInt(1, 250)}`,
     },
-    data: { business: `Operação ${counter}`, name: 'Dona E2E', email, password: 'senha-e2e-123' },
+    data: { business: 'E2E Dispatch', name: 'Dana Dispatcher', email, password },
   });
-  const raw = res.headers()['set-cookie'] ?? '';
-  expect(res.status(), raw).toBe(201);
-  const cookie = raw.split(';')[0] ?? '';
-  const value = cookie.replace(/^rotanow_session=/, '');
-  await page
-    .context()
-    .addCookies([{ name: 'rotanow_session', value, url: `http://127.0.0.1:${PORT}` }]);
-  return { cookie, email };
+  expect(res.status()).toBe(201);
+  return { email, password };
 }
 
-export async function openBoard(page: Page): Promise<void> {
-  await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/api/orders') && r.ok()),
-    page.goto('/painel.html'),
-  ]);
-  await page.waitForURL('**/painel*');
+export interface TestCourier {
+  id: string;
+  name: string;
+  auth: { authorization: string };
 }
 
-/** Creates a courier invite without consuming it (for UI enrollment tests). */
-export async function createCourier(
+/** Invites and enrolls a courier the way the app does, then reports one position. */
+export async function newCourier(
   page: Page,
-  cookie: string,
-  name = 'Maria Enrolada',
-): Promise<{ id: string; invite: string }> {
+  name = 'Marta Test',
+  at = { lat: -22.9068, lng: -43.1729 },
+): Promise<TestCourier> {
   const created = await page.request.post('/api/couriers', {
-    headers: { cookie },
     data: { name, phone: '21977776666', vehicle: 'moto' },
   });
   expect(created.status()).toBe(201);
-  return (await created.json()) as { id: string; invite: string };
-}
-
-/** Creates and enrolls a courier through the API; returns the invite and the device token. */
-export async function inviteCourier(
-  page: Page,
-  cookie: string,
-  name = 'Maria Enrolada',
-): Promise<{ invite: string; token: string; id: string }> {
-  const { id, invite } = await createCourier(page, cookie, name);
+  const { id, invite } = (await created.json()) as { id: string; invite: string };
   const enrolled = await page.request.post('/api/courier/enroll', {
     data: { invite, consent: true, consentVersion: '1' },
   });
   expect(enrolled.status()).toBe(201);
   const { token } = (await enrolled.json()) as { token: string };
-  return { id, invite, token };
+  const courier = { id, name, auth: { authorization: `Bearer ${token}` } };
+  await sendPosition(page.request, courier, at);
+  return courier;
+}
+
+export async function sendPosition(
+  request: APIRequestContext,
+  courier: TestCourier,
+  at: { lat: number; lng: number },
+): Promise<void> {
+  const res = await request.post('/api/courier/positions', {
+    headers: courier.auth,
+    data: { points: [{ id: randomUUID(), ...at, accuracy: 6, at: Date.now() }], battery: 80 },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+}
+
+export interface TestOrder {
+  id: string;
+  label: string;
+  code: string;
+  trackPath: string;
+}
+
+export async function newOrder(
+  page: Page,
+  customer = 'Helena Test',
+  extra: Record<string, unknown> = {},
+): Promise<TestOrder> {
+  const { stores } = (await (await page.request.get('/api/stores')).json()) as {
+    stores: { id: string }[];
+  };
+  const res = await page.request.post('/api/orders', {
+    data: {
+      customer,
+      customerPhone: '21988887777',
+      address: 'Rua do Catete, 310, Catete',
+      region: 'largo',
+      storeId: stores[0]!.id,
+      destLat: -22.9312,
+      destLng: -43.1779,
+      ...extra,
+    },
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  const body = (await res.json()) as {
+    order: { id: string; label: string; trackPath: string };
+    deliveryCode: string;
+  };
+  return { ...body.order, code: body.deliveryCode };
+}
+
+export async function assign(page: Page, order: TestOrder, courier: TestCourier): Promise<void> {
+  const res = await page.request.post(`/api/orders/${order.id}/assign`, {
+    data: { courierId: courier.id, expectedCourierId: null },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+}
+
+/** The courier app's happy path up to the door. */
+export async function driveToDoor(
+  page: Page,
+  order: TestOrder,
+  courier: TestCourier,
+): Promise<void> {
+  for (const step of ['en-route-pickup', 'pickup', 'en-route-dropoff', 'arrive']) {
+    const res = await page.request.post(`/api/courier/orders/${order.id}/${step}`, {
+      headers: courier.auth,
+    });
+    expect(res.status(), `${step}: ${await res.text()}`).toBe(200);
+  }
+}
+
+export async function submitProof(
+  page: Page,
+  order: TestOrder,
+  courier: TestCourier,
+): Promise<void> {
+  const res = await page.request.post(`/api/courier/orders/${order.id}/pod`, {
+    headers: courier.auth,
+    data: {
+      pin: order.code,
+      receivedBy: 'Front desk',
+      photo: PNG,
+      signature: `data:image/svg+xml;base64,${SIGNATURE}`,
+      lat: -22.9312,
+      lng: -43.1779,
+    },
+  });
+  expect(res.status(), await res.text()).toBe(200);
 }

@@ -174,7 +174,13 @@ export async function unreadOverview(db: AppDb, businessId: string) {
       count: sql<number>`count(*)`,
     })
     .from(chatMessages)
-    .where(and(eq(chatMessages.businessId, businessId), eq(chatMessages.sender, 'courier'), isNull(chatMessages.readAt)))
+    .where(
+      and(
+        eq(chatMessages.businessId, businessId),
+        eq(chatMessages.sender, 'courier'),
+        isNull(chatMessages.readAt),
+      ),
+    )
     .groupBy(chatMessages.courierId, chatMessages.orderId)
     .all();
   return {

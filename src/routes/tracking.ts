@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { getDb } from '../db/client';
+import { routePoints } from '../domain/routing';
 import type { AppBindings } from '../env';
 import { sha256Hex } from '../lib/crypto';
 import { openSocket } from '../live/notify';
@@ -13,6 +14,30 @@ trackingRoutes.get('/:publicToken', async (c) => {
   if (!order) return c.json({ error: 'not_found' }, 404);
   const snapshot = await trackingSnapshot(db, order, Date.now());
   return c.json(snapshot, 200, { 'cache-control': 'no-store' });
+});
+
+/** Street path still ahead of the order: courier, pickup (when pending) and destination. */
+trackingRoutes.get('/:publicToken/route', async (c) => {
+  const db = getDb(c.env.DB);
+  const order = await findOrderByPublicToken(db, c.req.param('publicToken'));
+  if (!order) return c.json({ error: 'not_found' }, 404);
+  const snapshot = await trackingSnapshot(db, order, Date.now());
+  const collected = ['picked_up', 'en_route_dropoff', 'arrived'].includes(snapshot.status);
+  const closed = ['delivered', 'failed', 'canceled'].includes(snapshot.status);
+  const points = closed
+    ? []
+    : [
+        ...(snapshot.position ? [snapshot.position] : []),
+        ...(!collected && snapshot.pickup ? [snapshot.pickup] : []),
+        snapshot.destination,
+      ];
+  if (points.length < 2) return c.json({ route: null }, 200, { 'cache-control': 'no-store' });
+  const route = await routePoints(c.env, points, { vehicle: snapshot.courier?.vehicle ?? 'moto' });
+  return c.json(
+    { route: { geometry: route.geometry, distanceM: route.distanceM, durationS: route.durationS } },
+    200,
+    { 'cache-control': 'no-store' },
+  );
 });
 
 trackingRoutes.get('/:publicToken/live', async (c) => {

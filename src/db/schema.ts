@@ -151,6 +151,7 @@ export const orders = sqliteTable(
     status: text('status').notNull().default('pending'),
     courierId: text('courier_id').references(() => couriers.id),
     codeHash: text('code_hash').notNull(),
+    recipientCode: text('recipient_code'),
     codeAttempts: integer('code_attempts').notNull().default(0),
     dueAt: integer('due_at').notNull(),
     createdAt: integer('created_at').notNull(),

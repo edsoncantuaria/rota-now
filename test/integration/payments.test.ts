@@ -50,7 +50,7 @@ describe('payments with Mercado Pago', () => {
     const payment = (charge.json as { payment: { id: string; pixCode: string; status: string } })
       .payment;
     expect(payment.status).toBe('pending');
-    expect(payment.pixCode).toBe('000201PIXRODEK');
+    expect(payment.pixCode).toBe('000201PIXROTANOW');
 
     double.setPayment('mp-pix-1', {
       status: 'approved',

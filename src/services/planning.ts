@@ -38,7 +38,8 @@ export interface ResolvedPlace {
   address?: string;
 }
 
-export type PlaceResult = { ok: true; place: ResolvedPlace } | { ok: false; error: 'geocode_failed' | 'place_not_found' };
+export type PlaceResult =
+  { ok: true; place: ResolvedPlace } | { ok: false; error: 'geocode_failed' | 'place_not_found' };
 
 async function resolvePlace(env: Env, place: PlanPlace): Promise<PlaceResult> {
   const address = place.address?.trim();
@@ -122,8 +123,7 @@ export interface PlanResult {
 }
 
 export type BuildPlanResult =
-  | { ok: true; result: PlanResult }
-  | { ok: false; error: 'geocode_failed' | 'place_not_found' };
+  { ok: true; result: PlanResult } | { ok: false; error: 'geocode_failed' | 'place_not_found' };
 
 function mergeGeometries(geometries: readonly GeoLineString[], fallback: LatLng[]): GeoLineString {
   const coordinates: [number, number][] = [];
@@ -140,7 +140,15 @@ function mergeGeometries(geometries: readonly GeoLineString[], fallback: LatLng[
 }
 
 interface VroomAnswer {
-  routes?: { steps?: { type?: string; id?: string | number; job?: string | number; pickup?: string | number; delivery?: string | number }[] }[];
+  routes?: {
+    steps?: {
+      type?: string;
+      id?: string | number;
+      job?: string | number;
+      pickup?: string | number;
+      delivery?: string | number;
+    }[];
+  }[];
 }
 
 async function vroomOrder(
@@ -263,11 +271,7 @@ async function vroomOrder(
   }
 }
 
-export async function buildPlan(
-  env: Env,
-  input: PlanInput,
-  now: number,
-): Promise<BuildPlanResult> {
+export async function buildPlan(env: Env, input: PlanInput, now: number): Promise<BuildPlanResult> {
   const vehicle = input.vehicle ?? 'moto';
   const departureAt = input.departureAt ?? now;
   const startResolved = await resolvePlace(env, input.start);
@@ -275,7 +279,8 @@ export async function buildPlan(
   const start = startResolved.place;
   let end: ResolvedPlace;
   const rawEnd = input.end;
-  const wantsReturn = !rawEnd || input.returnToStart === true || ('mode' in rawEnd && rawEnd.mode === 'return');
+  const wantsReturn =
+    !rawEnd || input.returnToStart === true || ('mode' in rawEnd && rawEnd.mode === 'return');
   if (wantsReturn) {
     end = { lat: start.lat, lng: start.lng, label: 'Retorno ao início' };
   } else if (rawEnd && !('mode' in rawEnd)) {
@@ -499,7 +504,9 @@ export async function savePlan(
     createdAt: now,
   });
   if (result.stops.length > 0)
-    await db.insert(routePlanStops).values(result.stops.map((stop) => stopToRow(id, businessId, stop)));
+    await db
+      .insert(routePlanStops)
+      .values(result.stops.map((stop) => stopToRow(id, businessId, stop)));
   if (!result.feasible)
     await createAlert(
       db,
@@ -645,7 +652,12 @@ export async function assignPlan(
   if (!courier || courier.state !== 'active') return 'courier_unavailable';
   await db
     .update(routePlans)
-    .set({ assignedCourierId: courierId, assignedAt: now, acknowledgedAt: null, status: 'assigned' })
+    .set({
+      assignedCourierId: courierId,
+      assignedAt: now,
+      acknowledgedAt: null,
+      status: 'assigned',
+    })
     .where(eq(routePlans.id, planId));
   const stops = await db
     .select()
@@ -682,12 +694,7 @@ export async function courierAssignedPlan(db: AppDb, businessId: string, courier
   const plan = await db
     .select()
     .from(routePlans)
-    .where(
-      and(
-        eq(routePlans.businessId, businessId),
-        eq(routePlans.assignedCourierId, courierId),
-      ),
-    )
+    .where(and(eq(routePlans.businessId, businessId), eq(routePlans.assignedCourierId, courierId)))
     .orderBy(desc(routePlans.assignedAt))
     .get();
   if (!plan) return null;
@@ -878,7 +885,11 @@ export async function optimizeStops(
       legDurationS: Math.round(legDuration),
     });
   }
-  const route = await routePoints(env, order.map((index) => points[index] as LatLng), { vehicle });
+  const route = await routePoints(
+    env,
+    order.map((index) => points[index] as LatLng),
+    { vehicle },
+  );
   return {
     ok: true,
     result: {
@@ -924,10 +935,7 @@ export async function courierReplay(
         .select()
         .from(routePlans)
         .where(
-          and(
-            eq(routePlans.businessId, businessId),
-            eq(routePlans.assignedCourierId, courierId),
-          ),
+          and(eq(routePlans.businessId, businessId), eq(routePlans.assignedCourierId, courierId)),
         )
         .orderBy(desc(routePlans.assignedAt))
         .get();
@@ -947,12 +955,7 @@ export async function courierReplay(
       accuracy: courierTrackPoints.accuracy,
     })
     .from(courierTrackPoints)
-    .where(
-      and(
-        eq(courierTrackPoints.courierId, courierId),
-        gte(courierTrackPoints.at, from),
-      ),
-    )
+    .where(and(eq(courierTrackPoints.courierId, courierId), gte(courierTrackPoints.at, from)))
     .orderBy(asc(courierTrackPoints.at))
     .limit(5000)
     .all();
@@ -988,7 +991,8 @@ export async function courierReplay(
       plannedDistanceM: plan.distanceM ?? 0,
       plannedDurationS: plan.durationS ?? 0,
       traveledDistanceM: Math.round(traveledDistanceM),
-      traveledDurationS: startAt !== null && endAt !== null ? Math.round((endAt - startAt) / 1000) : 0,
+      traveledDurationS:
+        startAt !== null && endAt !== null ? Math.round((endAt - startAt) / 1000) : 0,
       startAt,
       endAt,
       pointCount: trail.length,

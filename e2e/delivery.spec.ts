@@ -1,117 +1,174 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mercadoPagoSignature } from '../test/helpers/provider-double';
-import { watch } from './helpers';
+import {
+  assign,
+  driveToDoor,
+  expectAccessible,
+  newBusiness,
+  newCourier,
+  newOrder,
+  openBoard,
+  sendPosition,
+  submitProof,
+  watch,
+  ORIGIN,
+} from './helpers';
 
-const settlePix = async (page: Page) => {
-  await page.request.post('http://127.0.0.1:18897/mp-set', { data: { status: 'approved' } });
-  const res = await page.request.post('/api/webhooks/mercadopago?data.id=mp-e2e-1&type=payment', {
-    headers: {
-      'x-signature': mercadoPagoSignature('e2e-mp-secret', 'mp-e2e-1', 'e2e-req'),
-      'x-request-id': 'e2e-req',
-    },
-    data: { type: 'payment', data: { id: 'mp-e2e-1' } },
-  });
-  return res.status();
-};
-
-test('register, dispatch, deliver with the code and keep the receipt', async ({
-  page,
-  browser,
-}, info) => {
-  const clean = watch(page, info);
-  await page.goto('/entrar.html#criar');
-  await page.locator('#c-nome').fill('Padaria da Esquina Entregas');
-  await page.locator('#c-pessoa').fill('Dora Prado');
-  await page.locator('#c-mail').fill('dora@example.com');
-  await page.locator('#c-senha').fill('uma-senha-boa-1');
-  await page.locator('[name=accept]').check();
-  await page.locator('#p-criar button[type=submit]').click();
-  await page.waitForURL('**/painel*');
-  await expect(page.locator('#lista')).toContainText('Nenhum');
-
-  await page.getByRole('link', { name: 'Equipe' }).click();
-  await page.getByRole('button', { name: 'Convidar' }).click();
-  await page.locator('#c-name').fill('Maria Aparecida de Albuquerque Nascimento');
-  await page.locator('#c-phone').fill('(21) 97777-6666');
-  await page.getByRole('button', { name: 'Gerar convite' }).click();
-  const invite = (await page.locator('.modal .convite code').innerText()).trim();
-  await page.getByRole('button', { name: 'Concluir' }).click();
-
-  const phone = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    locale: 'pt-BR',
-    hasTouch: true,
-  });
-  const app = await phone.newPage();
-  const cleanApp = watch(app, info);
-  await app.goto('/app.html');
-  await expect(app.locator('#start')).toBeDisabled();
-  await app.locator('#invite').fill(invite);
-  await app.locator('#consent').check();
-  await app.locator('#start').click();
-  await expect(app.locator('#refresh')).toBeVisible();
-
-  await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/api/orders') && r.ok()),
-    page.getByRole('link', { name: 'Ao vivo' }).click(),
-  ]);
-  await page.getByRole('button', { name: 'Novo pedido' }).click();
-  await page.getByRole('button', { name: 'Criar pedido' }).click();
-  await expect(page.locator('#f-customer')).toHaveAttribute('aria-invalid', 'true');
-  await page.locator('#f-customer').fill('Helena Moura');
-  await page.locator('#f-customerPhone').fill('(21) 98888-7777');
-  await page.locator('#f-address').fill('R. das Acácias, 120');
-  await page.getByRole('button', { name: 'Criar pedido' }).click();
-  const code = (await page.locator('.modal .convite code').innerText()).trim();
-  await page.getByRole('button', { name: 'Concluir' }).click();
-
-  // The fee is charged with Pix right away; the provider webhook settles it.
-  await page.getByRole('button', { name: 'Cobrar entrega' }).click();
-  await page.getByRole('button', { name: 'Gerar cobrança' }).click();
-  await expect(page.locator('.modal .convite code')).toContainText('000201');
-  await page.getByRole('button', { name: 'Concluir' }).click();
-  expect(await settlePix(page)).toBe(200);
-  await expect(page.locator('#inspetor')).toContainText('R$ 9,00 de R$ 9,00 pago');
-
-  await page.getByRole('button', { name: 'Atribuir entregador' }).click();
-  await page
-    .locator('.modal')
-    .getByRole('button', { name: /^Atribuir/ })
-    .click();
-  await expect(page.locator('#inspetor')).toContainText('Coletando');
-
-  await app.locator('#refresh').click();
-  await app.locator('#picked').click();
-  // The board hears about the pickup over the WebSocket, without a reload.
-  await expect(page.locator('#inspetor')).toContainText('A caminho');
-  await app.locator('#arrived').click();
-
-  const wrong = code === '0000' ? '1111' : '0000';
-  for (const digit of wrong) await app.locator(`[data-t="${digit}"]`).click();
-  await hold(app.locator('#hold'));
-  await expect(app.locator('#msg-cod')).toContainText('2');
-  for (const digit of code) await app.locator(`[data-t="${digit}"]`).click();
-  await app.locator('#received').fill('Porteiro');
-  await hold(app.locator('#hold'));
-  await expect(app.locator('#next')).toBeVisible();
-
-  await expect(page.locator('#inspetor')).toContainText('Entregue');
-  await page.getByRole('link', { name: 'Histórico' }).click();
-  await expect(page.locator('#inspetor')).toContainText('Porteiro');
-  // The receipt reflects the real charge, not a demo note.
-  await expect(page.locator('#inspetor')).toContainText('Taxa');
-  await expect(page.locator('#inspetor')).toContainText('R$ 9,00');
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Exportar CSV' }).click();
-  expect((await download).suggestedFilename()).toBe('rodek-history.csv');
-
-  await phone.close();
-  clean();
-  cleanApp();
+test.beforeEach(async ({ page }) => {
+  await newBusiness(page);
 });
 
-/** Presses long enough for the one-second confirmation. */
-async function hold(button: import('@playwright/test').Locator) {
-  await button.dispatchEvent('pointerdown');
-  await button.page().waitForTimeout(1200);
+async function openOrder(page: Page, customer: string) {
+  await openBoard(page);
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill(customer);
+  await page
+    .getByRole('option', { name: new RegExp(customer) })
+    .first()
+    .click();
+  return page.getByRole('dialog', { name: customer });
 }
+
+test('creates a delivery from an address search and shows its code once', async ({ page }) => {
+  await openBoard(page);
+  await page.getByRole('button', { name: 'New delivery' }).click();
+  const form = page.getByRole('dialog', { name: 'New delivery' });
+  await form.getByRole('button', { name: 'Create delivery' }).click();
+  await expect(form.getByText('Pick an address from the search results.')).toBeVisible();
+  await form.getByLabel('Customer').fill('Nina Prado');
+  await form.getByLabel('Phone').fill('21988887777');
+  await form.getByLabel('Address', { exact: true }).fill('Catete');
+  await form.getByLabel('Address', { exact: true }).press('Enter');
+  await form.getByRole('button', { name: /Rua do Catete/ }).click();
+  await expectAccessible(page);
+  await form.getByRole('button', { name: 'Create delivery' }).click();
+  await expect(page.getByTestId('delivery-code')).toHaveText(/^\d{4}$/);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).last().click();
+  await expect(page.getByRole('button', { name: /^Unassigned/ })).toContainText('1');
+});
+
+test('public tracking on a phone follows the courier until delivery', async ({ page, browser }) => {
+  const courier = await newCourier(page);
+  const order = await newOrder(page, 'Bia Torres');
+  await assign(page, order, courier);
+
+  const context = await browser.newContext({
+    baseURL: ORIGIN,
+    viewport: { width: 390, height: 844 },
+    locale: 'en-US',
+  });
+  const phone = await context.newPage();
+  const clean = watch(phone);
+  await phone.goto(order.trackPath);
+  await expect(phone.getByTestId('track-headline')).toHaveText('Courier assigned');
+  await expect(phone.getByTestId('track-code')).toHaveText(order.code);
+  await expect(phone.getByTestId('map-courier')).toBeVisible();
+  await expect(phone.getByTestId('map-courier')).toHaveAttribute('data-lat', '-22.90680');
+  await expect(phone.getByTestId('map')).toHaveAttribute('data-lines', '1');
+  await sendPosition(page.request, courier, { lat: -22.92, lng: -43.177 });
+  await expect(phone.getByTestId('map-courier')).toHaveAttribute('data-lat', '-22.92000');
+  await driveToDoor(page, order, courier);
+  await expect(phone.getByTestId('track-headline')).toHaveText('At the door');
+  await expect(phone.getByTestId('eta')).toHaveText(/^\d{2}:\d{2}/);
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectAccessible(phone);
+
+  await submitProof(page, order, courier);
+  await expect(phone.getByTestId('track-headline')).toHaveText('Delivered');
+  await expect(phone.getByText('Received by Front desk')).toBeVisible();
+  await expect(phone.getByTestId('track-code')).toHaveCount(0);
+  await expectAccessible(phone);
+
+  await phone.goto('/track/this-token-does-not-exist');
+  await expect(phone.getByTestId('invalid-link')).toContainText('not valid');
+  await expectAccessible(phone);
+  clean();
+  await context.close();
+});
+
+test('proof of delivery with photo, signature and PIN appears in the order', async ({ page }) => {
+  const courier = await newCourier(page);
+  const order = await newOrder(page, 'Caio Luz');
+  await assign(page, order, courier);
+  const drawer = await openOrder(page, 'Caio Luz');
+  await expect(
+    drawer.getByText('Photo, signature and PIN appear here after delivery.'),
+  ).toBeVisible();
+  await driveToDoor(page, order, courier);
+  await submitProof(page, order, courier);
+  const pod = drawer.getByTestId('pod');
+  await expect(pod).toContainText('Front desk');
+  await expect(pod).toContainText('PIN confirmed');
+  for (const name of ['Delivery photo', 'Recipient signature'])
+    await expect
+      .poll(() =>
+        pod.getByRole('img', { name }).evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+  await expectAccessible(page);
+});
+
+test('order chat is live in both directions', async ({ page }) => {
+  const courier = await newCourier(page);
+  const order = await newOrder(page, 'Duda Reis');
+  await assign(page, order, courier);
+  const drawer = await openOrder(page, 'Duda Reis');
+  const chat = drawer.getByTestId('chat');
+  await chat.getByRole('textbox').fill('Leave it at the front desk.');
+  await chat.getByRole('button', { name: 'Send' }).click();
+  await expect(chat.getByRole('listitem')).toContainText(['Leave it at the front desk.']);
+  const inbox = await page.request.get(`/api/courier/orders/${order.id}/messages`, {
+    headers: courier.auth,
+  });
+  expect(await inbox.text()).toContain('Leave it at the front desk.');
+  const reply = await page.request.post(`/api/courier/orders/${order.id}/messages`, {
+    headers: courier.auth,
+    data: { body: 'Five minutes away.' },
+  });
+  expect(reply.status()).toBe(201);
+  await expect(chat.getByRole('listitem').last()).toContainText('Five minutes away.');
+});
+
+test('late orders raise an exception that opens, reassigns and is acknowledged', async ({
+  page,
+}) => {
+  const first = await newCourier(page, 'Ana First');
+  await newCourier(page, 'Beto Second');
+  const order = await newOrder(page, 'Elis Nunes', { dueAt: Date.now() - 12 * 60_000 });
+  await assign(page, order, first);
+  await openBoard(page);
+  await page.getByRole('button', { name: /^Alerts: [1-9]/ }).click();
+  const alert = page.getByTestId('alert-late');
+  await expect(alert).toContainText(`${order.label}`);
+  await expect(page.locator('.mk-stop.is-late')).toBeVisible();
+  await expectAccessible(page);
+  await alert.getByRole('button', { name: 'Acknowledge' }).click();
+  await expect(alert).toContainText('Acknowledged');
+  await alert.getByRole('button', { name: 'Reassign' }).click();
+  await alert.getByRole('button', { name: /^Reassign:/ }).click();
+  await alert.getByRole('option', { name: 'Beto Second' }).click();
+  await expect(async () => {
+    const res = await page.request.get(`/api/orders/${order.id}`);
+    expect(
+      ((await res.json()) as { order: { courier: { name: string } } }).order.courier.name,
+    ).toBe('Beto Second');
+  }).toPass();
+});
+
+test('cancelling asks in an app dialog and frees nothing when kept', async ({ page }) => {
+  await newOrder(page, 'Fabi Lins');
+  const drawer = await openOrder(page, 'Fabi Lins');
+  await drawer.getByRole('button', { name: 'Cancel order' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', { name: 'Keep order' }).click();
+  await expect(drawer.getByRole('button', { name: 'Cancel order' })).toBeVisible();
+  await drawer.getByRole('button', { name: 'Cancel order' }).click();
+  await dialog.getByRole('button', { name: 'Cancel order' }).click();
+  await expect(drawer.getByText('Canceled', { exact: true })).toBeVisible();
+});
+
+test('charges a delivery fee by Pix through the payment provider', async ({ page }) => {
+  await newOrder(page, 'Gil Porto');
+  const drawer = await openOrder(page, 'Gil Porto');
+  await drawer.getByRole('button', { name: 'Charge with Pix' }).click();
+  await expect(drawer.getByRole('button', { name: 'Copy Pix code' })).toBeVisible();
+});

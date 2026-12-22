@@ -57,11 +57,7 @@ export async function issuePairing(
 }
 
 /** Revokes any pending pairing code; the current device token keeps working. */
-export async function revokePairing(
-  db: AppDb,
-  businessId: string,
-  id: string,
-): Promise<boolean> {
+export async function revokePairing(db: AppDb, businessId: string, id: string): Promise<boolean> {
   const courier = await db
     .select({ id: couriers.id })
     .from(couriers)

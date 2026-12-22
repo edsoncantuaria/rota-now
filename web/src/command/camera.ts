@@ -1,0 +1,66 @@
+import type { Courier, LatLng, Order, OrdersResponse, Replay } from '../lib/types';
+import type { PlannerState } from '../planner/Planner';
+import { isOpen } from './sequence';
+import type { CourierRoute } from './useOperation';
+
+interface FrameInput {
+  data: OrdersResponse | null;
+  replay: Replay | null;
+  /** Present while the Route Planner is open. */
+  planner: PlannerState | null;
+  focus: { point: LatLng; key: number } | null;
+  selectedOrder: Order | undefined;
+  selectedCourier: Courier | undefined;
+  routes: CourierRoute[];
+}
+
+/** What the camera should show; it only moves when the key changes. */
+export function frameFor({
+  data,
+  replay,
+  planner,
+  focus,
+  selectedOrder,
+  selectedCourier,
+  routes,
+}: FrameInput): {
+  key: string;
+  points: LatLng[];
+} {
+  if (!data) return { key: 'none', points: [] };
+  if (replay)
+    return {
+      key: `replay:${replay.courierId}:${replay.planId}`,
+      points: [
+        ...replay.trail,
+        ...(replay.planned.geometry?.coordinates ?? []).map(([lng, lat]) => ({ lat, lng })),
+      ],
+    };
+  if (planner?.result)
+    return {
+      key: `plan:${planner.result.departureAt}:${planner.result.distanceM}`,
+      points: planner.result.stops,
+    };
+  if (focus) return { key: `focus:${focus.key}`, points: [focus.point] };
+  if (selectedOrder)
+    return {
+      key: `order:${selectedOrder.id}`,
+      points: [selectedOrder.store, selectedOrder.dest],
+    };
+  if (selectedCourier?.position) {
+    const route = routes.find((r) => r.courierId === selectedCourier.id);
+    return {
+      key: `courier:${selectedCourier.id}`,
+      points: [selectedCourier.position, ...(route?.stops ?? [])],
+    };
+  }
+  const open = data.orders.filter(isOpen);
+  return {
+    key: planner ? 'planning' : 'overview',
+    points: [
+      ...open.map((o) => o.dest),
+      ...open.map((o) => o.store),
+      ...data.couriers.flatMap((c) => (c.position ? [c.position] : [])),
+    ],
+  };
+}

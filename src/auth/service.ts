@@ -70,18 +70,16 @@ export async function register(
     passwordHash: await hashPassword(input.password),
     createdAt: now,
   });
-  await db
-    .insert(stores)
-    .values(
-      STORE_CATALOG.map((s) => ({
-        id: newId(),
-        businessId,
-        name: s.name,
-        address: s.address,
-        lat: s.lat,
-        lng: s.lng,
-      })),
-    );
+  await db.insert(stores).values(
+    STORE_CATALOG.map((s) => ({
+      id: newId(),
+      businessId,
+      name: s.name,
+      address: s.address,
+      lat: s.lat,
+      lng: s.lng,
+    })),
+  );
   return { token: await startSession(db, userId, now) };
 }
 
@@ -149,7 +147,7 @@ export async function requestReset(
   return sendMail(env, {
     to: user.email,
     subject: 'Reset your RotaNow password / Redefina sua senha do RotaNow',
-    text: `Reset link (valid for 1 hour, single use) / Link de redefinição (vale por 1 hora, uso único):\n${env.APP_URL}/entrar.html?reset=${token}`,
+    text: `Reset link (valid for 1 hour, single use) / Link de redefinição (vale por 1 hora, uso único):\n${env.APP_URL}/login?reset=${token}`,
   });
 }
 

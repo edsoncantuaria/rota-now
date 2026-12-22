@@ -1,11 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  call,
-  createTestApp,
-  newCourier,
-  signUp,
-  type TestApp,
-} from '../helpers/app';
+import { call, createTestApp, newCourier, signUp, type TestApp } from '../helpers/app';
 import { createOsrmDouble } from '../helpers/osrm-double';
 
 const START = { lat: -22.9068, lng: -43.1729 };
@@ -70,7 +64,9 @@ describe('routing, optimization and PDPTW plan', () => {
     );
     expect(preview.status).toBe(200);
     expect(preview.json).toMatchObject({ source: 'osrm', geometry: { type: 'LineString' } });
-    expect((await call(t, 'GET', '/api/routes/route?from=bad&to=x', { cookie: account.cookie })).status).toBe(400);
+    expect(
+      (await call(t, 'GET', '/api/routes/route?from=bad&to=x', { cookie: account.cookie })).status,
+    ).toBe(400);
   });
 
   it('optimizes multiple stops over the OSRM matrix', async () => {
@@ -220,10 +216,10 @@ describe('routing, optimization and PDPTW plan', () => {
       };
     };
     expect(infeasiblePlan.plan.feasible).toBe(false);
-    expect(infeasiblePlan.plan.stops.some((s) => !s.feasible && s.reason.includes('atraso de'))).toBe(true);
     expect(
-      infeasiblePlan.plan.stops.find((s) => s.type === 'pickup' && s.waitMs > 0),
-    ).toBeTruthy();
+      infeasiblePlan.plan.stops.some((s) => !s.feasible && s.reason.includes('atraso de')),
+    ).toBe(true);
+    expect(infeasiblePlan.plan.stops.find((s) => s.type === 'pickup' && s.waitMs > 0)).toBeTruthy();
     const alerts = await call(t, 'GET', '/api/alerts?type=infeasible_window', {
       cookie: account.cookie,
     });
@@ -264,9 +260,7 @@ describe('routing, optimization and PDPTW plan', () => {
       ok: true,
       plan: { assignedCourierId: courier.id, status: 'assigned' },
     });
-    const push = t.events.find(
-      (e) => e.event.type === 'assignment' && e.event.planId === planId,
-    );
+    const push = t.events.find((e) => e.event.type === 'assignment' && e.event.planId === planId);
     expect(push).toBeTruthy();
     expect(push?.event._target).toMatchObject({ channels: ['courier'], courierId: courier.id });
     expect(Array.isArray(push?.event.stops)).toBe(true);
@@ -278,8 +272,11 @@ describe('routing, optimization and PDPTW plan', () => {
       body: { planId },
     });
     expect(acked.status).toBe(200);
-    const reopened = await call(t, 'GET', `/api/routes/plans/${planId}`, { cookie: account.cookie });
-    const ackPlan = (reopened.json as { plan: { acknowledgedAt: number | null; status: string } }).plan;
+    const reopened = await call(t, 'GET', `/api/routes/plans/${planId}`, {
+      cookie: account.cookie,
+    });
+    const ackPlan = (reopened.json as { plan: { acknowledgedAt: number | null; status: string } })
+      .plan;
     expect(ackPlan.status).toBe('acknowledged');
     expect(ackPlan.acknowledgedAt).toBeGreaterThan(0);
     expect(t.events.some((e) => e.event.type === 'route_ack' && e.event.planId === planId)).toBe(

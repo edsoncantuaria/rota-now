@@ -1,6 +1,11 @@
 import { and, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
-import { ACTIVE_STATUSES, SPEED_M_PER_MIN, type StoredStatus, type Vehicle } from '../domain/orders';
+import {
+  ACTIVE_STATUSES,
+  SPEED_M_PER_MIN,
+  type StoredStatus,
+  type Vehicle,
+} from '../domain/orders';
 import { haversineM, type LatLng } from '../domain/geo';
 import type { positionsInput } from '../domain/validation';
 import type { AppDb } from '../db/client';
@@ -48,11 +53,7 @@ async function hasEvent(db: AppDb, orderId: string, type: string): Promise<boole
 }
 
 /** Smoothed observed speed (m/s) from the courier's recent track; falls back to vehicle average. */
-async function observedSpeedMps(
-  db: AppDb,
-  courierId: string,
-  vehicle: Vehicle,
-): Promise<number> {
+async function observedSpeedMps(db: AppDb, courierId: string, vehicle: Vehicle): Promise<number> {
   const rows = await db
     .select({ lat: courierTrackPoints.lat, lng: courierTrackPoints.lng, at: courierTrackPoints.at })
     .from(courierTrackPoints)
@@ -75,15 +76,9 @@ async function observedSpeedMps(
   return speed ?? (SPEED_M_PER_MIN[vehicle] ?? SPEED_M_PER_MIN.moto) / 60;
 }
 
-function remainingMeters(
-  status: StoredStatus,
-  at: LatLng,
-  store: LatLng,
-  dest: LatLng,
-): number {
+function remainingMeters(status: StoredStatus, at: LatLng, store: LatLng, dest: LatLng): number {
   if (status === 'arrived') return 0;
-  if (status === 'picked_up' || status === 'en_route_dropoff')
-    return haversineM(at, dest) * 1.25;
+  if (status === 'picked_up' || status === 'en_route_dropoff') return haversineM(at, dest) * 1.25;
   return (haversineM(at, store) + haversineM(store, dest)) * 1.25;
 }
 
@@ -180,9 +175,7 @@ export async function ingestPositions(
       .select({ order: orders, store: stores })
       .from(orders)
       .innerJoin(stores, eq(stores.id, orders.storeId))
-      .where(
-        and(eq(orders.courierId, courierId), inArray(orders.status, ACTIVE_STATUSES)),
-      )
+      .where(and(eq(orders.courierId, courierId), inArray(orders.status, ACTIVE_STATUSES)))
       .all();
     for (const row of active) {
       const order = row.order;
@@ -234,10 +227,7 @@ export async function ingestPositions(
           .update(orders)
           .set({ status: 'arrived', arrivedAt: newest.at, version: sql`${orders.version} + 1` })
           .where(
-            and(
-              eq(orders.id, order.id),
-              inArray(orders.status, ['picked_up', 'en_route_dropoff']),
-            ),
+            and(eq(orders.id, order.id), inArray(orders.status, ['picked_up', 'en_route_dropoff'])),
           )
           .returning({ id: orders.id })
           .get();
@@ -288,9 +278,7 @@ export async function ingestPositions(
       .select({ order: orders, store: stores })
       .from(orders)
       .innerJoin(stores, eq(stores.id, orders.storeId))
-      .where(
-        and(eq(orders.courierId, courierId), inArray(orders.status, ACTIVE_STATUSES)),
-      )
+      .where(and(eq(orders.courierId, courierId), inArray(orders.status, ACTIVE_STATUSES)))
       .all();
     const point = { lat: newest.lat, lng: newest.lng };
     for (const row of fresh) {
@@ -304,10 +292,7 @@ export async function ingestPositions(
         { lat: order.destLat, lng: order.destLng },
       );
       const etaAt = now + Math.round((meters / Math.max(0.3, speed)) * 1000);
-      await db
-        .update(orders)
-        .set({ etaAt, etaUpdatedAt: now })
-        .where(eq(orders.id, order.id));
+      await db.update(orders).set({ etaAt, etaUpdatedAt: now }).where(eq(orders.id, order.id));
       await evaluateOrderSla(db, env, order, etaAt, now);
       await pushTrackingOrder(db, env, order.id, now);
     }
