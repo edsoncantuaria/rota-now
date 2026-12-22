@@ -4,7 +4,7 @@
   "descricao": "Gestão de entregas last-mile: despacho em mapa em tempo real, Route Planner PDP/PDPTW, rastreio público, prova de entrega e app do entregador.",
   "fingerprint_registrado_em": "2026-12-22",
   "layout": "Carta cartográfica: mapa vetorial em tela cheia como única superfície, painéis flutuantes sob demanda com marcas de registro de folha topográfica nos cantos; landing em folha editorial com coluna de margem de coordenadas e o próprio Command Center real como figura principal",
-  "tipografia": "Instrument Sans Variable (títulos) + Inter Variable (interface) + JetBrains Mono Variable tabular (ETA, distância, PIN, coordenadas)",
+  "tipografia": "Plus Jakarta Sans Variable (títulos) + Inter Variable (interface) + JetBrains Mono Variable tabular (ETA, distância, PIN, coordenadas)",
   "cor": "papel-mineral #F6F6F3, folha #FFFFFF, tinta #11161C, linha #E2E5E9; esmeralda cartográfico #0A7B5A (rota/ação), cobalto #1D4ED8 (seleção), âmbar #C27803 (SLA), carmesim #C81E1E (atraso); escuro #0B0F14/#121821 com #10B981 e #3B82F6",
   "forma": "folha com linha hairline 1px raio 3 e marcas de canto; paradas como discos numerados com haste, entregadores como seta de rumo em disco",
   "navegacao": "barra de comando flutuante única (busca, chips de estado, CTA) + paleta Ctrl/Cmd+K como navegação principal + gavetas sob demanda; sem sidebar, sem faixa de destinos; celular com dock inferior e folhas",

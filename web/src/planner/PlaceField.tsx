@@ -1,15 +1,17 @@
-import { LocateFixed, MapPin, Search, Store } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Check, MapPin, Store } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { searchAddress, type GeoResult } from '../lib/geocode';
 import type { LatLng, StoreRef } from '../lib/types';
-import { Field, IconButton, Input, cx } from '../ui/base';
+import { Button, Field, Input, Segmented, cx } from '../ui/base';
 
 const SUGGEST_DELAY_MS = 500;
 
+export type PlaceMode = 'type' | 'map' | 'mine';
+
 /**
- * The single address field: registered places, type-ahead, full search and a map click all
- * fill the same input.
+ * One address, one way of giving it at a time: typing (registered places and search), a click
+ * on the map or the device's location. Switching keeps the point already chosen.
  */
 export function PlaceField({
   label,
@@ -19,7 +21,11 @@ export function PlaceField({
   picking,
   onText,
   onPick,
-  onPickOnMap,
+  onMap,
+  mapSlot,
+  onMine,
+  initialMode = 'type',
+  titled = false,
   error,
   saved,
 }: {
@@ -31,7 +37,15 @@ export function PlaceField({
   picking?: boolean;
   onText: (text: string) => void;
   onPick: (point: LatLng, label: string, approximate: boolean) => void;
-  onPickOnMap?: (() => void) | undefined;
+  /** Offers the map way; called when it is entered (true) or left (false). */
+  onMap?: ((active: boolean) => void) | undefined;
+  /** A map shown inside the field, when the field has no map of its own screen. */
+  mapSlot?: ReactNode;
+  /** Offers the device location. */
+  onMine?: (() => void) | undefined;
+  initialMode?: PlaceMode;
+  /** A heading with the same words is already on screen; the label stays for screen readers. */
+  titled?: boolean;
   error?: string | undefined;
   /** Registered places offered in the same list as the search results. */
   saved?: StoreRef[] | undefined;
@@ -42,6 +56,17 @@ export function PlaceField({
   const [busy, setBusy] = useState(false);
   const [focused, setFocused] = useState(false);
   const typed = useRef(false);
+  const [mode, setMode] = useState<PlaceMode>(initialMode);
+  const labelId = useId();
+
+  const change = (next: PlaceMode) => {
+    setMode(next);
+    setResults(null);
+    setProblem('');
+    typed.current = false;
+    if (next === 'mine') onMine?.();
+    onMap?.(next === 'map');
+  };
 
   useEffect(() => {
     const query = text.trim();
@@ -96,7 +121,6 @@ export function PlaceField({
   return (
     <div
       className="min-w-0"
-      onFocus={() => setFocused(true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
@@ -108,15 +132,38 @@ export function PlaceField({
         }
       }}
     >
-      <Field label={label} error={error || problem || undefined}>
-        {(field) => (
-          <div className="flex gap-1">
+      {(onMap || onMine) && (
+        <>
+          <p id={labelId} className={cx('mb-1 text-xs font-semibold text-soft', titled && 'sr-only')}>
+            {label}
+          </p>
+          <Segmented
+            label={t('place.how', { field: label })}
+            className="mb-1.5"
+            value={mode}
+            onChange={change}
+            options={[
+              { id: 'type', label: t('place.type') },
+              ...(onMap ? [{ id: 'map' as const, label: t('place.pickOnMap') }] : []),
+              ...(onMine ? [{ id: 'mine' as const, label: t('place.mine') }] : []),
+            ]}
+          />
+        </>
+      )}
+      {mode === 'type' ? (
+        <Field label={label} hideLabel={!!(onMap || onMine)} error={error || problem || undefined}>
+          {(field) => (
             <Input
               {...field}
               value={text}
               autoComplete="off"
-              className={cx(located && 'border-route/60', picking && '!border-select')}
-              placeholder={picking ? t('place.picking') : t('place.searchHint')}
+              enterKeyHint="search"
+              className={cx(located && 'border-route/60')}
+              placeholder={t('place.searchHint')}
+              disabled={busy}
+              // Only the input opens the saved places: opening them because a result took
+              // focus would move the list under the pointer and lose the click.
+              onFocus={() => setFocused(true)}
               onChange={(e) => {
                 typed.current = true;
                 setResults(null);
@@ -131,27 +178,43 @@ export function PlaceField({
                 }
               }}
             />
-            <IconButton
-              label={`${t('common.search')}: ${label}`}
-              className="!border-line"
-              disabled={busy}
-              onClick={search}
+          )}
+        </Field>
+      ) : (
+        <div className="rounded-[6px] border border-line p-2" data-testid={`place-${mode}`}>
+          {located ? (
+            <p className="flex items-start gap-1.5 text-[13px]">
+              <Check size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-route" />
+              <span className="min-w-0" data-testid="place-value">
+                {text}
+              </span>
+            </p>
+          ) : (
+            !(error || problem) && (
+              <p className="text-[13px] text-soft">
+                {t(mode === 'map' ? 'place.picking' : 'place.reading')}
+              </p>
+            )
+          )}
+          {mode === 'map' && !mapSlot && located && (
+            <Button
+              variant="quiet"
+              className="mt-1 !min-h-8"
+              aria-pressed={picking}
+              onClick={() => onMap?.(true)}
             >
-              <Search size={16} />
-            </IconButton>
-            {onPickOnMap && (
-              <IconButton
-                label={`${t('place.pickOnMap')}: ${label}`}
-                aria-pressed={picking}
-                className={cx('!border-line', picking && '!border-select bg-select/10')}
-                onClick={onPickOnMap}
-              >
-                <LocateFixed size={16} />
-              </IconButton>
-            )}
-          </div>
-        )}
-      </Field>
+              <MapPin size={14} />
+              {t(picking ? 'place.picking' : 'place.again')}
+            </Button>
+          )}
+          {mode === 'map' && mapSlot}
+          {(error || problem) && (
+            <p role="alert" className="mt-1 text-xs text-danger">
+              {error || problem}
+            </p>
+          )}
+        </div>
+      )}
       {approximate && located && (
         <p className="mt-1 text-xs text-warn-ink" data-testid="approximate">
           {t('place.approximate')}

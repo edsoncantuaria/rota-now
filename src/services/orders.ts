@@ -13,11 +13,17 @@ import {
   type EventType,
   type StoredStatus,
 } from '../domain/orders';
-import type { assignInput, orderInput, statusTransitionInput } from '../domain/validation';
+import type {
+  assignInput,
+  orderInput,
+  rescheduleInput,
+  statusTransitionInput,
+} from '../domain/validation';
 import type { AppDb } from '../db/client';
 import { businesses, couriers, orderEvents, orders, stores } from '../db/schema';
 import { newId, randomToken, sha256Hex } from '../lib/crypto';
 import { courierPoint, loadContext, routeOf, toCourierDto } from './order-dto';
+import { enqueueOrderWebhooks } from './webhooks-out';
 
 type OrderRow = typeof orders.$inferSelect;
 
@@ -39,6 +45,7 @@ export async function recordEvent(
     courierId: extra.courierId ?? null,
     detail: extra.detail ?? '',
   });
+  await enqueueOrderWebhooks(db, orderId, type, at);
 }
 
 export async function findOrder(
@@ -245,6 +252,7 @@ export async function transitionOrder(
   if (input.to === 'failed') {
     patch.failedAt = now;
     patch.failureReason = input.reason ?? input.note ?? '';
+    patch.failureCode = input.code ?? 'other';
   }
   if (input.to === 'canceled') patch.canceledAt = now;
   if (input.to === 'pending') {
@@ -272,6 +280,48 @@ export async function transitionOrder(
       detail: input.reason ?? input.note ?? '',
     });
   }
+  return 'ok';
+}
+
+export type RescheduleResult = 'ok' | 'not_found' | 'invalid_state' | 'conflict' | 'past_due';
+
+/** A failed delivery goes back to the queue with a new promise; its history stays on the timeline. */
+export async function rescheduleOrder(
+  db: AppDb,
+  businessId: string,
+  orderId: string,
+  input: z.infer<typeof rescheduleInput>,
+  now: number,
+): Promise<RescheduleResult> {
+  const order = await findOrder(db, businessId, orderId);
+  if (!order) return 'not_found';
+  if (order.status !== 'failed') return 'invalid_state';
+  if (input.dueAt <= now) return 'past_due';
+  const moved = await db
+    .update(orders)
+    .set({
+      status: 'pending',
+      courierId: null,
+      assignedAt: null,
+      enRoutePickupAt: null,
+      pickedUpAt: null,
+      enRouteDropoffAt: null,
+      arrivedAt: null,
+      failedAt: null,
+      failureReason: '',
+      failureCode: '',
+      codeAttempts: 0,
+      dueAt: input.dueAt,
+      etaAt: null,
+      etaUpdatedAt: null,
+      slaState: '',
+      version: sql`${orders.version} + 1`,
+    })
+    .where(and(eq(orders.id, orderId), eq(orders.version, input.expectedVersion)))
+    .returning({ id: orders.id })
+    .get();
+  if (!moved) return 'conflict';
+  await recordEvent(db, orderId, 'rescheduled', now, { detail: String(input.dueAt) });
   return 'ok';
 }
 

@@ -91,7 +91,7 @@ class _RotaNowAppState extends State<RotaNowApp> {
               const SizedBox(height: 4),
               Text(
                 'Driver',
-                style: AppText.monoStyle(context, size: 12, color: palette.soft),
+                style: AppText.bodyStyle(context, size: 12, color: palette.soft),
               ),
               const SizedBox(height: 18),
               const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),

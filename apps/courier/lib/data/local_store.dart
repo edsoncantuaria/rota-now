@@ -87,6 +87,8 @@ class PendingPosition {
     this.accuracy,
     this.isMocked = false,
     this.provider = '',
+    this.speedMps,
+    this.heading,
   });
 
   factory PendingPosition.fromRow(Map<String, Object?> row) => PendingPosition(
@@ -98,6 +100,8 @@ class PendingPosition {
     createdAt: (row['created_at'] as int?) ?? 0,
     isMocked: row['is_mocked'] == 1,
     provider: (row['provider'] as String?) ?? '',
+    speedMps: (row['speed_mps'] as num?)?.toDouble(),
+    heading: (row['heading'] as num?)?.toDouble(),
   );
 
   final String id;
@@ -108,6 +112,8 @@ class PendingPosition {
   final int createdAt;
   final bool isMocked;
   final String provider;
+  final double? speedMps;
+  final double? heading;
 
   Map<String, dynamic> toPointJson() => {
     'id': id,
@@ -118,6 +124,8 @@ class PendingPosition {
     'isMocked': isMocked,
     if (accuracy != null) 'accuracyM': accuracy!.clamp(0, 100000),
     if (provider.isNotEmpty) 'provider': provider,
+    'speedMps': ?speedMps,
+    'heading': ?heading,
   };
 }
 
@@ -225,8 +233,11 @@ class SqliteLocalStore implements LocalStore {
     _db = await dbFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
-        onUpgrade: (db, from, to) async => _addEvidenceColumns(db),
+        version: 3,
+        onUpgrade: (db, from, to) async {
+          if (from < 2) await _addEvidenceColumns(db);
+          if (from < 3) await _addMotionColumns(db);
+        },
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE pending_actions (
@@ -280,9 +291,15 @@ class SqliteLocalStore implements LocalStore {
             )
           ''');
           await _addEvidenceColumns(db);
+          await _addMotionColumns(db);
         },
       ),
     );
+  }
+
+  static Future<void> _addMotionColumns(Database db) async {
+    await db.execute('ALTER TABLE pending_positions ADD COLUMN speed_mps REAL');
+    await db.execute('ALTER TABLE pending_positions ADD COLUMN heading REAL');
   }
 
   static Future<void> _addEvidenceColumns(Database db) async {
@@ -421,6 +438,8 @@ class SqliteLocalStore implements LocalStore {
       'created_at': position.createdAt,
       'is_mocked': position.isMocked ? 1 : 0,
       'provider': position.provider,
+      'speed_mps': position.speedMps,
+      'heading': position.heading,
     });
   }
 

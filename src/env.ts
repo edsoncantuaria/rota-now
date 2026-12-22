@@ -8,6 +8,8 @@ export interface Env {
   ASSETS: Fetcher;
   /** "1" lets local tests inject IP geolocation headers; ignored on demo and non-local hosts. */
   GEO_TEST_HEADERS?: string;
+  /** "1" lets local tests register http webhooks on loopback addresses. */
+  WEBHOOK_ALLOW_LOCAL?: string;
   /** Second geocoder used when the first one finds nothing (Photon by default). */
   GEOCODE_FALLBACK_URL?: string;
   /** Brazilian postal code lookup (ViaCEP by default). */

@@ -137,7 +137,7 @@ extension AppPaletteContext on BuildContext {
 }
 
 abstract final class AppText {
-  static const display = 'InstrumentSans';
+  static const display = 'PlusJakartaSans';
   static const body = 'Inter';
   static const mono = 'JetBrainsMono';
 
@@ -189,7 +189,7 @@ abstract final class AppText {
   );
 
   static TextStyle eyebrow(BuildContext context) => TextStyle(
-    fontFamily: mono,
+    fontFamily: body,
     fontSize: 10,
     fontWeight: FontWeight.w600,
     letterSpacing: 0.8,
@@ -288,7 +288,7 @@ ThemeData buildAppTheme({required bool dark}) {
         color: p.ink,
       ),
       labelSmall: TextStyle(
-        fontFamily: AppText.mono,
+        fontFamily: AppText.body,
         fontSize: 10,
         letterSpacing: 0.8,
         fontWeight: FontWeight.w600,

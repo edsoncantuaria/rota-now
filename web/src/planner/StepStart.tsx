@@ -1,8 +1,7 @@
-import { Navigation } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import { reverseGeocode } from '../lib/geocode';
-import { requestLocation, useMyLocation } from '../lib/geolocation';
+import { requestLocation } from '../lib/geolocation';
 import { FLEET } from '../lib/vehicles';
 import { Button, cx, Field, Input, Segmented } from '../ui/base';
 import { Section } from '../ui/overlay';
@@ -26,7 +25,6 @@ export function StepStart({
   onContinue: () => void;
 }) {
   const { t, errorText } = useI18n();
-  const me = useMyLocation();
   const [problem, setProblem] = useState('');
 
   // Asked once when the planner opens; a refusal stays quiet until the button is used.
@@ -52,21 +50,15 @@ export function StepStart({
   return (
     <div className="anim-step">
       <Section title={t('planner.start')}>
-        <Button className="mb-2 w-full" disabled={me.status === 'asking'} onClick={useMine}>
-          <Navigation size={15} />
-          {t('location.use')}
-        </Button>
-        {problem && (
-          <p role="alert" className="mb-2 text-[13px] text-danger">
-            {problem}
-          </p>
-        )}
         <PlannerField
           context={context}
           label={t('planner.start')}
+          titled
           place={draft.start}
           target="start"
           onChange={(start) => edit((d) => ({ ...d, start }))}
+          onMine={() => void useMine()}
+          problem={problem || undefined}
         />
         <Segmented
           label={t('planner.end')}

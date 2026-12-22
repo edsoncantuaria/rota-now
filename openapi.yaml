@@ -13,6 +13,8 @@ servers:
 tags:
   - { name: auth, description: Dispatcher accounts }
   - { name: orders }
+  - { name: reports }
+  - { name: integrations }
   - { name: couriers }
   - {
       name: payments,
@@ -1414,6 +1416,94 @@ paths:
         '400': { $ref: '#/components/responses/Invalid' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/orders/{id}/reschedule:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [orders]
+      summary: Put a failed delivery back in the queue, without a driver, with a new deadline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dueAt, expectedVersion]
+              properties:
+                dueAt: { type: integer, description: epoch ms, in the future }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: ok }
+        '400': { description: past_due or invalid_data }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state or conflict }
+  /api/reports/performance:
+    get:
+      tags: [reports]
+      summary: Punctuality and utilization per driver for today, 7d or 30d
+      parameters: [{ name: period, in: query, schema: { type: string, enum: [today, 7d, 30d] } }]
+      responses:
+        '200': { description: '{period, from, totals, drivers}' }
+  /api/reports/performance.csv:
+    get:
+      tags: [reports]
+      summary: The same report as CSV
+      parameters: [{ name: period, in: query, schema: { type: string, enum: [today, 7d, 30d] } }]
+      responses:
+        '200': { description: text/csv }
+  /api/integrations/webhooks:
+    get:
+      tags: [integrations]
+      summary: Webhook addresses with their last deliveries (administrators)
+      responses:
+        '200': { description: '{endpoints}' }
+        '403': { description: forbidden }
+    post:
+      tags: [integrations]
+      summary: Add a webhook address; the signing secret is returned only here
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, events]
+              properties:
+                url: { type: string, description: https public address }
+                events:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      [
+                        order.created,
+                        order.assigned,
+                        order.picked_up,
+                        order.delivered,
+                        order.failed,
+                        order.rescheduled,
+                        order.canceled,
+                      ]
+      responses:
+        '201': { description: '{id, secret}' }
+        '400': { description: webhook_url or invalid_data }
+        '403': { description: forbidden or demo_forbidden }
+        '409': { description: webhook_limit (5 per company) }
+  /api/integrations/webhooks/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete:
+      tags: [integrations]
+      summary: Remove an address and its delivery log
+      responses:
+        '200': { description: ok }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/integrations/webhooks/{id}/test:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [integrations]
+      summary: Send a signed ping now
+      responses:
+        '200': { description: '{delivered}' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: rotanow_session }
@@ -1599,6 +1689,8 @@ components:
                     lng: { type: number, minimum: -180, maximum: 180 }
                     accuracy: { type: number, minimum: 0, maximum: 5000 }
                     at: { type: integer, description: Device time, epoch ms }
+                    speedMps: { type: number, minimum: 0, maximum: 150, description: Receiver ground speed; omit when unknown }
+                    heading: { type: number, minimum: 0, maximum: 360, description: Course over ground; omit when unknown }
     Sharing:
       required: true
       content:
@@ -1659,6 +1751,7 @@ components:
               expectedVersion: { type: integer, minimum: 1 }
               note: { type: string, maxLength: 200 }
               reason: { type: string, maxLength: 200 }
+              code: { type: string, enum: [absent, address, no_code, refused, damaged, delayed, other] }
     Pod:
       required: true
       content:
@@ -1687,6 +1780,7 @@ components:
             required: [reason]
             properties:
               reason: { type: string, minLength: 2, maxLength: 200 }
+              code: { type: string, enum: [absent, address, no_code, refused, damaged, delayed, other] }
               clientMutationId: { type: string }
     Chat:
       required: true

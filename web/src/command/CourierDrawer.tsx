@@ -3,13 +3,14 @@ import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
-import { formatClock, formatDateTime, initials } from '../lib/format';
-import type { Courier, Order, Replay } from '../lib/types';
+import { formatDateTime, initials } from '../lib/format';
+import type { Alert, Courier, Order, OrdersResponse, Replay } from '../lib/types';
 import { Button, buttonClass, CopyButton, cx } from '../ui/base';
 import { Drawer, Section, StatusTag, useFeedback } from '../ui/overlay';
 import { maskPhone, telHref } from '../lib/phone';
 import { Chat } from './Chat';
-import { GpsBadges } from './GpsBadges';
+import { CourierLive } from './CourierLive';
+import type { SequenceStop } from './sequence';
 
 interface Pairing {
   code: string;
@@ -28,7 +29,17 @@ export function CourierDrawer({
   onOrder,
   onReplay,
   onLabels,
+  data,
+  nextStop,
+  alerts,
+  following,
+  onFollow,
 }: {
+  data: OrdersResponse;
+  nextStop: SequenceStop | undefined;
+  alerts: Alert[];
+  following: boolean;
+  onFollow: () => void;
   courier: Courier;
   orders: Order[];
   color: string;
@@ -76,6 +87,15 @@ export function CourierDrawer({
 
   return (
     <Drawer title={courier.name} eyebrow={t(`vehicle.${courier.vehicle}`)} onClose={onClose}>
+      <CourierLive
+        courier={courier}
+        data={data}
+        nextStop={nextStop}
+        alerts={alerts}
+        following={following}
+        onFollow={onFollow}
+        onOrder={onOrder}
+      />
       <Section title={t('order.courier')}>
         <div className="flex items-center gap-3">
           {courier.photoUrl ? (
@@ -102,19 +122,8 @@ export function CourierDrawer({
             </dd>
             <dt className="text-soft">{t('courier.battery')}</dt>
             <dd className="num">{courier.battery === null ? '—' : `${courier.battery}%`}</dd>
-            <dt className="text-soft">{t('courier.lastSeen')}</dt>
-            <dd className="num">{courier.lastSeenAt ? formatClock(courier.lastSeenAt) : '—'}</dd>
           </dl>
         </div>
-        <div className="mt-2">
-          <GpsBadges flags={courier.gpsFlags} />
-        </div>
-        {courier.state !== 'active' && (
-          <p className="mt-2 text-warn-ink">{t(`access.state.${courier.state}`)}</p>
-        )}
-        {courier.state === 'active' && !courier.sharing && (
-          <p className="mt-2 text-warn-ink">{t('queue.paused')}</p>
-        )}
         {!readOnly && (
           <div className="mt-3 flex flex-wrap gap-2">
             <label

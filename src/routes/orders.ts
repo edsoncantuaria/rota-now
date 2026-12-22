@@ -5,9 +5,12 @@ import {
   historyQuery,
   importInput,
   orderInput,
+  rescheduleInput,
   statusTransitionInput,
 } from '../domain/validation';
 import { getDb } from '../db/client';
+import { isDemoAccount } from '../demo';
+import { advanceDemo } from '../seed/demo-motion';
 import type { AppBindings } from '../env';
 import { notify } from '../live/notify';
 import { resolveOrderAlerts } from '../services/alerts';
@@ -33,6 +36,7 @@ import {
   findOrder,
   listOrders,
   recordEvent,
+  rescheduleOrder,
   transitionOrder,
 } from '../services/orders';
 import { podOfOrder, readPODAsset } from '../services/pod';
@@ -53,6 +57,7 @@ orderRoutes.get('/', async (c) => {
   const { businessId } = c.get('user');
   const db = getDb(c.env);
   const now = Date.now();
+  if (isDemoAccount(c.env, c.get('user').email)) await advanceDemo(db, businessId, now);
   const [rows, ctx] = await Promise.all([listOrders(db, businessId), loadContext(db, businessId)]);
   return c.json({
     now,
@@ -218,6 +223,27 @@ orderRoutes.post('/:id/cancel', async (c) => {
       { type: 'order_canceled', courierId: order.courierId, orderId: id },
       { channels: ['courier'], courierId: order.courierId },
     );
+  await pushTrackingOrder(db, c.env, id, now);
+  return c.json({ ok: true });
+});
+
+const RESCHEDULE_STATUS = {
+  not_found: 404,
+  invalid_state: 409,
+  conflict: 409,
+  past_due: 400,
+} as const;
+
+orderRoutes.post('/:id/reschedule', async (c) => {
+  const { businessId } = c.get('user');
+  const body = await readBody(c, rescheduleInput);
+  if ('response' in body) return body.response;
+  const id = c.req.param('id');
+  const db = getDb(c.env);
+  const now = Date.now();
+  const result = await rescheduleOrder(db, businessId, id, body.data, now);
+  if (result !== 'ok') return c.json({ error: result }, RESCHEDULE_STATUS[result]);
+  await notify(c.env, businessId, { type: 'order', orderId: id });
   await pushTrackingOrder(db, c.env, id, now);
   return c.json({ ok: true });
 });

@@ -1,7 +1,14 @@
 /* Anti-fraud over courier positions, check-ins and deliveries: opens and closes signals,
  * raises one `gps_fraud` alert per opened signal and tells whether a delivery is blocked. */
 import { and, desc, eq, inArray, isNull, lte } from 'drizzle-orm';
-import { checkIp, impossibleJump, type GpsFix, type GpsSignal, type IpGeo } from '../domain/gps';
+import {
+  checkIp,
+  impossibleJump,
+  MAX_SPEED_KMH,
+  type GpsFix,
+  type GpsSignal,
+  type IpGeo,
+} from '../domain/gps';
 import type { AppDb } from '../db/client';
 import { alerts, courierTrackPoints, couriers, gpsSignals } from '../db/schema';
 import type { Env } from '../env';
@@ -186,11 +193,12 @@ export async function inspectFixes(
     ...(previous ? [{ ...previous, accuracyM: previous.accuracyM ?? undefined }] : []),
     ...ordered,
   ]);
-  if (jump)
+  const reported = Math.round(Math.max(...ordered.map((f) => f.speedMps ?? 0)) * 3.6);
+  if (jump || reported > MAX_SPEED_KMH)
     await raise(ctx, 'impossible_speed', source, {
       ...where,
-      kmh: jump.kmh,
-      distanceKm: Math.round(jump.distanceM / 100) / 10,
+      kmh: jump?.kmh ?? reported,
+      distanceKm: jump ? Math.round(jump.distanceM / 100) / 10 : 0,
     });
   return { mocked: newest.isMocked === true };
 }

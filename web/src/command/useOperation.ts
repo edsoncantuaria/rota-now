@@ -90,6 +90,8 @@ export function useOperation() {
           lat: number;
           lng: number;
           at: number;
+          speedKmh: number | null;
+          heading: number | null;
           battery: number | null;
         };
         setData((current) => {
@@ -98,7 +100,13 @@ export function useOperation() {
             c.id === e.courierId
               ? {
                   ...c,
-                  position: { lat: e.lat, lng: e.lng, at: e.at },
+                  position: {
+                    lat: e.lat,
+                    lng: e.lng,
+                    at: e.at,
+                    speedKmh: e.speedKmh,
+                    heading: e.heading,
+                  },
                   lastSeenAt: e.at,
                   battery: e.battery ?? c.battery,
                 }

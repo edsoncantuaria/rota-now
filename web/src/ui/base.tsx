@@ -67,9 +67,12 @@ export function Field({
   label,
   hint,
   error,
+  hideLabel = false,
   children,
 }: {
   label: string;
+  /** The label is already visible next to the field; it stays for screen readers. */
+  hideLabel?: boolean;
   hint?: string;
   error?: string | undefined;
   children: (props: {
@@ -82,7 +85,7 @@ export function Field({
   const note = error ?? hint;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-semibold text-soft">
+      <label htmlFor={id} className={cx('text-xs font-semibold text-soft', hideLabel && 'sr-only')}>
         {label}
       </label>
       {children({

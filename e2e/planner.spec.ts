@@ -78,7 +78,11 @@ test('ends at B, with a pair placed by clicking the map', async ({ page }) => {
   await expect(panel.getByRole('button', { name: 'Continue' })).toBeDisabled();
   await place(panel, 'End point B', 'Botafogo');
   await next(panel);
-  await panel.getByRole('button', { name: 'Add pair on map' }).click();
+  await panel
+    .getByRole('group', { name: 'New stops by' })
+    .getByRole('button', { name: 'Pick on map' })
+    .click();
+  await panel.getByRole('button', { name: 'Add pair', exact: true }).click();
   await expect(panel.getByRole('status')).toHaveText('Click the map at the pickup');
   await page.mouse.click(900, 420);
   await expect(panel.getByRole('status')).toHaveText('Now click at the delivery');

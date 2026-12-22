@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { circle, type LngLat } from '../lib/geo';
 import { useTheme } from '../lib/prefs';
+import { FLEET } from '../lib/vehicles';
+import { VehicleIcon } from '../ui/VehicleIcon';
 import type { AppConfig, LatLng, Vehicle } from '../lib/types';
 import { reducedMotion, syncMarkers, type Held } from './markers';
 import { registerPmtiles, tintStyle } from './style';
@@ -30,6 +32,11 @@ export interface MapCourier extends LatLng {
   updated?: string;
   /** Its GPS is under suspicion. */
   flagged?: boolean;
+  /** Speed or signal age shown under the marker; `stale` dims a marker that stopped reporting. */
+  readout?: string;
+  stale?: boolean;
+  /** Course over ground while moving. */
+  heading?: number | null;
 }
 export interface MapLine {
   id: string;
@@ -88,6 +95,10 @@ export interface MapViewProps {
   onClick?: ((point: LatLng) => void) | undefined;
   interactive?: boolean;
   className?: string;
+  /** Keeps the map centred on this point as it changes. */
+  follow?: LatLng | null;
+  /** The viewer dragged or zoomed the map by hand. */
+  onUserMove?: (() => void) | undefined;
 }
 
 const RIO: LngLat = [-43.178, -22.915];
@@ -101,6 +112,7 @@ export function MapView(props: MapViewProps) {
   const [viewTick, setViewTick] = useState(0);
   const [failed, setFailed] = useState(false);
   const markers = useRef(new Map<string, Held>());
+  const icons = useRef<HTMLSpanElement>(null);
   const latest = useRef(props);
   latest.current = props;
   const styleUrl = props.config
@@ -169,6 +181,11 @@ export function MapView(props: MapViewProps) {
       latest.current.onClick?.({ lat: event.lngLat.lat, lng: event.lngLat.lng }),
     );
     zoneTooltip(instance, () => !!latest.current.onClick);
+    const moved = (event: { originalEvent?: unknown }) => {
+      if (event.originalEvent) latest.current.onUserMove?.();
+    };
+    instance.on('dragstart', moved);
+    instance.on('zoomstart', moved);
   }, [styleUrl]);
 
   useEffect(() => {
@@ -266,7 +283,8 @@ export function MapView(props: MapViewProps) {
 
   useEffect(() => {
     const instance = map.current;
-    if (instance) syncMarkers(instance, markers.current, props, latest, t);
+    if (instance && icons.current)
+      syncMarkers(instance, markers.current, props, latest, t, icons.current);
   }, [props.stops, props.couriers, props.pins, props.me, viewTick, styleTick, t]);
 
   useEffect(() => {
@@ -285,6 +303,21 @@ export function MapView(props: MapViewProps) {
     });
   }, [props.fitKey, styleUrl]);
 
+  useEffect(() => {
+    const instance = map.current;
+    const target = props.follow;
+    if (!instance || !target) return;
+    const pad = latest.current.padding;
+    const small = instance.getContainer().clientWidth < 768;
+    instance.easeTo({
+      center: [target.lng, target.lat],
+      zoom: Math.max(instance.getZoom(), 15),
+      // Centres in the part of the map the panels leave free.
+      offset: pad && !small ? [(pad.left - pad.right) / 2, 0] : [0, 0],
+      duration: reducedMotion() ? 0 : 700,
+    });
+  }, [props.follow?.lat, props.follow?.lng, styleTick]);
+
   return (
     <div
       className={props.className ?? 'map-root'}
@@ -295,9 +328,16 @@ export function MapView(props: MapViewProps) {
       data-line-points={(props.lines ?? []).reduce((sum, line) => sum + line.coordinates.length, 0)}
       data-zones={(props.zones ?? []).length}
       data-style={theme}
+      data-following={!!props.follow}
       data-ready={styleTick > 0}
     >
       <div ref={host} style={{ position: 'absolute', inset: 0 }} />
+      {/* Vehicle icons the HTML markers copy. */}
+      <span ref={icons} hidden>
+        {([...FLEET, 'bike'] as const).map((vehicle) => (
+          <VehicleIcon key={vehicle} vehicle={vehicle} />
+        ))}
+      </span>
       {failed && (
         <p className="sheet absolute top-1/2 left-1/2 w-64 -translate-x-1/2 -translate-y-1/2 p-4 text-center text-soft">
           {t('map.unavailable')}

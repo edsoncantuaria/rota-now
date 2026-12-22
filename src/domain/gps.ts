@@ -11,6 +11,13 @@ export const IP_LIMIT_M = 150_000;
 export const IP_MOBILE_LIMIT_M = 600_000;
 export const MAX_SPEED_KMH = 180;
 export const MIN_JUMP_M = 2_000;
+
+/** Speed shown to the dispatcher; implausible readings stay unknown instead of being displayed. */
+export function shownSpeedKmh(speedMps: number | null | undefined): number | null {
+  if (speedMps === null || speedMps === undefined) return null;
+  const kmh = Math.round(speedMps * 3.6);
+  return kmh > MAX_SPEED_KMH ? null : kmh;
+}
 /** Older points come from an offline queue: the current IP says nothing about them. */
 export const IP_FRESH_MS = 10 * 60_000;
 
@@ -29,6 +36,8 @@ export interface IpGeo {
 export interface GpsFix extends LatLng {
   at: number;
   accuracyM?: number | undefined;
+  /** Speed the receiver itself reports. */
+  speedMps?: number | undefined;
 }
 
 export interface IpCheck {

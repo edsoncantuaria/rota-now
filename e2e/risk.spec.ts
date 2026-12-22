@@ -117,12 +117,19 @@ test('creates a load picked up at a one-off address chosen on the map', async ({
   await modal.getByRole('textbox', { name: 'Customer or supplier (optional)' }).fill('Paper Co');
   await modal.getByRole('button', { name: 'Pick on map' }).first().click();
   await modal.getByTestId('map').click({ position: { x: 120, y: 90 } });
+  // Back to typing to name the place; the pin chosen on the map stays.
+  const pickup = modal.getByRole('group', { name: 'How to set Pickup address' });
+  await pickup.getByRole('button', { name: 'Type address' }).click();
   await modal.getByRole('textbox', { name: 'Pickup address' }).fill('Rua do Lavradio 70');
   await modal.getByRole('button', { name: 'Pick on map' }).last().click();
   await modal
     .getByTestId('map')
     .last()
     .click({ position: { x: 240, y: 110 } });
+  await modal
+    .getByRole('group', { name: 'How to set Delivery address' })
+    .getByRole('button', { name: 'Type address' })
+    .click();
   await modal.getByRole('textbox', { name: 'Delivery address' }).fill('Rua do Catete 310');
   await modal.getByRole('button', { name: 'Create load' }).click();
   await expect(page.getByTestId('delivery-code')).toBeVisible();

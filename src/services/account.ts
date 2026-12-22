@@ -27,6 +27,8 @@ import {
   sessions,
   stores,
   users,
+  webhookDeliveries,
+  webhookEndpoints,
 } from '../db/schema';
 import { verifyPassword } from '../lib/crypto';
 import { labelBranding } from './branding';
@@ -176,6 +178,8 @@ export async function deleteBusinessData(db: AppDb, businessId: string): Promise
     db.delete(driverDetours).where(eq(driverDetours.businessId, businessId)),
     db.delete(riskEvents).where(eq(riskEvents.businessId, businessId)),
     db.delete(riskZones).where(eq(riskZones.businessId, businessId)),
+    db.delete(webhookDeliveries).where(eq(webhookDeliveries.businessId, businessId)),
+    db.delete(webhookEndpoints).where(eq(webhookEndpoints.businessId, businessId)),
     db.delete(companySettings).where(eq(companySettings.businessId, businessId)),
     db.delete(businesses).where(eq(businesses.id, businessId)),
     // Audit rows are immutable while the business exists, so they go after it.

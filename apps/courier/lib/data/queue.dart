@@ -92,6 +92,8 @@ class OfflineQueue {
     required int at,
     bool isMocked = false,
     String provider = '',
+    double? speedMps,
+    double? heading,
   }) async {
     final id = _newId();
     await store.enqueuePosition(
@@ -104,6 +106,8 @@ class OfflineQueue {
         createdAt: _now(),
         isMocked: isMocked,
         provider: provider,
+        speedMps: speedMps,
+        heading: heading,
       ),
     );
     return id;

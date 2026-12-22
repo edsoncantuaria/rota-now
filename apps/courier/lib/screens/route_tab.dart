@@ -438,7 +438,7 @@ class _RouteBody extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     t('route.progress', {'done': done, 'total': route.stops.length}),
-                    style: AppText.monoStyle(
+                    style: AppText.bodyStyle(
                       context,
                       size: 11,
                       weight: FontWeight.w400,

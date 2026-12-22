@@ -34,7 +34,11 @@ test('shows the dispatcher on the map and uses the position as the start point',
   await page.getByRole('button', { name: 'My location' }).click();
   await expect(page.getByTestId('map-me')).toBeVisible();
   await page.getByRole('button', { name: 'Planner', exact: true }).click();
-  await page.getByRole('button', { name: 'Use my location' }).click();
+  await page
+    .getByRole('group', { name: 'How to set Start point A' })
+    .getByRole('button', { name: 'Device location' })
+    .click();
+  await page.getByRole('button', { name: 'Type address' }).first().click();
   await expect(page.getByRole('textbox', { name: 'Start point A', exact: true })).toHaveValue(
     'Rua do Catete, 310, Catete',
   );
@@ -82,6 +86,7 @@ test('keeps the main sections reachable on a phone and lets a notice be dismisse
     'page',
   );
   await page.getByRole('button', { name: 'Close' }).click();
+  // On a phone the bar has no room for the button, so it lives in the menu.
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('menuitem', { name: 'Optimize routes' }).click();
   const toast = page.getByTestId('toasts').getByRole('alert');

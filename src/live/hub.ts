@@ -16,6 +16,8 @@ export type LiveEvent =
       lat: number;
       lng: number;
       at: number;
+      speedKmh: number | null;
+      heading: number | null;
       battery: number | null;
     }
   | {

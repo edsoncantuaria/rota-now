@@ -124,6 +124,8 @@ courierAppRoutes.post('/positions', async (c) => {
           lat: ingested.last.lat,
           lng: ingested.last.lng,
           at: ingested.last.at,
+          speedKmh: ingested.last.speedKmh,
+          heading: ingested.last.heading,
           battery: body.data.battery ?? null,
         });
       }
@@ -344,7 +346,7 @@ courierAppRoutes.post('/orders/:id/fail', async (c) => {
         db,
         businessId,
         id,
-        { to: 'failed', reason: body.data.reason },
+        { to: 'failed', reason: body.data.reason, code: body.data.code },
         now,
         { courierId },
       );

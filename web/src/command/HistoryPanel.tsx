@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { formatDateTime, formatDistance } from '../lib/format';
 import type { Order } from '../lib/types';
 import { buttonClass, Input, Segmented } from '../ui/base';
+import { PerformanceReport } from './PerformanceReport';
 import { Drawer, Section, useFeedback } from '../ui/overlay';
 
 type Item = Order & { receivedBy: string; distanceM: number | null; durationMin: number };
@@ -23,6 +24,7 @@ export function HistoryPanel({
   const { toast } = useFeedback();
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>('today');
   const [q, setQ] = useState('');
+  const [view, setView] = useState<'deliveries' | 'performance'>('deliveries');
   const [items, setItems] = useState<Item[] | null>(null);
   const query = new URLSearchParams({ period, q }).toString();
 
@@ -39,6 +41,20 @@ export function HistoryPanel({
 
   return (
     <Drawer title={t('history.title')} onClose={onClose}>
+      <Segmented
+        label={t('report.view')}
+        className="mx-4 mt-3 shrink-0"
+        value={view}
+        onChange={setView}
+        options={[
+          { id: 'deliveries', label: t('report.deliveries') },
+          { id: 'performance', label: t('report.performance') },
+        ]}
+      />
+      {view === 'performance' ? (
+        <PerformanceReport tick={tick} />
+      ) : (
+        <>
       <Section title={t('menu.history')}>
         <Segmented
           label={t('menu.history')}
@@ -91,6 +107,8 @@ export function HistoryPanel({
           </li>
         ))}
       </ul>
+        </>
+      )}
     </Drawer>
   );
 }

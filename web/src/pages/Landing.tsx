@@ -119,16 +119,13 @@ export default function Landing() {
             <div className="mt-7 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
               <p className="max-w-[52ch] text-base text-soft md:text-lg">{t('landing.lead')}</p>
               <div className="flex shrink-0 flex-wrap gap-2">
-                <a className={buttonClass('primary', '!min-h-11')} href="/app">
-                  {t('landing.open')}
-                  <ArrowRight size={16} />
-                </a>
                 <a
-                  className={buttonClass('outline', '!min-h-11')}
+                  className={buttonClass('primary', '!min-h-11')}
                   href="/register"
                   onClick={onLink}
                 >
                   {t('landing.create')}
+                  <ArrowRight size={16} />
                 </a>
               </div>
             </div>
@@ -179,9 +176,6 @@ export default function Landing() {
               <h3 className="text-xl font-bold">{t('landing.pricing.self.t')}</h3>
               <p className="num mt-2 text-3xl font-bold">{t('landing.pricing.self.p')}</p>
               <p className="mt-3 max-w-[52ch] text-soft">{t('landing.pricing.self.d')}</p>
-              <a className={buttonClass('outline', 'mt-5')} href="/register" onClick={onLink}>
-                {t('landing.create')}
-              </a>
             </div>
             <div className="border-t border-line py-7 md:border-t-0 md:pl-8">
               <h3 className="text-xl font-bold">{t('landing.pricing.hosted.t')}</h3>
@@ -200,11 +194,6 @@ export default function Landing() {
                 <p className="mt-2 text-xl font-semibold text-soft">{t('landing.pricing.off')}</p>
               )}
               <p className="mt-3 max-w-[52ch] text-soft">{t('landing.pricing.hosted.d')}</p>
-              {config?.subscription && (
-                <a className={buttonClass('primary', 'mt-5')} href="/app">
-                  {t('landing.open')}
-                </a>
-              )}
             </div>
           </div>
         </section>
@@ -235,13 +224,6 @@ export default function Landing() {
         <div className={`${wrap} flex flex-wrap items-center justify-between gap-3 py-6`}>
           <Logo />
           <p className="text-xs text-soft">{t('landing.footer')}</p>
-          <a
-            className="inline-flex min-h-10 items-center text-[13px] font-semibold"
-            href="/login"
-            onClick={onLink}
-          >
-            {t('auth.signIn')}
-          </a>
         </div>
       </footer>
     </div>

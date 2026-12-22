@@ -1,6 +1,7 @@
 import { BatteryMedium, PanelLeftClose, Plus } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { formatClock } from '../lib/format';
+import { motionOf, motionText, useNow } from '../lib/motion';
 import type { Courier, Order, Vehicle } from '../lib/types';
 import { Button, cx, IconButton, Segmented } from '../ui/base';
 import { StatusTag } from '../ui/overlay';
@@ -48,6 +49,7 @@ export function Queue({
   onFilter: (filter: Filter) => void;
 }) {
   const { t } = useI18n();
+  const now = useNow();
   const [fleet, setFleet] = useState<Vehicle | 'all'>('all');
   const shownCouriers = couriers.filter((c) => fleet === 'all' || c.vehicle === fleet);
   return (
@@ -182,13 +184,16 @@ export function Queue({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{courier.name}</span>
                     <span className="block truncate text-xs text-soft">
-                      {courier.state !== 'active'
-                        ? t(`access.state.${courier.state}`)
-                        : !courier.sharing
-                          ? t('queue.paused')
-                          : courier.position
-                            ? `${t('queue.load', { n: load })} · ${formatClock(courier.position.at)}`
-                            : t('queue.noSignal')}
+                      {courier.state !== 'active' ? (
+                        t(`access.state.${courier.state}`)
+                      ) : (
+                        <>
+                          <span className="font-bold text-ink tabular-nums" data-testid="queue-speed">
+                            {motionText(motionOf(courier, now), t)}
+                          </span>
+                          {courier.sharing && ` · ${t('queue.load', { n: load })}`}
+                        </>
+                      )}
                     </span>
                     <GpsBadges flags={courier.gpsFlags} />
                   </span>

@@ -4,7 +4,9 @@ import { AccessPanel } from '../command/AccessPanel';
 import { AlertsPanel } from '../command/Alerts';
 import { CommandBar, type Panel } from '../command/CommandBar';
 import { CourierDrawer } from '../command/CourierDrawer';
+import { FollowBar } from '../command/FollowBar';
 import { HistoryPanel } from '../command/HistoryPanel';
+import { IntegrationsPanel } from '../command/IntegrationsPanel';
 import { ImportOrders } from '../command/ImportOrders';
 import { NewCourier } from '../command/NewCourier';
 import { NewDelivery } from '../command/NewDelivery';
@@ -33,6 +35,7 @@ import { api } from '../lib/api';
 import { useConfig } from '../lib/config';
 import { requestLocation, useMyLocation } from '../lib/geolocation';
 import { useStoredFlag } from '../lib/prefs';
+import { useNow } from '../lib/motion';
 import type { LatLng, PlanResult, Replay } from '../lib/types';
 import { MapView } from '../map/MapView';
 import { mapPicker } from '../planner/picking';
@@ -63,7 +66,11 @@ export default function Command() {
   const [selection, setSelection] = useState<Selection>(null);
   const [panel, setPanel] = useState<Panel | null>(() => {
     const wanted = new URLSearchParams(location.search).get('panel');
-    return wanted === 'history' || wanted === 'team' || wanted === 'planner' || wanted === 'access'
+    return wanted === 'history' ||
+      wanted === 'team' ||
+      wanted === 'planner' ||
+      wanted === 'access' ||
+      wanted === 'integrations'
       ? wanted
       : null;
   });
@@ -81,6 +88,9 @@ export default function Command() {
   const [labels, setLabels] = useState<LabelSelection | null>(null);
   const risk = useRiskLayer(op.tick);
   const me = useMyLocation();
+  const [follow, setFollow] = useState<{ id: string; paused: boolean } | null>(null);
+  const [overview, setOverview] = useState(0);
+  const now = useNow();
 
   useEffect(() => {
     if (panel !== 'risk') setDrawing(null);
@@ -107,6 +117,7 @@ export default function Command() {
   const select = useCallback((next: Selection) => {
     setSelection(next);
     setReplay(null);
+    if (next) setFollow((f) => (f && f.id === next.id ? f : null));
     setAlertsOpen(false);
     if (next) {
       setPanel(null);
@@ -117,6 +128,7 @@ export default function Command() {
 
   const openPanel = useCallback((next: Panel | null) => {
     setPanel(next);
+    if (next) setFollow(null);
     setPicking(null);
     setReplay(null);
     setAlertsOpen(false);
@@ -150,6 +162,35 @@ export default function Command() {
     () => new Set(op.unread.threads.map((th) => th.orderId ?? th.courierId)),
     [op.unread],
   );
+
+  const followed = follow ? couriers.find((c) => c.id === follow.id) : undefined;
+  const startFollow = (id: string) => {
+    setFollow({ id, paused: false });
+    // On a phone the panels would cover the map being followed.
+    if (window.innerWidth < 768) {
+      setSelection(null);
+      setQueueOpen(false);
+    }
+  };
+  const showOverview = () => {
+    setFollow(null);
+    setFocus(null);
+    select(null);
+    setOverview((v) => v + 1);
+  };
+  // Escape ends the follow first, before it closes any panel.
+  useEffect(() => {
+    if (!follow) return;
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setFollow(null);
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [!!follow]);
 
   const selectedOrder =
     selection?.kind === 'order' ? orders.find((o) => o.id === selection.id) : undefined;
@@ -199,6 +240,7 @@ export default function Command() {
         selection,
         radius,
         focus,
+        now,
         t,
       }),
     [
@@ -213,6 +255,7 @@ export default function Command() {
       selection,
       radius,
       focus,
+      now,
       t,
     ],
   );
@@ -238,6 +281,7 @@ export default function Command() {
       focus,
       selectedOrder?.id,
       selectedCourier?.id,
+      overview,
     ],
   );
 
@@ -296,7 +340,9 @@ export default function Command() {
         zones={overlay.zones}
         onView={risk.onView}
         fit={overlay.fit ?? fit.points}
-        fitKey={`${comparison?.audit_key ?? fit.key}:${data ? 'ready' : ''}`}
+        fitKey={`${comparison?.audit_key ?? fit.key}:${data ? 'ready' : ''}:${overview}`}
+        follow={follow && !follow.paused ? (followed?.position ?? null) : null}
+        onUserMove={() => setFollow((f) => (f && !f.paused ? { ...f, paused: true } : f))}
         padding={padding}
         onClick={onMapClick}
         onStop={(id) => !planning && select({ kind: 'order', id: id.split(':')[0]! })}
@@ -316,6 +362,7 @@ export default function Command() {
         onImport={() => setModal('import')}
         onLabels={printLabels}
         readOnly={viewer}
+        admin={op.session?.role === 'admin'}
       />
 
       {!selection && (!panel || planning) && !replay && (
@@ -360,7 +407,7 @@ export default function Command() {
         />
       )}
 
-      {!showQueue && !planning && !selection && !panel && !replay && (
+      {!showQueue && !planning && !selection && !panel && !replay && !follow && (
         <nav
           aria-label={t('queue.title')}
           className="absolute inset-x-2 bottom-7 z-10 flex justify-center gap-1.5 md:inset-x-auto md:bottom-8 md:left-4"
@@ -391,8 +438,22 @@ export default function Command() {
           onCourier={(id) => select({ kind: 'courier', id })}
         />
       )}
-      {selectedCourier && !replay && (
+      {follow && followed && !replay && (
+        <FollowBar
+          courier={followed}
+          paused={follow.paused}
+          onResume={() => setFollow({ id: follow.id, paused: false })}
+          onStop={() => setFollow(null)}
+          onOverview={showOverview}
+        />
+      )}
+      {selectedCourier && data && !replay && (
         <CourierDrawer
+          data={data}
+          nextStop={op.courierRoutes.find((r) => r.courierId === selectedCourier.id)?.stops[0]}
+          alerts={openAlerts}
+          following={follow?.id === selectedCourier.id}
+          onFollow={() => startFollow(selectedCourier.id)}
           courier={selectedCourier}
           orders={orders}
           color={
@@ -405,6 +466,7 @@ export default function Command() {
           onOrder={(id) => select({ kind: 'order', id })}
           onLabels={() => setLabels({ courierId: selectedCourier.id })}
           onReplay={(next) => {
+            setFollow(null);
             setReplay(next);
             setReplayAt(next.totals.endAt ?? 0);
           }}
@@ -452,6 +514,12 @@ export default function Command() {
           }}
         />
       )}
+      {panel === 'integrations' && (
+        <IntegrationsPanel
+          admin={op.session?.role === 'admin'}
+          onClose={() => openPanel(null)}
+        />
+      )}
       {panel === 'team' && (
         <TeamPanel admin={op.session?.role === 'admin'} onClose={() => openPanel(null)} />
       )}
@@ -474,7 +542,7 @@ export default function Command() {
         />
       )}
 
-      {data && !viewer && !selection && !panel && !replay && (
+      {data && !viewer && !selection && !panel && !replay && !follow && (
         <Checklist
           tick={op.tick}
           paired={couriers.some((c) => c.state === 'active')}

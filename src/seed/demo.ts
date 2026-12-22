@@ -3,7 +3,8 @@ import { eq } from 'drizzle-orm';
 import { ensureBaseline, type BaselineEnv } from '../risk/baseline';
 import { deleteBusinessData } from '../services/account';
 import { DEMO_EMAIL } from '../demo';
-import { planRoute, routeLengthM, type LatLng } from '../domain/geo';
+import { bearingDeg, planRoute, routeLengthM, type LatLng } from '../domain/geo';
+import { DEMO_SPEED_MPS } from './demo-motion';
 import { PROMISE_MS } from '../domain/orders';
 import type { AppDb } from '../db/client';
 import {
@@ -77,7 +78,7 @@ async function insertTrail(
   from: number,
   to: number,
   upTo: number,
-): Promise<LatLng> {
+): Promise<{ at: LatLng; heading: number }> {
   const steps = 14;
   let last = route[0] as LatLng;
   for (let i = 0; i <= steps; i += 1) {
@@ -94,7 +95,7 @@ async function insertTrail(
       receivedAt: to,
     });
   }
-  return last;
+  return { at: last, heading: bearingDeg(pointAt(route, Math.max(0, upTo - 0.05)), last) };
 }
 
 const minutesAfter = (start: number, minutes: number): number => start + minutes * MINUTE;
@@ -159,12 +160,28 @@ async function insertEvents(
   }
 }
 
-async function placeCourier(ctx: Ctx, id: string, at: LatLng, seenAt: number): Promise<void> {
+async function placeCourier(
+  ctx: Ctx,
+  id: string,
+  at: LatLng,
+  seenAt: number,
+  motion: { speed: number; heading: number | null } = { speed: 0, heading: null },
+): Promise<void> {
   await ctx.db
     .update(couriers)
-    .set({ lastLat: at.lat, lastLng: at.lng, lastSeenAt: seenAt })
+        .set({
+      lastLat: at.lat,
+      lastLng: at.lng,
+      lastSeenAt: seenAt,
+      lastSpeedMps: motion.speed,
+      lastHeading: motion.heading,
+    })
     .where(eq(couriers.id, id));
 }
+
+/** Speed of the vehicle that carries a demo order. */
+const cruise = (d: DemoOrder): number =>
+  DEMO_SPEED_MPS[DEMO_COURIERS.find((c) => c.key === d.courier)?.vehicle ?? 'moto'];
 
 async function insertMovement(
   ctx: Ctx,
@@ -175,15 +192,31 @@ async function insertMovement(
   const { id, courierId, store, dest, route } = order;
   if (d.state === 'assigned' || d.state === 'en_route_pickup') {
     const at = d.state === 'en_route_pickup' ? pointAt([store, dest], 0.05) : store;
-    await placeCourier(ctx, courierId, at, ctx.now - 7000);
+    const motion =
+      d.state === 'en_route_pickup'
+        ? { speed: cruise(d), heading: bearingDeg(dest, store) }
+        : { speed: 0, heading: null };
+    await placeCourier(ctx, courierId, at, ctx.now - 7000, motion);
     return at;
   }
   if (times.pickedUpAt === null) return null;
   const end = times.deliveredAt ?? ctx.now;
   const progress = d.state === 'delivered' || d.state === 'arrived' ? 1 : (d.progress ?? 0.5);
-  const last = await insertTrail(ctx, id, courierId, route, times.pickedUpAt, end, progress);
-  if (d.state !== 'delivered') await placeCourier(ctx, courierId, last, end - 4000);
-  return last;
+  const last = await insertTrail(
+    ctx,
+    id,
+    courierId,
+    route,
+    times.pickedUpAt,
+    end,
+    progress,
+  );
+  if (d.state !== 'delivered')
+    await placeCourier(ctx, courierId, last.at, end - 4000, {
+      speed: d.state === 'arrived' ? 0 : cruise(d),
+      heading: last.heading,
+    });
+  return last.at;
 }
 
 interface InsertedOrder {

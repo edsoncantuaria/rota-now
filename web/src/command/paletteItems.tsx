@@ -8,6 +8,7 @@ import {
   Sun,
   Upload,
   Users,
+  Webhook,
   Waypoints,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -55,6 +56,9 @@ export function usePaletteActions({
     action('stores', t('menu.stores'), <Store size={15} />, () => onPanel('stores')),
     action('team', t('menu.team'), <Users size={15} />, () => onPanel('team')),
     action('settings', t('menu.settings'), <Settings size={15} />, () => onPanel('settings')),
+    action('integrations', t('menu.integrations'), <Webhook size={15} />, () =>
+      onPanel('integrations'),
+    ),
     action('theme', t('palette.themeAction'), <Sun size={15} />, () =>
       setTheme(theme === 'dark' ? 'light' : 'dark'),
     ),

@@ -57,7 +57,7 @@ export async function historyFor(db: AppDb, businessId: string, query: Query, no
 export type HistoryItem = Awaited<ReturnType<typeof historyFor>>[number];
 
 /** Spreadsheet formula injection: cells that start with these are prefixed so they stay text. */
-const csvCell = (value: string | number): string => {
+export const csvCell = (value: string | number): string => {
   const text = String(value);
   const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;

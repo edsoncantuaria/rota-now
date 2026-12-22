@@ -1,6 +1,7 @@
 import type { useI18n } from '../i18n';
 import { formatClock, initials } from '../lib/format';
 import type { LngLat } from '../lib/geo';
+import { motionOf, motionText } from '../lib/motion';
 import type { Alert, LatLng, Order, OrdersResponse, Replay } from '../lib/types';
 import type { MapCourier, MapLine, MapPin, MapRing, MapStop } from '../map/MapView';
 import type { PlannerState } from '../planner/Planner';
@@ -20,6 +21,7 @@ export interface SceneInput {
   selection: { id: string } | null;
   radius: number;
   focus: { point: LatLng; name: string } | null;
+  now: number;
   t: ReturnType<typeof useI18n>['t'];
 }
 
@@ -35,6 +37,7 @@ export function buildScene({
   selection,
   radius,
   focus,
+  now,
   t,
 }: SceneInput) {
   const selectedOrder = data?.orders.find((o) => o.id === selection?.id);
@@ -72,20 +75,26 @@ export function buildScene({
 
   pinsCouriers = data.couriers
     .filter((c) => c.state === 'active' && c.position)
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      initials: initials(c.name),
-      color: routes.find((r) => r.courierId === c.id)?.color ?? '#0a7b5a',
-      paused: !c.sharing,
-      selected: selection?.id === c.id,
-      vehicle: c.vehicle,
-      status: t(c.sharing ? 'map.sharing' : 'queue.paused'),
-      updated: formatClock(c.position!.at),
-      flagged: c.gpsFlags.length > 0,
-      lat: c.position!.lat,
-      lng: c.position!.lng,
-    }));
+    .map((c) => {
+      const motion = motionOf(c, now);
+      return {
+        id: c.id,
+        name: c.name,
+        initials: initials(c.name),
+        color: routes.find((r) => r.courierId === c.id)?.color ?? '#0a7b5a',
+        paused: !c.sharing,
+        selected: selection?.id === c.id,
+        vehicle: c.vehicle,
+        status: t(c.sharing ? 'map.sharing' : 'queue.paused'),
+        updated: formatClock(c.position!.at),
+        readout: motionText(motion, t),
+        stale: motion.kind === 'stale',
+        heading: motion.kind === 'moving' ? motion.heading : null,
+        flagged: c.gpsFlags.length > 0,
+        lat: c.position!.lat,
+        lng: c.position!.lng,
+      };
+    });
 
   if (planner) {
     const { result, draft } = planner;

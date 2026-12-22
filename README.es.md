@@ -26,6 +26,8 @@ Gestión de logística y distribución: despacho de flota sobre un mapa vectoria
 - **Comprobante de entrega.** Foto real de cámara o galería, firma, PIN de 4 dígitos, receptor, GPS y hora; se bloquea tras tres códigos erróneos.
 - **Operación.** Hubs y ventanas de recogida, roles (admin, despachador, lector), importación y exportación CSV/JSON, historial, cobros con Pix y tarjeta (Mercado Pago o Stripe).
 - **Idiomas y temas.** English, Português (Brasil), Español; claro y oscuro, con el mapa sincronizado.
+- **Flota en movimiento.** Velocidad y rumbo por vehículo (o detenido, desconocido, sin señal) y seguimiento de un conductor en el mapa.
+- **Ciclo cerrado.** Entrega fallida con motivo y reprogramación, informe de puntualidad y utilización por conductor con CSV y webhooks de salida firmados.
 
 ## Inicio rápido
 
@@ -140,4 +142,4 @@ npm run build:web && npx wrangler deploy -c wrangler.demo.toml
 
 [openapi.yaml](openapi.yaml) · [protocol](docs/protocol.md) · [privacy](docs/privacy.md) · [decisions](docs/decisions.md) · [courier app](apps/courier/README.md) · [CONTRIBUTING](CONTRIBUTING.md) · [SECURITY](SECURITY.md) · [CHANGELOG](CHANGELOG.md)
 
-MIT. Instrument Sans, Inter y JetBrains Mono usan la SIL Open Font License; MapLibre GL JS es BSD-3-Clause; los iconos Lucide son ISC.
+MIT. Plus Jakarta Sans, Inter y JetBrains Mono usan la SIL Open Font License; MapLibre GL JS es BSD-3-Clause; los iconos Lucide son ISC.

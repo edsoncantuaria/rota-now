@@ -26,6 +26,8 @@ Logistics and distribution management: fleet dispatch on a live vector map, stre
 - **Proof of delivery.** Real camera or gallery photo, signature, 4-digit PIN, recipient, GPS and time; locked after three wrong codes.
 - **Operation.** Hubs and pickup windows, team roles (admin, dispatcher, viewer), CSV/JSON import and export, history, Pix and card charges (Mercado Pago or Stripe).
 - **Languages and themes.** English, Português (Brasil), Español; light and dark, with the map in sync.
+- **Fleet in motion.** Speed and direction per vehicle (or stopped, unknown, out of signal), and one-driver follow on the map.
+- **Closing the loop.** Failed deliveries with a reason and rescheduling, a punctuality and utilization report per driver with CSV, and signed outbound webhooks.
 
 ## Quickstart
 
@@ -140,4 +142,4 @@ npm run build:web && npx wrangler deploy -c wrangler.demo.toml
 
 [openapi.yaml](openapi.yaml) · [protocol](docs/protocol.md) · [privacy](docs/privacy.md) · [decisions](docs/decisions.md) · [courier app](apps/courier/README.md) · [CONTRIBUTING](CONTRIBUTING.md) · [SECURITY](SECURITY.md) · [CHANGELOG](CHANGELOG.md)
 
-MIT. Instrument Sans, Inter and JetBrains Mono are under the SIL Open Font License; MapLibre GL JS is BSD-3-Clause; Lucide icons are ISC.
+MIT. Plus Jakarta Sans, Inter and JetBrains Mono are under the SIL Open Font License; MapLibre GL JS is BSD-3-Clause; Lucide icons are ISC.

@@ -14,6 +14,17 @@ export function haversineM(a: LatLng, b: LatLng): number {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
 }
 
+/** Compass direction of travel from a to b, 0 = north, clockwise. */
+export function bearingDeg(a: LatLng, b: LatLng): number {
+  const rad = Math.PI / 180;
+  const dLng = (b.lng - a.lng) * rad;
+  const y = Math.sin(dLng) * Math.cos(b.lat * rad);
+  const x =
+    Math.cos(a.lat * rad) * Math.sin(b.lat * rad) -
+    Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos(dLng);
+  return (Math.round(Math.atan2(y, x) / rad) + 360) % 360;
+}
+
 export function routeLengthM(route: readonly LatLng[]): number {
   let total = 0;
   for (let i = 1; i < route.length; i += 1)

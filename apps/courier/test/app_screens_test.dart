@@ -21,10 +21,10 @@ Future<void> _loadFonts() async {
     await loader.load();
   }
 
-  await load('InstrumentSans', [
-    'assets/fonts/InstrumentSans-Regular.ttf',
-    'assets/fonts/InstrumentSans-SemiBold.ttf',
-    'assets/fonts/InstrumentSans-Bold.ttf',
+  await load('PlusJakartaSans', [
+    'assets/fonts/PlusJakartaSans-Regular.ttf',
+    'assets/fonts/PlusJakartaSans-SemiBold.ttf',
+    'assets/fonts/PlusJakartaSans-Bold.ttf',
   ]);
   await load('Inter', [
     'assets/fonts/Inter-Regular.ttf',

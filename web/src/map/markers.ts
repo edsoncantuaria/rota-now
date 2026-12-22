@@ -3,7 +3,6 @@ import type { RefObject } from 'react';
 import type { useI18n } from '../i18n';
 import { bearing, cluster, interpolate } from '../lib/geo';
 import type { LatLng, Vehicle } from '../lib/types';
-import { VEHICLE_PATHS } from '../lib/vehicles';
 import type { MapViewProps } from './MapView';
 
 export interface Held {
@@ -28,24 +27,8 @@ const element = (className: string, label: string, onClick?: () => void): HTMLEl
   return node;
 };
 
-function vehicleSvg(vehicle: Vehicle): SVGElement {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  for (const [name, value] of Object.entries({
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '1.8',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  }))
-    svg.setAttribute(name, value);
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', VEHICLE_PATHS[vehicle]);
-  svg.append(path);
-  return svg;
-}
+const vehicleSvg = (icons: HTMLElement, vehicle: Vehicle): Node =>
+  icons.querySelector(`[data-vehicle="${vehicle}"]`)!.cloneNode(true);
 
 export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -75,6 +58,7 @@ export function syncMarkers(
   props: MapViewProps,
   latest: RefObject<MapViewProps>,
   t: ReturnType<typeof useI18n>['t'],
+  icons: HTMLElement,
 ): void {
   const seen = new Set<string>();
   const place = (
@@ -181,14 +165,17 @@ export function syncMarkers(
       courier.initials,
       courier.vehicle,
       courier.status,
-      courier.updated,
+      courier.readout,
+      courier.stale,
       courier.flagged,
     ].join('|');
     const previous = held_.get(`courier:${courier.id}`);
+    // The receiver's course when known; otherwise the direction of the last hop.
     const heading =
-      previous && (previous.at.lat !== courier.lat || previous.at.lng !== courier.lng)
+      courier.heading ??
+      (previous && (previous.at.lat !== courier.lat || previous.at.lng !== courier.lng)
         ? bearing(previous.at, courier)
-        : null;
+        : null);
     const held = place(
       `courier:${courier.id}`,
       courier,
@@ -200,6 +187,7 @@ export function syncMarkers(
             t('map.courier', { name: courier.name }),
             courier.vehicle && t(`vehicle.${courier.vehicle}`),
             courier.status,
+            courier.readout,
             courier.updated,
           ]
             .filter(Boolean)
@@ -210,19 +198,27 @@ export function syncMarkers(
         disc.className = [
           'mk-courier',
           courier.paused ? 'is-paused' : '',
+          courier.stale ? 'is-stale' : '',
           courier.selected ? 'is-selected' : '',
           courier.flagged ? 'is-flagged' : '',
         ].join(' ');
         disc.style.setProperty('--mk', courier.color);
         disc.append(
-          courier.vehicle ? vehicleSvg(courier.vehicle) : courier.initials,
+          courier.vehicle ? vehicleSvg(icons, courier.vehicle) : courier.initials,
           document.createElement('i'),
         );
+        if (courier.flagged) {
+          const warning = document.createElement('b');
+          warning.textContent = '!';
+          disc.append(warning);
+        }
         node.append(disc);
-        if (courier.updated) {
+        if (courier.readout) {
           const tag = document.createElement('span');
           tag.className = 'mk-tag';
-          tag.textContent = `${courier.initials} · ${courier.updated}`;
+          const speed = document.createElement('em');
+          speed.textContent = courier.readout;
+          tag.append(`${courier.initials} · `, speed);
           node.append(tag);
         }
         node.dataset.testid = 'map-courier';
@@ -235,7 +231,10 @@ export function syncMarkers(
     node.dataset.lat = courier.lat.toFixed(5);
     node.dataset.lng = courier.lng.toFixed(5);
     const needle = node.querySelector<HTMLElement>('i');
-    if (needle && heading !== null) needle.style.transform = `rotate(${heading}deg)`;
+    if (needle) {
+      needle.hidden = heading === null || !!courier.stale || !!courier.paused;
+      if (heading !== null) needle.style.transform = `rotate(${heading}deg)`;
+    }
   }
   for (const pin of props.pins ?? []) {
     const signature = [pin.text, pin.bad, pin.round, pin.label].join('|');

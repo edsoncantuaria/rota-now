@@ -39,13 +39,13 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   fonts:
-    - family: InstrumentSans
+    - family: PlusJakartaSans
       fonts:
-        - asset: assets/fonts/InstrumentSans-Regular.ttf
+        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
           weight: 400
-        - asset: assets/fonts/InstrumentSans-SemiBold.ttf
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/InstrumentSans-Bold.ttf
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
           weight: 700
     - family: Inter
       fonts:

@@ -15,6 +15,7 @@ import type {
 import { Button, buttonClass, CopyButton, cx } from '../ui/base';
 import { Drawer, Section, StatusTag, useFeedback } from '../ui/overlay';
 import { Chat } from './Chat';
+import { DeliveryException } from './DeliveryException';
 import { RouteCompare } from '../risk/RouteCompare';
 import type { RiskRoute } from '../risk/types';
 
@@ -156,7 +157,14 @@ export function OrderDrawer({
           {order.failureReason && (
             <>
               <dt className="text-soft">{t('status.failed')}</dt>
-              <dd className="text-danger">{order.failureReason}</dd>
+              <dd className="text-danger">
+                {isKey(`occurrence.${order.failureCode}`) && (
+                  <b className="block">
+                    {t(`occurrence.${order.failureCode}` as 'occurrence.other')}
+                  </b>
+                )}
+                {order.failureReason}
+              </dd>
             </>
           )}
         </dl>
@@ -393,6 +401,8 @@ export function OrderDrawer({
             ))}
         </ol>
       </Section>
+
+      {!readOnly && <DeliveryException order={order} onChanged={onChanged} />}
 
       {!readOnly && open && (
         <Section title={t('order.cancel')}>

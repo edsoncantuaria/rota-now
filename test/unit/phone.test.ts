@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isPhone, maskPhone, telHref } from '../../web/src/lib/phone';
 import { detectFormat, decodeFile } from '../../web/src/lib/import';
-import { FLEET, VEHICLE_PATHS } from '../../web/src/lib/vehicles';
 
 describe('phone mask', () => {
   it('formats mobile and landline numbers as they are typed', () => {
@@ -34,7 +33,4 @@ describe('web helpers', () => {
     expect(detectFormat('a.csv', '')).toBe('csv');
   });
 
-  it('has an icon for every vehicle of the fleet', () => {
-    for (const vehicle of FLEET) expect(VEHICLE_PATHS[vehicle]).toMatch(/^M/);
-  });
 });

@@ -70,6 +70,8 @@ Optional everywhere they appear; the app should always send them.
       "lng": -43.1729,
       "at": 1798000000000,
       "accuracy": 8,
+      "speedMps": 9.4,
+      "heading": 182,
       "isMocked": false,
       "accuracyM": 8,
       "provider": "fused"
@@ -82,6 +84,17 @@ Optional everywhere they appear; the app should always send them.
 
 `at` is the device time of the fix in epoch milliseconds. Queued points must keep it: speed is
 judged by it, not by the arrival time. 1 to 200 points per request.
+
+`speedMps` (0 to 150) and `heading` (0 to 360, clockwise from north) are the receiver's own
+readings. Omit them when the receiver does not know: dispatch then shows no speed instead of a
+number. A reported speed above 180 km/h raises `impossible_speed` and is not displayed. While
+tracking, the app reports at least every 30 s even when stopped; after 2 minutes without a
+position dispatch shows the driver as out of signal.
+
+## Failed delivery: `POST /api/courier/orders/{id}/fail`
+
+`{ "reason": "text shown to dispatch", "code": "absent" }`. `code` is optional and one of
+`absent`, `address`, `no_code`, `refused`, `damaged`, `delayed`, `other`.
 
 ## Check-ins
 

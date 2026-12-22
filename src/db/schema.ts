@@ -130,6 +130,8 @@ export const couriers = sqliteTable(
     lastSeenAt: integer('last_seen_at'),
     lastLat: real('last_lat'),
     lastLng: real('last_lng'),
+    lastSpeedMps: real('last_speed_mps'),
+    lastHeading: real('last_heading'),
     createdAt: integer('created_at').notNull(),
     removedAt: integer('removed_at'),
   },
@@ -174,6 +176,8 @@ export const orders = sqliteTable(
     deliveredAt: integer('delivered_at'),
     failedAt: integer('failed_at'),
     failureReason: text('failure_reason').notNull().default(''),
+    /** One of OCCURRENCE_REASONS while the status is failed. */
+    failureCode: text('failure_code').notNull().default(''),
     canceledAt: integer('canceled_at'),
     receivedBy: text('received_by').notNull().default(''),
     distanceM: integer('distance_m'),
@@ -244,6 +248,8 @@ export const courierTrackPoints = sqliteTable(
     receivedAt: integer('received_at').notNull(),
     isMocked: integer('is_mocked', { mode: 'boolean' }).notNull().default(false),
     provider: text('provider').notNull().default(''),
+    speedMps: real('speed_mps'),
+    heading: real('heading'),
   },
   (t) => [
     primaryKey({ columns: [t.courierId, t.pointId] }),
@@ -603,6 +609,44 @@ export const gpsSignals = sqliteTable(
     resolvedAt: integer('resolved_at'),
   },
   (t) => [index('gps_signals_courier_idx').on(t.businessId, t.courierId, t.resolvedAt)],
+);
+
+/** Where a business wants order events delivered (src/services/webhooks-out.ts). */
+export const webhookEndpoints = sqliteTable(
+  'webhook_endpoints',
+  {
+    id: text('id').primaryKey(),
+    businessId: text('business_id').notNull(),
+    url: text('url').notNull(),
+    /** Signing key: shown once to the admin, used on every delivery. */
+    secret: text('secret').notNull(),
+    events: text('events').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('webhook_endpoints_business_idx').on(t.businessId)],
+);
+
+export const webhookDeliveries = sqliteTable(
+  'webhook_deliveries',
+  {
+    id: text('id').primaryKey(),
+    endpointId: text('endpoint_id').notNull(),
+    businessId: text('business_id').notNull(),
+    event: text('event').notNull(),
+    payload: text('payload').notNull(),
+    /** pending | ok | failed. */
+    status: text('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    responseStatus: integer('response_status'),
+    error: text('error').notNull().default(''),
+    createdAt: integer('created_at').notNull(),
+    nextAttemptAt: integer('next_attempt_at').notNull(),
+    lastAttemptAt: integer('last_attempt_at'),
+  },
+  (t) => [
+    index('webhook_deliveries_due_idx').on(t.status, t.nextAttemptAt),
+    index('webhook_deliveries_endpoint_idx').on(t.endpointId, t.createdAt),
+  ],
 );
 
 /** Who invited, activated, approved, suspended or revoked each driver, per company. */

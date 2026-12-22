@@ -21,7 +21,7 @@ import {
 import type { Env } from '../env';
 import { HOUR, MINUTE } from '../lib/time';
 import { notify } from '../live/notify';
-import type { IpGeo } from '../domain/gps';
+import { shownSpeedKmh, type IpGeo } from '../domain/gps';
 import { createAlert, evaluateOrderSla } from './alerts';
 import { inspectFixes } from './gps';
 import { recordEvent } from './orders';
@@ -32,15 +32,21 @@ export const POSITION_LIMIT = { max: 60, windowMs: MINUTE };
 const CLOCK_SKEW = 2 * MINUTE;
 /** A late flush may still carry points of an order delivered in the last hours. */
 const FLUSH_WINDOW = 6 * HOUR;
-/** D1 allows ~100 bound parameters per statement; a track row has 10. */
-const ROWS_PER_INSERT = 9;
+/** D1 allows ~100 bound parameters per statement; a track row has 12. */
+const ROWS_PER_INSERT = 8;
 
 export interface IngestResult {
   accepted: number;
   duplicates: number;
   ignored: number;
   orderIds: string[];
-  last: { lat: number; lng: number; at: number } | null;
+  last: {
+    lat: number;
+    lng: number;
+    at: number;
+    speedKmh: number | null;
+    heading: number | null;
+  } | null;
 }
 
 type Point = z.infer<typeof positionsInput>['points'][number];
@@ -162,6 +168,8 @@ export async function ingestPositions(
           accuracy: point.accuracyM ?? point.accuracy ?? null,
           isMocked: point.isMocked === true,
           provider: point.provider ?? '',
+          speedMps: point.speedMps ?? null,
+          heading: point.heading ?? null,
           at: point.at,
           receivedAt: now,
         })),
@@ -315,7 +323,15 @@ export async function ingestPositions(
     duplicates: placed.length - accepted,
     ignored: points.length - placed.length,
     orderIds: [...touched],
-    last: newest ? { lat: newest.lat, lng: newest.lng, at: newest.at } : null,
+    last: newest
+      ? {
+          lat: newest.lat,
+          lng: newest.lng,
+          at: newest.at,
+          speedKmh: shownSpeedKmh(newest.speedMps),
+          heading: newest.heading ?? null,
+        }
+      : null,
   };
 }
 
@@ -329,7 +345,13 @@ async function touchCourier(
   const set: Partial<typeof couriers.$inferInsert> = {};
   if (battery !== undefined) set.battery = battery;
   if (newest)
-    Object.assign(set, { lastLat: newest.lat, lastLng: newest.lng, lastSeenAt: newest.at });
+    Object.assign(set, {
+      lastLat: newest.lat,
+      lastLng: newest.lng,
+      lastSeenAt: newest.at,
+      lastSpeedMps: newest.speedMps ?? null,
+      lastHeading: newest.heading ?? null,
+    });
   if (Object.keys(set).length === 0) return;
   // Only move the "last seen" forward: a late flush must not rewind the pin.
   await db

@@ -12,7 +12,7 @@ import {
 import type { AppDb } from '../db/client';
 import { couriers, orderEvents, orders, payments, positions, stores } from '../db/schema';
 import { toPaymentDto } from '../payments/dto';
-import type { GpsSignal } from '../domain/gps';
+import { shownSpeedKmh, type GpsSignal } from '../domain/gps';
 import { gpsFlags } from './gps';
 
 type OrderRow = typeof orders.$inferSelect;
@@ -54,7 +54,13 @@ export async function loadContext(db: AppDb, businessId: string): Promise<Busine
 
 export const label = (number: number): string => `R-${number}`;
 
-export function courierPoint(courier: CourierRow | undefined): (LatLng & { at: number }) | null {
+export type CourierPoint = LatLng & {
+  at: number;
+  speedKmh: number | null;
+  heading: number | null;
+};
+
+export function courierPoint(courier: CourierRow | undefined): CourierPoint | null {
   if (
     !courier ||
     courier.lastLat === null ||
@@ -62,7 +68,13 @@ export function courierPoint(courier: CourierRow | undefined): (LatLng & { at: n
     courier.lastSeenAt === null
   )
     return null;
-  return { lat: courier.lastLat, lng: courier.lastLng, at: courier.lastSeenAt };
+  return {
+    lat: courier.lastLat,
+    lng: courier.lastLng,
+    at: courier.lastSeenAt,
+    speedKmh: shownSpeedKmh(courier.lastSpeedMps),
+    heading: courier.lastHeading,
+  };
 }
 
 export function routeOf(order: OrderRow, store: StoreRow): LatLng[] {
@@ -157,6 +169,7 @@ export function toOrderDto(order: OrderRow, ctx: BusinessContext, now: number) {
     deliveredAt: order.deliveredAt,
     failedAt: order.failedAt,
     failureReason: order.failureReason,
+    failureCode: order.failureCode,
     canceledAt: order.canceledAt,
   };
 }

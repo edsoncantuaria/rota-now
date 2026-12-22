@@ -139,6 +139,7 @@ export default function Track({ token }: { token: string }) {
                       id: 'courier',
                       name: snapshot.courier.name,
                       initials: initials(snapshot.courier.name),
+                      vehicle: snapshot.courier.vehicle,
                       color: '#0a7b5a',
                       ...snapshot.position,
                     },

@@ -16,7 +16,7 @@ App Flutter do motorista da frota RotaNow (`rotanow_courier`, nome exibido **Rot
 - Botão **Desvio** sobre o mapa da rota ativa: categoria e motivo em dois toques, com GPS e horário do momento, pela fila offline (`clientId` idempotente). Sem posição de GPS nada é enviado. O relato leva a posição mesmo com o compartilhamento contínuo pausado, por ser um envio pedido pelo motorista.
 - **Rota segura x Mais rápida** com as áreas de risco por faixa, tempo, distância e risco de cada opção e aviso de destino em área crítica; sem conexão, mostra o último resultado com a hora.
 - **Bipar etiqueta** (Code 128 ou QR, ou código digitado) na coleta e na entrega, conferindo offline se é a carga certa (formato em `docs/labels.md`).
-- Tema claro e escuro com os tokens do RotaNow Web; fontes Instrument Sans, Inter e JetBrains Mono empacotadas; EN (padrão), pt-BR e es com seletor.
+- Tema claro e escuro com os tokens do RotaNow Web; fontes Plus Jakarta Sans, Inter e JetBrains Mono empacotadas; EN (padrão), pt-BR e es com seletor.
 
 ## Rodar contra um servidor local
 

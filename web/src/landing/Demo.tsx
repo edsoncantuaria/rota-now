@@ -61,6 +61,7 @@ export function Demo() {
       id: 'davi',
       name: 'Davi Arantes',
       initials: 'DA',
+      vehicle: 'moto',
       color: '#0a7b5a',
       ...pointAlong(main, clock),
     },

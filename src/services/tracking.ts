@@ -28,6 +28,7 @@ const PUBLIC_EVENTS = new Set([
   'delivered',
   'failed',
   'canceled',
+  'rescheduled',
   'pod',
   'payment',
 ]);

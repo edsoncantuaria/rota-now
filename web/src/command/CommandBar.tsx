@@ -4,6 +4,7 @@ import {
   Ellipsis,
   History,
   KeyRound,
+  Webhook,
   LogOut,
   Map as MapIcon,
   Plus,
@@ -32,7 +33,7 @@ import {
   useDismiss,
 } from '../ui/base';
 
-export type Panel = 'planner' | 'history' | 'stores' | 'team' | 'settings' | 'risk' | 'access';
+export type Panel = 'planner' | 'history' | 'stores' | 'team' | 'settings' | 'risk' | 'access' | 'integrations';
 
 export async function signOut(): Promise<void> {
   await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
@@ -59,6 +60,7 @@ export function CommandBar({
   onImport,
   onLabels,
   readOnly,
+  admin,
 }: {
   /** Open panel; null is the live operation. */
   active: Panel | null;
@@ -73,6 +75,7 @@ export function CommandBar({
   onImport: () => void;
   onLabels: () => void;
   readOnly: boolean;
+  admin: boolean;
 }) {
   const { t } = useI18n();
   const [menu, setMenu] = useState(false);
@@ -103,8 +106,8 @@ export function CommandBar({
           aria-current={active === panel ? 'page' : undefined}
           onClick={() => onPanel(panel)}
           className={cx(
-            'relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[6px] px-1 text-[11px] font-semibold whitespace-nowrap lg:min-h-10 lg:flex-none lg:flex-row lg:gap-1.5 lg:px-3 lg:text-[13px]',
-            active === panel ? 'bg-wash text-ink' : 'text-soft hover:text-ink',
+            'relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[3px] px-1 text-[11px] font-semibold whitespace-nowrap lg:min-h-10 lg:flex-none lg:flex-row lg:gap-1.5 lg:px-3 lg:text-[13px]',
+            active === panel ? 'bg-wash text-ink' : 'text-soft hover:bg-wash/60 hover:text-ink',
           )}
         >
           <Icon size={16} aria-hidden="true" />
@@ -120,36 +123,26 @@ export function CommandBar({
     </nav>
   );
 
+  const divider = (className: string) => (
+    <span aria-hidden="true" className={cx('h-6 w-px shrink-0 bg-line', className)} />
+  );
+
   return (
-    <header className="pointer-events-none absolute inset-x-2 top-2 z-30 flex flex-col gap-2 md:inset-x-4 md:top-4">
-      <div className="sheet ticks pointer-events-auto z-10 flex h-[52px] items-center gap-1 px-2 md:gap-2 md:px-3">
+    <header className="pointer-events-none absolute inset-x-2 top-2 z-30 md:inset-x-4 md:top-4">
+      {/* One sheet: on phones the sections are its second row. */}
+      <div className="sheet ticks pointer-events-auto">
+      <div className="relative z-10 flex h-[52px] items-center gap-1 px-2 md:gap-1.5 md:px-3">
         <span className="hidden sm:block">
           <Logo href="/app" />
         </span>
         <span className="sm:hidden">
           <Logo href="/app" compact />
         </span>
-        <span aria-hidden="true" className="hidden h-6 w-px bg-line lg:block" />
+        {divider('mx-1 hidden lg:block')}
         {sections('hidden gap-1 lg:flex')}
         <span className="flex-1" />
-        <button
-          type="button"
-          onClick={onSearch}
-          className="flex min-h-10 min-w-10 items-center gap-2 rounded-[6px] px-2 text-soft hover:bg-wash 2xl:w-64 2xl:border 2xl:border-line"
-        >
-          <Search size={16} />
-          <span className="sr-only text-[13px] 2xl:not-sr-only 2xl:truncate">
-            {t('bar.search')}
-          </span>
-          <kbd
-            aria-hidden="true"
-            className="num ml-auto whitespace-nowrap hidden rounded-[2px] border border-line px-1 text-[10px] 2xl:block"
-          >
-            Ctrl K
-          </kbd>
-        </button>
         <span
-          className="flex items-center gap-1.5 text-xs text-soft"
+          className="flex items-center gap-1.5 px-1.5 text-xs text-soft"
           role="status"
           title={liveLabel}
           data-testid="connection"
@@ -166,11 +159,27 @@ export function CommandBar({
             {t('bar.viewerBadge')}
           </span>
         )}
+        <button
+          type="button"
+          onClick={onSearch}
+          className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[3px] px-2 text-soft hover:bg-wash hover:text-ink md:min-h-10 md:min-w-10 2xl:w-64 2xl:justify-start 2xl:border 2xl:border-line"
+        >
+          <Search size={16} />
+          <span className="sr-only text-[13px] 2xl:not-sr-only 2xl:truncate">
+            {t('bar.search')}
+          </span>
+          <kbd
+            aria-hidden="true"
+            className="num ml-auto hidden rounded-[2px] border border-line px-1 text-[10px] whitespace-nowrap 2xl:block"
+          >
+            Ctrl K
+          </kbd>
+        </button>
         <IconButton
           label={`${t('bar.alerts')}: ${alertCount}`}
           aria-expanded={alertsOpen}
           onClick={onAlerts}
-          className="relative"
+          className="relative max-md:!size-11"
         >
           <Bell size={17} />
           {alertCount > 0 && (
@@ -179,13 +188,14 @@ export function CommandBar({
             </span>
           )}
         </IconButton>
+        {divider('mx-1 hidden md:block')}
         {!readOnly && (
           <>
             <Button className="!hidden md:!inline-flex" onClick={onOptimize}>
               <Waypoints size={15} />
               <span className="sr-only xl:not-sr-only">{t('bar.optimize')}</span>
             </Button>
-            <Button variant="primary" className="!px-2.5 md:!px-3.5" onClick={onNew}>
+            <Button variant="primary" className="!px-2.5 max-md:!size-11 md:!px-3.5" onClick={onNew}>
               <Plus size={16} />
               <span className="hidden sm:inline">{t('bar.newDelivery')}</span>
               <span className="sr-only sm:hidden">{t('bar.newDelivery')}</span>
@@ -197,6 +207,7 @@ export function CommandBar({
             label={t('bar.menu')}
             aria-haspopup="menu"
             aria-expanded={menu}
+            className="max-md:!size-11"
             onClick={() => setMenu((v) => !v)}
           >
             <Ellipsis size={18} />
@@ -207,11 +218,18 @@ export function CommandBar({
               aria-label={t('bar.menu')}
               className="sheet anim-rise absolute right-0 mt-2 max-h-[75dvh] w-60 overflow-auto !bg-sheet p-1"
             >
-              {!readOnly && item(<Waypoints size={16} />, 'bar.optimize', onOptimize)}
+              {/* Wider screens already have the button in the bar. */}
+              {!readOnly && (
+                <div className="md:hidden">
+                  {item(<Waypoints size={16} />, 'bar.optimize', onOptimize)}
+                </div>
+              )}
               {item(<Tags size={16} />, 'menu.labels', onLabels)}
               {item(<Store size={16} />, 'menu.stores', () => onPanel('stores'))}
               {item(<KeyRound size={16} />, 'menu.access', () => onPanel('access'))}
               {item(<Users size={16} />, 'menu.team', () => onPanel('team'))}
+              {admin &&
+                item(<Webhook size={16} />, 'menu.integrations', () => onPanel('integrations'))}
               {item(<Settings size={16} />, 'menu.settings', () => onPanel('settings'))}
               <hr className="my-1 border-line" />
               {!readOnly && item(<Upload size={16} />, 'menu.import', onImport)}
@@ -244,7 +262,8 @@ export function CommandBar({
           )}
         </div>
       </div>
-      {sections('sheet pointer-events-auto flex gap-1 p-1 lg:hidden')}
+      {sections('flex gap-1 border-t border-line p-1 lg:hidden')}
+      </div>
     </header>
   );
 }

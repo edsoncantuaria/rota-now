@@ -36,7 +36,7 @@ export interface Courier {
   sharing: boolean;
   battery: number | null;
   lastSeenAt: number | null;
-  position: (LatLng & { at: number }) | null;
+  position: (LatLng & { at: number; speedKmh: number | null; heading: number | null }) | null;
   inviteExpiresAt: number | null;
   photoUrl: string | null;
   gpsFlags: GpsSignal[];
@@ -77,6 +77,7 @@ export interface Order {
   assignedAt: number | null;
   deliveredAt: number | null;
   failureReason: string;
+  failureCode: string;
   paidCents: number;
 }
 

@@ -109,6 +109,7 @@ export type EventType =
   | 'pod'
   | 'failed'
   | 'canceled'
+  | 'rescheduled'
   | 'issue'
   | 'chat'
   | 'locked'

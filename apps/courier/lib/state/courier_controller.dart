@@ -166,6 +166,7 @@ class CourierController extends ChangeNotifier {
   StreamSubscription<bool>? _connSub;
   GeoPoint? _lastQueuedPoint;
   int? _lastQueuedAt;
+  bool? _lastQueuedStopped;
   bool? _sharingOverride;
   String? _ackedPlanId;
   int? _ackedPlanAssignedAt;
@@ -730,6 +731,7 @@ class CourierController extends ChangeNotifier {
     unawaited(subscription?.cancel());
     _lastQueuedPoint = null;
     _lastQueuedAt = null;
+    _lastQueuedStopped = null;
   }
 
   void _onFix(Fix fix) {
@@ -739,7 +741,11 @@ class CourierController extends ChangeNotifier {
     _lastFix = fix;
     if (fix.isMocked) _mockSeen = true;
     _checkGeofence(fix);
-    if (worthSending(_lastQueuedPoint, fix.point, fix.at, _lastQueuedAt)) {
+    // Stopping and setting off are sent at once, not at the next distance or time mark.
+    final stopped = fix.speedMps == null ? _lastQueuedStopped : fix.speedMps! < 1;
+    final flipped = _lastQueuedStopped != null && stopped != _lastQueuedStopped;
+    if (flipped || worthSending(_lastQueuedPoint, fix.point, fix.at, _lastQueuedAt)) {
+      _lastQueuedStopped = stopped;
       _lastQueuedPoint = fix.point;
       _lastQueuedAt = fix.at;
       unawaited(_queuePosition(fix));
@@ -755,6 +761,8 @@ class CourierController extends ChangeNotifier {
       at: fix.at,
       isMocked: fix.isMocked,
       provider: fix.provider,
+      speedMps: fix.speedMps,
+      heading: fix.heading,
     );
     await _refreshQueueState();
     notifyListeners();
@@ -862,6 +870,8 @@ class CourierController extends ChangeNotifier {
       at: fix.at,
       isMocked: false,
       provider: fix.provider,
+      speedMps: fix.speedMps,
+      heading: fix.heading,
     );
     await _syncNow();
   }
@@ -1044,7 +1054,10 @@ class CourierController extends ChangeNotifier {
       kind: 'fail',
       method: 'POST',
       path: '/api/courier/orders/${order.id}/fail',
-      body: {'reason': failReason.length > 200 ? failReason.substring(0, 200) : failReason},
+      body: {
+        'reason': failReason.length > 200 ? failReason.substring(0, 200) : failReason,
+        'code': reason,
+      },
       orderId: order.id,
       label: order.label,
     );

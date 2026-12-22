@@ -57,7 +57,7 @@ pending ──assign──> assigned ──pickup──> picked_up ──code─
 | `hello`    |                                                        | marks the connection as live        |
 | `order`    | `orderId`                                              | refetches the queue and the order   |
 | `courier`  | `courierId`                                            | refetches the queue and the team    |
-| `position` | `courierId`, `orderIds`, `lat`, `lng`, `at`, `battery` | moves the pin and extends the trail |
+| `position` | `courierId`, `orderIds`, `lat`, `lng`, `at`, `speedKmh`, `heading`, `battery` | moves the pin, speed and direction |
 
 The board sends the text `ping` every 25 s and gets `pong`. When the socket closes it shows the
 disconnected state and retries after 1, 2, 4, 8 and then every 15 s. Events are not replayed: the
@@ -100,3 +100,14 @@ Pickup and delivery confirmations need network. Only positions are queued.
 - **Battery:** the app uses high-accuracy location during a route. Its battery cost has **not been
   measured**; no number is claimed.
 - GPS accuracy varies; the stored point keeps the accuracy reported by the device.
+
+## Outbound webhooks
+
+Administrators register up to 5 https addresses (Integrations). Events: `order.created`,
+`order.assigned`, `order.picked_up`, `order.delivered`, `order.failed`, `order.rescheduled`,
+`order.canceled`, plus `ping` for the test button. Each request carries `x-rotanow-event`,
+`x-rotanow-delivery` and `x-rotanow-signature: t=<seconds>,v1=<hex>`, where `v1` is
+HMAC-SHA256 of `<t>.<raw body>` with the secret shown when the address was added. Compare the
+signature before trusting the body and ignore repeated delivery ids. A response outside 2xx is
+retried after 1, 5, 30, 120 and 720 minutes; redirects are not followed. Delivery logs are kept
+for 30 days.

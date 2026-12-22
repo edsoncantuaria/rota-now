@@ -10,7 +10,7 @@ import { seedDemo } from './demo';
 
 const SEED_KEY = 'seed';
 /** Bump when the demo data changes shape: deployed demos reset on their next request. */
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
 const DONE = `done:${SEED_VERSION}:`;
 const CLAIM_LEASE_MS = 120_000;
 const WAIT_LIMIT_MS = 30_000;

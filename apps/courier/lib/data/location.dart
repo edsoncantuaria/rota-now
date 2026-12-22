@@ -7,7 +7,15 @@ import '../models/models.dart';
 import 'device_platform.dart';
 
 class Fix {
-  const Fix(this.point, this.accuracy, this.at, {this.isMocked = false, this.provider = ''});
+  const Fix(
+    this.point,
+    this.accuracy,
+    this.at, {
+    this.isMocked = false,
+    this.provider = '',
+    this.speedMps,
+    this.heading,
+  });
 
   final GeoPoint point;
   final double accuracy;
@@ -17,12 +25,30 @@ class Fix {
   final bool isMocked;
   final String provider;
 
+  /// The receiver's own ground speed and course; null when it does not know.
+  final double? speedMps;
+  final double? heading;
+
   /// GPS evidence the server asks for on positions, check-ins and proof of delivery.
   Map<String, dynamic> get evidence => {
     'isMocked': isMocked,
     'accuracyM': accuracy.clamp(0, 100000).toDouble(),
     if (provider.isNotEmpty) 'provider': provider,
   };
+}
+
+/// Speed of a platform reading. Receivers report zero with no accuracy, or a negative value,
+/// when they have no speed: that is "unknown", not "stopped".
+double? knownSpeed(double speed, double speedAccuracy) {
+  if (!speed.isFinite || speed < 0 || (speed == 0 && speedAccuracy <= 0)) return null;
+  return speed > 150 ? 150 : speed;
+}
+
+/// A course only means something while moving (about walking pace and above).
+double? knownHeading(double heading, double? speedMps) {
+  if (speedMps == null || speedMps < 1) return null;
+  if (!heading.isFinite || heading < 0 || heading > 360) return null;
+  return heading;
 }
 
 /// Device location, replaceable in tests.
@@ -47,13 +73,18 @@ class DeviceLocation implements LocationSource {
   final DeviceInfo info;
   String _provider = '';
 
-  Fix _fix(Position position) => Fix(
-    GeoPoint(position.latitude, position.longitude),
-    position.accuracy,
-    position.timestamp.millisecondsSinceEpoch,
-    isMocked: position.isMocked,
-    provider: _provider,
-  );
+  Fix _fix(Position position) {
+    final speed = knownSpeed(position.speed, position.speedAccuracy);
+    return Fix(
+      GeoPoint(position.latitude, position.longitude),
+      position.accuracy,
+      position.timestamp.millisecondsSinceEpoch,
+      isMocked: position.isMocked,
+      provider: _provider,
+      speedMps: speed,
+      heading: knownHeading(position.heading, speed),
+    );
+  }
 
   @override
   Future<bool> allowed() async {
@@ -75,7 +106,9 @@ class DeviceLocation implements LocationSource {
     final LocationSettings settings = Platform.isAndroid
         ? AndroidSettings(
             accuracy: LocationAccuracy.high,
-            distanceFilter: 5,
+            // A parked vehicle must keep reporting, so dispatch can tell "stopped" from
+            // "out of signal"; what gets uploaded is decided by worthSending.
+            distanceFilter: 0,
             intervalDuration: const Duration(seconds: 5),
             foregroundNotificationConfig: ForegroundNotificationConfig(
               notificationTitle: title,
@@ -85,7 +118,7 @@ class DeviceLocation implements LocationSource {
           )
         : AppleSettings(
             accuracy: LocationAccuracy.high,
-            distanceFilter: 5,
+            distanceFilter: 0,
             activityType: ActivityType.automotiveNavigation,
             allowBackgroundLocationUpdates: true,
             showBackgroundLocationIndicator: true,

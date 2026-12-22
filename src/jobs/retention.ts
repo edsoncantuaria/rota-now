@@ -10,6 +10,7 @@ import {
   rateLimits,
   riskEvents,
   sessions,
+  webhookDeliveries,
 } from '../db/schema';
 import { DAY } from '../lib/time';
 
@@ -22,7 +23,13 @@ export function retentionDays(value: string | undefined): number {
 }
 
 /** The "last seen" pin is also a position, so it expires with the routes and when a device leaves. */
-export const NO_POSITION = { lastLat: null, lastLng: null, lastSeenAt: null } as const;
+export const NO_POSITION = {
+  lastLat: null,
+  lastLng: null,
+  lastSeenAt: null,
+  lastSpeedMps: null,
+  lastHeading: null,
+} as const;
 
 /** Daily clean-up: old routes, expired sessions and reset links, stale rate-limit counters. */
 export async function purge(db: AppDb, days: number, now: number): Promise<void> {
@@ -37,6 +44,7 @@ export async function purge(db: AppDb, days: number, now: number): Promise<void>
     // A detour is a position too; expired events stay a month for review.
     db.delete(driverDetours).where(lt(driverDetours.reportedAt, now - days * DAY)),
     db.delete(riskEvents).where(lt(riskEvents.expiresAt, now - 30 * DAY)),
+    db.delete(webhookDeliveries).where(lt(webhookDeliveries.createdAt, now - 30 * DAY)),
     db.delete(sessions).where(lt(sessions.expiresAt, now)),
     db.delete(passwordResets).where(lt(passwordResets.expiresAt, now)),
     db.delete(rateLimits).where(lt(rateLimits.windowStart, now - DAY)),

@@ -26,6 +26,9 @@ export function PlannerField({
   target,
   id,
   onChange,
+  onMine,
+  problem,
+  titled,
 }: {
   context: FieldContext;
   label: string;
@@ -33,6 +36,9 @@ export function PlannerField({
   target: Picking['target'];
   id?: string | undefined;
   onChange: (next: Place) => void;
+  onMine?: (() => void) | undefined;
+  problem?: string | undefined;
+  titled?: boolean;
 }) {
   const { t } = useI18n();
   const { picking, onPicking, windows, places } = context;
@@ -50,7 +56,14 @@ export function PlannerField({
         onPick={(point, text, approximate) =>
           onChange({ ...place, ...point, text, approximate, fromMap: false })
         }
-        onPickOnMap={() => onPicking(picks ? null : { target, ...(id ? { id } : {}) })}
+        initialMode={place.fromMap ? 'map' : 'type'}
+        onMap={(active) => {
+          if (active) onPicking({ target, ...(id ? { id } : {}) });
+          else if (picks) onPicking(null);
+        }}
+        onMine={onMine}
+        error={problem}
+        titled={titled ?? false}
       />
       {windows && target !== 'end' && (
         <div className="mt-1 grid grid-cols-3 gap-1">

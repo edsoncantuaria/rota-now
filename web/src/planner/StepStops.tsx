@@ -1,4 +1,4 @@
-import { ListPlus, LocateFixed, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { Button, IconButton, Segmented } from '../ui/base';
@@ -175,6 +175,7 @@ export function StepStops({
 }) {
   const { t } = useI18n();
   const { picking, onPicking } = context;
+  const [onMap, setOnMap] = useState(false);
   const pick = (target: 'new-pair' | 'new-single') =>
     onPicking(picking?.target === target ? null : { target });
   const empty = draft.pairs.length + draft.singles.length === 0;
@@ -218,39 +219,50 @@ export function StepStops({
             {hint}
           </p>
         )}
-        <div className="mt-2 grid grid-cols-2 gap-1.5">
+        <p className="mt-3 mb-1 text-xs font-semibold text-soft">{t('planner.addHow')}</p>
+        <Segmented
+          label={t('planner.addHow')}
+          value={onMap ? 'map' : 'type'}
+          onChange={(mode) => {
+            setOnMap(mode === 'map');
+            onPicking(null);
+          }}
+          options={[
+            { id: 'type', label: t('place.type') },
+            { id: 'map', label: t('place.pickOnMap') },
+          ]}
+        />
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
           <Button
+            aria-pressed={onMap ? picking?.target === 'new-pair' : undefined}
             onClick={() =>
-              edit((d) => ({
-                ...d,
-                pairs: [...d.pairs, { id: newId(), pickup: emptyPlace(), dropoff: emptyPlace() }],
-              }))
+              onMap
+                ? pick('new-pair')
+                : edit((d) => ({
+                    ...d,
+                    pairs: [
+                      ...d.pairs,
+                      { id: newId(), pickup: emptyPlace(), dropoff: emptyPlace() },
+                    ],
+                  }))
             }
           >
             <Plus size={15} />
             {t('planner.addPair')}
           </Button>
           <Button
+            aria-pressed={onMap ? picking?.target === 'new-single' : undefined}
             onClick={() =>
-              edit((d) => ({
-                ...d,
-                singles: [...d.singles, { id: newId(), type: 'dropoff', place: emptyPlace() }],
-              }))
+              onMap
+                ? pick('new-single')
+                : edit((d) => ({
+                    ...d,
+                    singles: [...d.singles, { id: newId(), type: 'dropoff', place: emptyPlace() }],
+                  }))
             }
           >
             <Plus size={15} />
             {t('planner.addSingle')}
-          </Button>
-          <Button aria-pressed={picking?.target === 'new-pair'} onClick={() => pick('new-pair')}>
-            <LocateFixed size={15} />
-            {t('planner.pairOnMap')}
-          </Button>
-          <Button
-            aria-pressed={picking?.target === 'new-single'}
-            onClick={() => pick('new-single')}
-          >
-            <LocateFixed size={15} />
-            {t('planner.singleOnMap')}
           </Button>
         </div>
         <Button variant="quiet" className="mt-1.5 w-full" onClick={onLoadOpen}>

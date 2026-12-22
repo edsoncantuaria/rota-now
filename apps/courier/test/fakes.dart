@@ -154,6 +154,8 @@ class MemoryLocalStore implements LocalStore {
       'created_at': position.createdAt,
       'is_mocked': position.isMocked ? 1 : 0,
       'provider': position.provider,
+      'speed_mps': position.speedMps,
+      'heading': position.heading,
     });
   }
 
@@ -282,9 +284,25 @@ class FakeLocation implements LocationSource {
   int settingsOpened = 0;
   final _controller = StreamController<Fix>.broadcast();
 
-  void emit(double lat, double lng, {double accuracy = 5, required int at, bool isMocked = false}) {
+  void emit(
+    double lat,
+    double lng, {
+    double accuracy = 5,
+    required int at,
+    bool isMocked = false,
+    double? speedMps,
+    double? heading,
+  }) {
     _controller.add(
-      Fix(GeoPoint(lat, lng), accuracy, at, isMocked: isMocked, provider: 'fused'),
+      Fix(
+        GeoPoint(lat, lng),
+        accuracy,
+        at,
+        isMocked: isMocked,
+        provider: 'fused',
+        speedMps: speedMps,
+        heading: heading,
+      ),
     );
   }
 

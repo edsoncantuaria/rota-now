@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { REGION_IDS } from './city';
 import { ORDER_STATUSES, VEHICLES } from './orders';
+import { WEBHOOK_EVENTS } from './webhook-events';
 
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
 
@@ -69,10 +70,12 @@ export const statusTransitionInput = z.object({
   expectedVersion: z.number().int().min(1).optional(),
   note: z.string().trim().max(200).optional(),
   reason: z.string().trim().max(200).optional(),
+  code: z.lazy(() => z.enum(OCCURRENCE_REASONS)).optional(),
 });
 
 export const failInput = z.object({
   reason: text(2, 200),
+  code: z.lazy(() => z.enum(OCCURRENCE_REASONS)).optional(),
   clientMutationId: z.string().trim().min(1).max(100).optional(),
 });
 
@@ -102,6 +105,9 @@ export const pointInput = z.object({
   lng,
   accuracy: z.number().min(0).max(5000).optional(),
   at: z.number().int().positive(),
+  /** Ground speed and course over ground reported by the receiver; absent when unknown. */
+  speedMps: z.number().min(0).max(150).optional(),
+  heading: z.number().min(0).max(360).optional(),
   ...gpsEvidence,
 });
 
@@ -162,6 +168,19 @@ export const issueInput = z
   })
   .refine((v) => v.kind !== undefined || v.reason !== undefined, { message: 'missing_reason' })
   .refine((v) => (v.lat === undefined) === (v.lng === undefined), { message: 'invalid_data' });
+
+export const rescheduleInput = z.object({
+  dueAt: z.number().int().positive(),
+  expectedVersion: z.number().int().min(1),
+});
+
+export const webhookInput = z.object({
+  url: z.string().trim().url().max(300),
+  events: z
+    .array(z.enum(WEBHOOK_EVENTS))
+    .min(1)
+    .transform((list) => [...new Set(list)]),
+});
 
 export const sharingInput = z.object({
   sharing: z.boolean(),

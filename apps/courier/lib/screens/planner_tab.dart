@@ -32,6 +32,9 @@ class PlannerTab extends StatefulWidget {
 class _PlannerTabState extends State<PlannerTab> {
   _Picking? _picking;
 
+  /// How new pairs and stops are added: typing the addresses or tapping the map.
+  bool _addOnMap = false;
+
   void _startPicking(_Picking picking, PlannerController planner) {
     planner.clearResult();
     setState(() => _picking = picking);
@@ -490,6 +493,24 @@ class _PlannerTabState extends State<PlannerTab> {
                       ),
                     ],
                     const SizedBox(height: 16),
+                    Text(t('planner.addBy'), style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final onMap in const [false, true])
+                          ChoiceChip(
+                            key: Key(onMap ? 'addByMap' : 'addByType'),
+                            label: Text(t(onMap ? 'planner.how.map' : 'planner.how.type')),
+                            selected: _addOnMap == onMap,
+                            onSelected: (_) => setState(() {
+                              _addOnMap = onMap;
+                              _picking = null;
+                            }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
@@ -498,21 +519,17 @@ class _PlannerTabState extends State<PlannerTab> {
                             style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
                           ),
                         ),
-                        TextButton(
-                          key: const Key('addPairAddress'),
-                          onPressed: () => _addPairByAddress(planner),
-                          child: Text(t('planner.addPairAddress')),
+                        TextButton.icon(
+                          key: Key(_addOnMap ? 'addPairMap' : 'addPairAddress'),
+                          onPressed: () => _addOnMap
+                              ? _startPicking(const _Picking('newPairPickup'), planner)
+                              : _addPairByAddress(planner),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: Text(t('planner.addPair')),
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    OutlinedButton.icon(
-                      key: const Key('addPairMap'),
-                      onPressed: () => _startPicking(const _Picking('newPairPickup'), planner),
-                      icon: const Icon(Icons.add_location_alt_outlined, size: 18),
-                      label: Text(t('planner.addPairMap')),
-                    ),
-                    const SizedBox(height: 8),
                     for (var i = 0; i < draft.pairs.length; i += 1)
                       _PairCard(
                         index: i,
@@ -544,21 +561,17 @@ class _PlannerTabState extends State<PlannerTab> {
                             style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
                           ),
                         ),
-                        TextButton(
-                          key: const Key('addSingleAddress'),
-                          onPressed: () => _addSingleByAddress(planner),
-                          child: Text(t('planner.addSingleAddress')),
+                        TextButton.icon(
+                          key: Key(_addOnMap ? 'addSingleMap' : 'addSingleAddress'),
+                          onPressed: () => _addOnMap
+                              ? _pickSingleTypeThenMap(planner)
+                              : _addSingleByAddress(planner),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: Text(t('planner.addSingle')),
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    OutlinedButton.icon(
-                      key: const Key('addSingleMap'),
-                      onPressed: () => _pickSingleTypeThenMap(planner),
-                      icon: const Icon(Icons.add_location_outlined, size: 18),
-                      label: Text(t('planner.addSingleMap')),
-                    ),
-                    const SizedBox(height: 8),
                     for (var i = 0; i < draft.singles.length; i += 1)
                       _SingleCard(
                         index: i,
@@ -654,6 +667,28 @@ class _PlaceEditorState extends State<_PlaceEditor> {
   late final TextEditingController _text = TextEditingController(text: widget.place.text);
   bool _searching = false;
   String? _problem;
+  String _how = 'type';
+
+  void _useLocation() {
+    final position = AppScope.of(context).controller.position;
+    if (position == null) {
+      showSnack(context, AppStrings.of(context)('pod.gpsWaiting'));
+      return;
+    }
+    _text.text = formatLatLng(position);
+    widget.onChanged(
+      widget.place.copyWith(lat: position.lat, lng: position.lng, text: formatLatLng(position)),
+    );
+  }
+
+  void _choose(String how) {
+    setState(() {
+      _how = how;
+      _problem = null;
+    });
+    if (how == 'map') widget.onPickOnMap();
+    if (how == 'mine') _useLocation();
+  }
 
   @override
   void didUpdateWidget(covariant _PlaceEditor oldWidget) {
@@ -750,72 +785,86 @@ class _PlaceEditorState extends State<_PlaceEditor> {
   Widget build(BuildContext context) {
     final t = AppStrings.of(context);
     final palette = context.palette;
-    final controller = AppScope.of(context).controller;
+    final ways = [
+      'type',
+      if (widget.showMapPick) 'map',
+      if (widget.showLocation) 'mine',
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                key: Key('place-${widget.id}'),
-                controller: _text,
-                decoration: InputDecoration(
-                  hintText: t('planner.placeHint'),
-                  isDense: true,
-                  prefixIcon: Icon(
-                    widget.place.located ? Icons.place : Icons.search,
-                    size: 18,
-                    color: widget.place.located ? palette.route : palette.soft,
-                  ),
+        if (ways.length > 1) ...[
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final how in ways)
+                ChoiceChip(
+                  key: Key(switch (how) {
+                    'map' => 'mapPick-${widget.id}',
+                    'mine' => 'location-${widget.id}',
+                    _ => 'type-${widget.id}',
+                  }),
+                  label: Text(t('planner.how.$how')),
+                  selected: _how == how,
+                  onSelected: (_) => _choose(how),
                 ),
-                onChanged: (value) {
-                  setState(() => _problem = null);
-                  widget.onChanged(widget.place.copyWith(text: value, clearCoords: true));
-                },
-                onSubmitted: (_) => _search(),
+            ],
+          ),
+          const SizedBox(height: 4),
+        ],
+        if (_how == 'type')
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  key: Key('place-${widget.id}'),
+                  controller: _text,
+                  decoration: InputDecoration(
+                    hintText: t('planner.placeHint'),
+                    isDense: true,
+                    prefixIcon: widget.place.located
+                        ? Icon(Icons.place, size: 18, color: palette.route)
+                        : null,
+                  ),
+                  onChanged: (value) {
+                    setState(() => _problem = null);
+                    widget.onChanged(widget.place.copyWith(text: value, clearCoords: true));
+                  },
+                  onSubmitted: (_) => _search(),
+                ),
               ),
-            ),
-            const SizedBox(width: 4),
-            IconButton(
-              key: Key('search-${widget.id}'),
-              tooltip: t('common.search'),
-              onPressed: _searching ? null : _search,
-              icon: _searching
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.search, size: 20),
-            ),
-            if (widget.showMapPick)
+              const SizedBox(width: 4),
               IconButton(
-                key: Key('mapPick-${widget.id}'),
-                tooltip: t('planner.pickOnMap'),
-                onPressed: widget.onPickOnMap,
-                icon: Icon(Icons.add_location_alt_outlined, size: 20, color: palette.select),
+                key: Key('search-${widget.id}'),
+                tooltip: t('common.search'),
+                onPressed: _searching ? null : _search,
+                icon: _searching
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.search, size: 20),
               ),
-            if (widget.showLocation)
-              IconButton(
-                key: Key('location-${widget.id}'),
-                tooltip: t('planner.useLocation'),
-                onPressed: () {
-                  final position = controller.position;
-                  if (position == null) {
-                    showSnack(context, t('pod.gpsWaiting'));
-                    return;
-                  }
-                  _text.text = formatLatLng(position);
-                  widget.onChanged(
-                    widget.place.copyWith(
-                      lat: position.lat,
-                      lng: position.lng,
-                      text: formatLatLng(position),
-                    ),
-                  );
-                },
-                icon: Icon(Icons.my_location, size: 18, color: palette.route),
+            ],
+          )
+        else
+          Row(
+            key: Key('placeValue-${widget.id}'),
+            children: [
+              Icon(
+                widget.place.located ? Icons.check_circle_outline : Icons.more_horiz,
+                size: 18,
+                color: widget.place.located ? palette.route : palette.soft,
               ),
-          ],
-        ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.place.located
+                      ? widget.place.text
+                      : t(_how == 'map' ? 'planner.pickOnMap' : 'pod.gpsWaiting'),
+                  style: AppText.bodyStyle(context, size: 13),
+                ),
+              ),
+            ],
+          ),
         if (_problem != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -1418,7 +1467,7 @@ class _TimelineRow extends StatelessWidget {
                 if (reason.isNotEmpty)
                   Text(
                     reason,
-                    style: AppText.monoStyle(
+                    style: AppText.bodyStyle(
                       context,
                       size: 10.5,
                       weight: stop.feasible ? FontWeight.w400 : FontWeight.w700,

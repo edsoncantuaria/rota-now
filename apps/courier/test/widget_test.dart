@@ -355,6 +355,13 @@ void main() {
     expect(find.text('Route Planner'), findsWidgets);
     await tapKey(tester, const Key('location-start'));
     expect(h.planner.draft.start.located, isTrue);
+    // Only the chosen way of giving point A is on screen; the point survives the switch.
+    expect(find.byKey(const Key('place-start')), findsNothing);
+    expect(find.byKey(const Key('placeValue-start')), findsOneWidget);
+    await tapKey(tester, const Key('type-start'));
+    expect(find.byKey(const Key('place-start')), findsOneWidget);
+    expect(h.planner.draft.start.located, isTrue);
+    expect(find.byKey(const Key('addSingleMap')), findsNothing);
 
     await tapKey(tester, const Key('addSingleAddress'));
     await tester.enterText(
@@ -461,6 +468,7 @@ void main() {
     await tapKey(tester, const Key('issueSubmit'));
     final fail = h.backend.lastMutation('/fail');
     expect((fail['body'] as Map<String, dynamic>)['reason'], contains('Damaged parcel'));
+    expect((fail['body'] as Map<String, dynamic>)['code'], 'damaged');
     await tester.pumpAndSettle();
     expect(h.controller.home?.orders, isEmpty);
     expect(find.text('No active route'), findsWidgets);

@@ -7,6 +7,7 @@ import { isDemo } from './demo';
 import { ensureDemoSeeded } from './seed/runtime';
 import type { AppBindings, Env } from './env';
 import { purge, retentionDays } from './jobs/retention';
+import { flushWebhooks } from './services/webhooks-out';
 import { syncProviders } from './risk/sync';
 import { openSocket } from './live/notify';
 import { accountRoutes } from './routes/account';
@@ -18,6 +19,8 @@ import { configRoutes } from './routes/config';
 import { courierAppRoutes } from './routes/courier-app';
 import { courierRoutes } from './routes/couriers';
 import { geocodeRoutes } from './routes/geocode';
+import { integrationRoutes } from './routes/integrations';
+import { reportRoutes } from './routes/reports';
 import { chatRoutes, searchRoutes, settingsRoutes, storeRoutes, teamRoutes } from './routes/org';
 import { labelRoutes, orderLabelRoutes } from './routes/labels';
 import { orderRoutes } from './routes/orders';
@@ -43,6 +46,18 @@ app.use('*', async (c, next) => {
 app.on('GET', ['/health', '/api/health'], (c) => c.json({ ok: true }));
 app.route('/', seoRoutes);
 app.use('/api/*', sameOriginOnly);
+// Order events queued by a write leave right after its response.
+app.use('/api/*', async (c, next) => {
+  await next();
+  if (c.req.method === 'GET') return;
+  let context: { waitUntil(promise: Promise<unknown>): void };
+  try {
+    context = c.executionCtx;
+  } catch {
+    return; // Direct calls in tests have no execution context.
+  }
+  context.waitUntil(flushWebhooks(getDb(c.env), c.env));
+});
 app.route('/api/city', cityRoutes);
 app.route('/api/config', configRoutes);
 app.route('/api/auth', authRoutes);
@@ -74,6 +89,8 @@ app.route('/api/team', teamRoutes);
 app.route('/api/settings', settingsRoutes);
 app.route('/api/settings/label-branding', brandingRoutes);
 app.route('/api/search', searchRoutes);
+app.route('/api/integrations', integrationRoutes);
+app.route('/api/reports', reportRoutes);
 app.route('/api/chat', chatRoutes);
 app.get('/api/live', (c) => {
   if (c.req.header('upgrade') !== 'websocket') return c.json({ error: 'websocket_required' }, 426);
@@ -113,6 +130,7 @@ export default {
     // Two triggers (wrangler.toml): the frequent one feeds the risk data, the daily one cleans up.
     const now = Date.now();
     if (event.cron === RISK_CRON) {
+      await flushWebhooks(getDb(env), env, now);
       await syncProviders(getDb(env), env, now);
       return;
     }

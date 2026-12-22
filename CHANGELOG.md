@@ -1,5 +1,14 @@
 # Changelog
 
+## Operations: speed, follow and closing the delivery loop — 2026-12-22
+
+- Dispatch shows speed and direction per vehicle, or says stopped, unknown or out of signal; a driver can be followed on the map (migration `0009_motion_operations`).
+- One way at a time to give an address: typing, the map or the device location.
+- Failed delivery with a structured reason from dispatch, rescheduling and a "Failed" queue filter.
+- Performance report per driver (punctuality, utilization, distance) with CSV.
+- Signed outbound webhooks with a delivery log, under Integrations.
+- The demo drivers move along their deliveries (seed version 4).
+
 ## Driver credentials and floating route — 2026-12-22
 
 - Company access only through a single-use activation code, bound to one phone; approval, suspension and revocation from the new Access panel, with a history per company (migration `0008_courier_credentials`).
