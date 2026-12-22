@@ -109,6 +109,7 @@ class CourierOrder {
     required this.dueAt,
     required this.pickedUpAt,
     required this.attemptsLeft,
+    this.labelCode = '',
   });
 
   factory CourierOrder.fromJson(Object? json) {
@@ -129,6 +130,7 @@ class CourierOrder {
       dueAt: _in(map['dueAt']),
       pickedUpAt: _in(map['pickedUpAt']),
       attemptsLeft: _i(map['attemptsLeft'], 3),
+      labelCode: _s(map['labelCode']),
     );
   }
 
@@ -147,6 +149,9 @@ class CourierOrder {
   final int? pickedUpAt;
   final int attemptsLeft;
 
+  /// Text printed on the shipping label of this load.
+  final String labelCode;
+
   CourierOrder copyWith({String? status}) => CourierOrder(
     id: id,
     label: label,
@@ -162,6 +167,7 @@ class CourierOrder {
     dueAt: dueAt,
     pickedUpAt: pickedUpAt,
     attemptsLeft: attemptsLeft,
+    labelCode: labelCode,
   );
 
   bool get pickedUp =>
@@ -300,6 +306,7 @@ class CourierHome {
           'dueAt': order.dueAt,
           'pickedUpAt': order.pickedUpAt,
           'attemptsLeft': order.attemptsLeft,
+          'labelCode': order.labelCode,
         },
     ],
     'stats': {

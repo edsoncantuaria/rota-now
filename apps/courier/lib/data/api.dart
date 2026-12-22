@@ -51,6 +51,7 @@ class CourierApi {
     Map<String, dynamic>? body, {
     String? clientMutationId,
     bool auth = true,
+    Duration? wait,
   }) async {
     final uri = Uri.parse('$_baseUrl$path');
     final request = http.Request(method.toUpperCase(), uri);
@@ -72,7 +73,7 @@ class CourierApi {
     final http.Response response;
     try {
       response = await http.Response.fromStream(
-        await _client.send(request).timeout(timeout),
+        await _client.send(request).timeout(wait ?? timeout),
       );
     } on Exception {
       throw const ApiException(0, 'network');
@@ -148,6 +149,14 @@ class CourierApi {
     if (results is! List) return const [];
     return [for (final item in results) PlaceSuggestion.fromJson(item)];
   }
+
+  /// Routing engines can take longer than the other calls.
+  Future<Map<String, dynamic>> riskRouteRaw(Map<String, dynamic> body) => sendRaw(
+    'POST',
+    '/api/courier/routes/risk',
+    body,
+    wait: const Duration(seconds: 40),
+  );
 
   Future<Map<String, dynamic>> messagesRaw({String? orderId}) {
     final path = orderId == null

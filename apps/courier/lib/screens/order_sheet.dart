@@ -10,6 +10,7 @@ import '../widgets/common.dart';
 import 'pod_screen.dart';
 import 'issue_screen.dart';
 import 'chat_screen.dart';
+import 'label_scan_screen.dart';
 
 /// Full order details and every action available for its current status.
 class OrderSheet extends StatefulWidget {
@@ -138,6 +139,13 @@ class _OrderSheetState extends State<OrderSheet> {
                 if (!order.done) ...[
                   _primaryAction(order, status, controller),
                   const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    key: const Key('sheetScanLabel'),
+                    onPressed: () => openLabelScan(context, order.id),
+                    icon: const Icon(Icons.qr_code_scanner, size: 20),
+                    label: Text(t('scan.button')),
+                  ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
@@ -214,7 +222,7 @@ class _OrderSheetState extends State<OrderSheet> {
             LoadingButton(
               key: const Key('actionStartPickup'),
               label: t('route.enRoutePickup'),
-              icon: Icons.directions_bike,
+              icon: Icons.local_shipping_outlined,
               busy: _busy,
               onPressed: () => _run(controller.startToPickup, order),
             ),
@@ -238,7 +246,7 @@ class _OrderSheetState extends State<OrderSheet> {
         return LoadingButton(
           key: const Key('actionStartDropoff'),
           label: t('route.enRouteDropoff'),
-          icon: Icons.delivery_dining,
+          icon: Icons.navigation_outlined,
           busy: _busy,
           onPressed: () => _run(controller.startDelivery, order),
         );

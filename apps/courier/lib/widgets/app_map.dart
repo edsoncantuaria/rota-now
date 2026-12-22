@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../core/geo.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../models/risk_models.dart';
 
 /// Tile servers: CARTO basemaps over OpenStreetMap data, light and dark for the theme.
 abstract final class AppTiles {
@@ -59,12 +60,22 @@ class MapStopMarker {
 
 LatLng _latLng(GeoPoint point) => LatLng(point.lat, point.lng);
 
+/// Map colors of the risk bands, the same as in the web Command Center.
+Color riskColor(RiskBand band) => switch (band) {
+  RiskBand.free => const Color(0xFF0A7B5A),
+  RiskBand.attention => const Color(0xFFCA8A04),
+  RiskBand.high => const Color(0xFFEA580C),
+  RiskBand.critical => const Color(0xFFB91C1C),
+};
+
 /// Real street map (flutter_map) with numbered stops, route polyline, geofence and courier position.
 class CourierMap extends StatefulWidget {
   const CourierMap({
     super.key,
     this.stops = const [],
     this.polyline = const [],
+    this.alternative = const [],
+    this.zones = const [],
     this.courierPosition,
     this.geofenceCenters = const [],
     this.geofenceRadiusM = 80,
@@ -77,10 +88,15 @@ class CourierMap extends StatefulWidget {
     this.showAttribution = true,
     this.attributionAlignment = Alignment.bottomRight,
     this.followCourier = false,
+    this.fitPadding = const EdgeInsets.fromLTRB(44, 72, 44, 120),
   });
 
   final List<MapStopMarker> stops;
   final List<GeoPoint> polyline;
+
+  /// A second path drawn dashed under [polyline].
+  final List<GeoPoint> alternative;
+  final List<RiskZone> zones;
   final GeoPoint? courierPosition;
   final List<GeoPoint> geofenceCenters;
   final double geofenceRadiusM;
@@ -93,6 +109,9 @@ class CourierMap extends StatefulWidget {
   final bool showAttribution;
   final Alignment attributionAlignment;
   final bool followCourier;
+
+  /// Area covered by panels, kept free when the camera fits the route.
+  final EdgeInsets fitPadding;
 
   @override
   State<CourierMap> createState() => _CourierMapState();
@@ -161,6 +180,7 @@ class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateM
     final points = <LatLng>[
       for (final stop in widget.stops) _latLng(stop.point),
       for (final point in widget.polyline) _latLng(point),
+      for (final point in widget.alternative) _latLng(point),
       if (widget.courierPosition != null) _latLng(widget.courierPosition!),
     ];
     if (points.isEmpty) {
@@ -175,7 +195,7 @@ class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateM
     _map.fitCamera(
       CameraFit.coordinates(
         coordinates: points,
-        padding: const EdgeInsets.fromLTRB(44, 72, 44, 120),
+        padding: widget.fitPadding,
         maxZoom: 16.5,
       ),
     );
@@ -286,6 +306,22 @@ class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateM
                 maxZoom: 19,
                 keepBuffer: 2,
               ),
+            if (widget.zones.isNotEmpty)
+              PolygonLayer(
+                polygons: [
+                  for (final zone in widget.zones)
+                    for (final polygon in zone.polygons)
+                      Polygon(
+                        points: [for (final point in polygon.outer) _latLng(point)],
+                        holePointsList: [
+                          for (final hole in polygon.holes) [for (final p in hole) _latLng(p)],
+                        ],
+                        color: riskColor(zone.band).withValues(alpha: dark ? 0.30 : 0.22),
+                        borderColor: riskColor(zone.band),
+                        borderStrokeWidth: 1.2,
+                      ),
+                ],
+              ),
             if (widget.geofenceCenters.isNotEmpty)
               CircleLayer(
                 circles: [
@@ -298,6 +334,17 @@ class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateM
                       borderColor: palette.route.withValues(alpha: 0.75),
                       borderStrokeWidth: 1.5,
                     ),
+                ],
+              ),
+            if (widget.alternative.length >= 2)
+              PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: [for (final point in widget.alternative) _latLng(point)],
+                    strokeWidth: 4,
+                    color: palette.select,
+                    pattern: StrokePattern.dashed(segments: const [10, 7]),
+                  ),
                 ],
               ),
             if (widget.polyline.length >= 2)

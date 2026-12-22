@@ -229,8 +229,13 @@ class FakeLocation implements LocationSource {
   @override
   Future<bool> allowed() async => permitted;
 
+  Fix? currentFix;
+
   @override
   Future<int?> battery() async => batteryLevel;
+
+  @override
+  Future<Fix?> current() async => permitted ? currentFix : null;
 
   @override
   Stream<Fix> fixes({required String title, required String text}) => _controller.stream;
@@ -347,6 +352,83 @@ class FakeBackend {
   bool rejectIssuePhoto = false;
   bool geocodeFail = false;
   bool planFail = false;
+  bool riskFail = false;
+  final List<Map<String, dynamic>> detours = [];
+  final List<Map<String, dynamic>> riskRequests = [];
+  Map<String, dynamic> riskJson = sampleRisk();
+
+  static Map<String, dynamic> _riskOption(List<List<double>> coordinates, int seconds, int metres, double score) => {
+    'geometry': {'type': 'LineString', 'coordinates': coordinates},
+    'distance_m': metres,
+    'duration_s': seconds,
+    'duration_traffic_s': seconds,
+    'eta': 0,
+    'risk_score_max': score,
+    'risk_exposure_m': score > 0.6 ? 620 : 80,
+  };
+
+  static Map<String, dynamic> _riskZone(String id, String band, double score, double lng, double lat) => {
+    'id': id,
+    'name': id,
+    'score': score,
+    'band': band,
+    'demo': false,
+    'geometry': {
+      'type': 'MultiPolygon',
+      'coordinates': [
+        [
+          [
+            [lng, lat],
+            [lng + 0.0016, lat],
+            [lng + 0.0016, lat + 0.0012],
+            [lng, lat + 0.0012],
+            [lng, lat],
+          ],
+        ],
+      ],
+    },
+    'crossed_by': ['fast'],
+  };
+
+  /// Test fixture in the shape of docs/risk-api.md.
+  static Map<String, dynamic> sampleRisk({bool critical = false}) => {
+    'audit_key': 'ra_test',
+    'engine': 'graphhopper',
+    'degraded': false,
+    'safe': _riskOption(
+      [
+        [-43.218, -22.901],
+        [-43.2178, -22.9042],
+        [-43.2142, -22.9046],
+        [-43.213, -22.903],
+      ],
+      1080,
+      5300,
+      0.44,
+    ),
+    'fast': _riskOption(
+      [
+        [-43.218, -22.901],
+        [-43.216, -22.9015],
+        [-43.213, -22.903],
+      ],
+      840,
+      4200,
+      0.78,
+    ),
+    'delta': {'distance_m': 1100, 'duration_s': 240},
+    'traffic': {'source': 'hourly_model', 'factor': 1.2, 'label': 'estimate by time of day'},
+    'zones': [
+      _riskZone('high', 'high', 0.78, -43.2166, -22.9022),
+      _riskZone('attention', 'attention', 0.44, -43.2175, -22.9058),
+      if (critical) _riskZone('critical', 'critical', 0.93, -43.2136, -22.9036),
+    ],
+    'destino_em_zona_critica': critical,
+    'requires_approval': critical,
+    'safe_pickup_suggestion': critical ? {'lat': -22.9042, 'lng': -43.2150} : null,
+    'stops_in_critical': critical ? [1] : [],
+    'warnings': critical ? ['stop_access_through_risk'] : [],
+  };
   String podPin = '4271';
   bool sharing = true;
   bool unauthorized = false;
@@ -364,6 +446,7 @@ class FakeBackend {
     String id = 'o1',
     String label = 'R-2044',
     String status = 'assigned',
+    String labelCode = 'RN1-2044-0A1B2C3D',
   }) => {
     'id': id,
     'label': label,
@@ -382,6 +465,7 @@ class FakeBackend {
     'dueAt': 1800000000000,
     'pickedUpAt': null,
     'attemptsLeft': 3,
+    'labelCode': labelCode,
   };
 
   static Map<String, dynamic> assignedPlanJson({
@@ -598,6 +682,16 @@ class FakeBackend {
     }
     if (unauthorized || request.headers['authorization'] != 'Bearer device-token') {
       return jsonResponse({'error': 'unauthenticated'}, 401);
+    }
+    if (path == '/api/courier/detours') {
+      final repeated = detours.any((d) => d['clientId'] == body['clientId']);
+      if (!repeated) detours.add(body);
+      return jsonResponse({'ok': true, 'duplicate': repeated}, repeated ? 200 : 201);
+    }
+    if (path == '/api/courier/routes/risk') {
+      riskRequests.add(body);
+      if (riskFail) return jsonResponse({'error': 'routing_unavailable'}, 502);
+      return jsonResponse(riskJson);
     }
     if (path == '/api/courier/me') {
       return jsonResponse({

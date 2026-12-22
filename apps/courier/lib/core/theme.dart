@@ -351,7 +351,7 @@ ThemeData buildAppTheme({required bool dark}) {
         foregroundColor: p.routeInk,
         disabledBackgroundColor: p.line,
         disabledForegroundColor: p.soft,
-        minimumSize: const Size(48, 48),
+        minimumSize: const Size(48, 52),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         shape: shape,
         textStyle: const TextStyle(

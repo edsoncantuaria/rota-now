@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:rotanow_courier/app.dart';
+import 'package:rotanow_courier/data/location.dart';
+import 'package:rotanow_courier/models/models.dart';
 import 'package:rotanow_courier/data/photo_source.dart';
 
 import 'fakes.dart';
@@ -123,6 +125,43 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox());
     await route.dispose();
+
+    Future<void> print_(String name) => expectLater(
+      find.byType(RotaNowApp),
+      matchesGoldenFile('../../../docs/prints/$name.png'),
+    );
+
+    final detour = await _pump(tester, language: 'pt');
+    detour.location.currentFix = const Fix(GeoPoint(-22.9012, -43.2171), 6, 1700000200000);
+    await _tapKey(tester, const Key('detourButton'));
+    await print_('app-desvio-categorias');
+    await _tapKey(tester, const Key('detourCategory-danger'));
+    await print_('app-desvio-motivos');
+    await tester.pumpWidget(const SizedBox());
+    await detour.dispose();
+
+    final risk = await _pump(tester, language: 'pt');
+    risk.location.currentFix = const Fix(GeoPoint(-22.9004, -43.2192), 6, 1700000200000);
+    risk.backend.planJson = FakeBackend.assignedPlanJson(acknowledgedAt: 1700000000000);
+    await risk.controller.refresh();
+    await tester.pumpAndSettle();
+    // Fixture values, so the screen carries its demonstration notice.
+    risk.backend.riskJson = {
+      ...FakeBackend.sampleRisk(critical: true),
+      'warnings': ['demo_data', 'stop_access_through_risk'],
+    };
+    await _tapKey(tester, const Key('openRiskRoutes'));
+    await print_('app-rotas-risco');
+    await tester.pumpWidget(const SizedBox());
+    await risk.dispose();
+
+    final scan = await _pump(tester, language: 'pt');
+    await _tapKey(tester, const Key('scanLabel'));
+    await tester.enterText(find.byKey(const Key('scanManual')), 'RN1-2044-0A1B2C3D');
+    await _tapKey(tester, const Key('scanCheck'));
+    await print_('app-bipar');
+    await tester.pumpWidget(const SizedBox());
+    await scan.dispose();
 
     final pod = await _pump(tester);
     pod.backend.orders = [FakeBackend.sampleOrder(status: 'arrived')];

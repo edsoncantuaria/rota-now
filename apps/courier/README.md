@@ -13,6 +13,9 @@ App Flutter do motorista da frota RotaNow (`rotanow_courier`, nome exibido **Rot
 - Route Planner integrado ao mapa (ponto A, retorno ao A ou ponto B, pares coleta → entrega e paradas avulsas por endereço ou no mapa, modo simples e janelas de horário) chamando `POST /api/courier/route/plan`, com timeline (ETA, espera, margem, inviabilidade) e navegação parada a parada.
 - POD completo: foto real da câmera ou da galeria (`image_picker`, convertida para JPEG dentro do limite, com recuperação de perda de estado no Android), assinatura com o dedo (`CustomPainter` → PNG), PIN de 4 dígitos, recebedor e carimbo de GPS/hora; falha de entrega com ocorrência.
 - Chat em tempo real com o despacho (turno e por pedido) e ocorrências com motivo, nota e foto.
+- Botão **Desvio** sobre o mapa da rota ativa: categoria e motivo em dois toques, com GPS e horário do momento, pela fila offline (`clientId` idempotente). Sem posição de GPS nada é enviado. O relato leva a posição mesmo com o compartilhamento contínuo pausado, por ser um envio pedido pelo motorista.
+- **Rota segura x Mais rápida** com as áreas de risco por faixa, tempo, distância e risco de cada opção e aviso de destino em área crítica; sem conexão, mostra o último resultado com a hora.
+- **Bipar etiqueta** (Code 128 ou QR, ou código digitado) na coleta e na entrega, conferindo offline se é a carga certa (formato em `docs/labels.md`).
 - Tema claro e escuro com os tokens do RotaNow Web; fontes Instrument Sans, Inter e JetBrains Mono empacotadas; EN (padrão), pt-BR e es com seletor.
 
 ## Rodar contra um servidor local
@@ -46,6 +49,6 @@ O APK local de release usa a assinatura debug do template. Uma publicação em l
 | --- | --- |
 | Internet | API e WebSocket |
 | Localização precisa/aproximada | posição durante rota ativa e geofence |
-| Câmera | leitura do QR de pareamento e fotos de POD/ocorrência |
+| Câmera | leitura do QR de pareamento, das etiquetas e fotos de POD/ocorrência |
 | Serviço em primeiro plano (localização) | manter a rota rastreada com a tela desligada, com notificação visível |
 | Notificações | notificação do serviço em primeiro plano |

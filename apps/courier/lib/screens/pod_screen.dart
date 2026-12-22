@@ -376,10 +376,13 @@ class _PodScreenState extends State<PodScreen> {
                           style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
                         ),
                       ),
-                      TextButton(
-                        key: const Key('podClearSignature'),
-                        onPressed: _signature.isEmpty ? null : _signature.clear,
-                        child: Text(t('pod.clearSignature')),
+                      ListenableBuilder(
+                        listenable: _signature,
+                        builder: (context, _) => TextButton(
+                          key: const Key('podClearSignature'),
+                          onPressed: _signature.isEmpty ? null : _signature.clear,
+                          child: Text(t('pod.clearSignature')),
+                        ),
                       ),
                     ],
                   ),

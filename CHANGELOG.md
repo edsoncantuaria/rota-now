@@ -1,5 +1,13 @@
 # Changelog
 
+## RotaNow Driver: detours, safe route and label scan — 2026-12-22
+
+- One floating button reports a detour in two taps, with the current GPS position, through the offline queue.
+- Safe and fastest route on the map with risk areas; the last result stays available offline, stamped with its time.
+- Shipping label scan at pickup and delivery, checked offline.
+- Signature pad: the hint disappears with the first stroke and signing no longer scrolls the screen.
+- Route map keeps the path clear of the bottom sheet; truck and navigation icons on the pickup and delivery actions.
+
 ## Risk routes, flexible places and labels — 2026-12-22
 
 - Risk engine with public data from ISP-RJ and Data.Rio, manual zones, live events and driver detours; safe and fastest route through GraphHopper, Valhalla or OSRM alternatives, with an immutable audit record (migration `0005_risk`).

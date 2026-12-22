@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import '../core/geo.dart';
 import '../data/api.dart';
@@ -100,6 +101,9 @@ class CourierController extends ChangeNotifier {
   bool syncing = false;
   bool offline = false;
   bool liveConnected = false;
+
+  /// Grows each time the server announces that risk data changed.
+  int riskRevision = 0;
   String? errorCode;
   CourierHome? home;
   AssignedPlan? assignedPlan;
@@ -517,6 +521,9 @@ class CourierController extends ChangeNotifier {
         if (raw is Map<String, dynamic>) {
           _applyIncomingMessage(ChatMessage.fromJson(raw));
         }
+      case 'risk':
+        riskRevision += 1;
+        notifyListeners();
       case 'assignment':
       case 'route_reordered':
       case 'route_ack':
@@ -906,6 +913,52 @@ class CourierController extends ChangeNotifier {
   Future<void> retryFailedAction(String actionId) async {
     await queue.retryFailed(actionId);
     await _syncNow();
+  }
+
+  // ----------------------------------------------------------------- detour
+
+  static const _fixFreshMs = 2 * 60 * 1000;
+  static final _uuidPattern = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+
+  /// The tracked position when recent, otherwise a new fix. Never a stored or guessed point.
+  Future<Fix?> currentFix() async {
+    final point = position;
+    final at = positionAt;
+    if (point != null && at != null && _clock() - at <= _fixFreshMs) {
+      return Fix(point, positionAccuracy ?? 0, at);
+    }
+    return location.current();
+  }
+
+  Future<ActionResult> reportDetour({
+    required String category,
+    required String reason,
+    required Fix fix,
+    String note = '',
+  }) {
+    final orderId = currentStop?.orderId;
+    final planId = activeRoute?.planId;
+    return _submitAction(
+      kind: 'detour',
+      method: 'POST',
+      path: '/api/courier/detours',
+      body: {
+        'clientId': const Uuid().v4(),
+        'category': category,
+        'reason': reason,
+        if (note.trim().isNotEmpty) 'note': note.trim(),
+        'lat': fix.point.lat,
+        'lng': fix.point.lng,
+        'accuracy': fix.accuracy.clamp(0, 5000).toDouble(),
+        if (orderId != null && _uuidPattern.hasMatch(orderId)) 'orderId': orderId,
+        if (planId != null && _uuidPattern.hasMatch(planId)) 'routeId': planId,
+        'at': _clock(),
+      },
+      orderId: orderId,
+    );
   }
 
   // -------------------------------------------------------------------- chat

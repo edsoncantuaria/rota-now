@@ -37,7 +37,7 @@ class SignatureController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Exports the signature as a transparent-background PNG data URL (white paper drawn on top).
+  /// Exports the signature as a PNG with a white background.
   Future<Uint8List> exportPng({int width = 900, int height = 300}) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
@@ -91,7 +91,13 @@ class SignaturePad extends StatefulWidget {
 }
 
 class _SignaturePadState extends State<SignaturePad> {
+  /// Movement needed before a touch counts as a stroke, so a stray tap does not sign.
+  static const _slop = 3.0;
+
   Size _size = Size.zero;
+  int? _pointer;
+  Offset _down = Offset.zero;
+  bool _drawing = false;
 
   Offset _normalize(Offset local) {
     if (_size.width <= 0 || _size.height <= 0) return Offset.zero;
@@ -99,6 +105,27 @@ class _SignaturePadState extends State<SignaturePad> {
       (local.dx / _size.width).clamp(0.0, 1.0),
       (local.dy / _size.height).clamp(0.0, 1.0),
     );
+  }
+
+  void _start(PointerDownEvent event) {
+    if (!widget.enabled || _pointer != null) return;
+    _pointer = event.pointer;
+    _down = event.localPosition;
+    _drawing = false;
+  }
+
+  void _move(PointerMoveEvent event) {
+    if (event.pointer != _pointer) return;
+    if (!_drawing) {
+      if ((event.localPosition - _down).distance < _slop) return;
+      _drawing = true;
+      widget.controller.start(_normalize(_down));
+    }
+    widget.controller.extend(_normalize(event.localPosition));
+  }
+
+  void _end(PointerEvent event) {
+    if (event.pointer == _pointer) _pointer = null;
   }
 
   @override
@@ -109,52 +136,61 @@ class _SignaturePadState extends State<SignaturePad> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           _size = Size(constraints.maxWidth, widget.height);
-          return GestureDetector(
+          // The eager recognizer keeps the surrounding scroll view still while signing.
+          return RawGestureDetector(
             key: const Key('signaturePad'),
             behavior: HitTestBehavior.opaque,
-            dragStartBehavior: DragStartBehavior.down,
-            onPanStart: widget.enabled
-                ? (details) => widget.controller.start(_normalize(details.localPosition))
-                : null,
-            onPanUpdate: widget.enabled
-                ? (details) => widget.controller.extend(_normalize(details.localPosition))
-                : null,
-            onPanEnd: widget.enabled ? (_) {} : null,
-            child: Container(
-              height: widget.height,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: palette.sheet,
-                borderRadius: BorderRadius.circular(AppText.radius),
-                border: Border.all(color: palette.line, width: AppText.hairline),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AnimatedBuilder(
-                    animation: widget.controller,
-                    builder: (context, _) => CustomPaint(
-                      painter: _SignaturePainter(
-                        strokes: widget.controller.strokes,
-                        color: const Color(0xFF11161C),
-                      ),
-                    ),
+            gestures: {
+              if (widget.enabled)
+                EagerGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      EagerGestureRecognizer
+                    >(EagerGestureRecognizer.new, (_) {}),
+            },
+            child: Listener(
+              onPointerDown: _start,
+              onPointerMove: _move,
+              onPointerUp: _end,
+              onPointerCancel: _end,
+              child: Container(
+                height: widget.height,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  // Paper stays white in both themes, matching the exported image.
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(AppText.radius),
+                  border: Border.all(
+                    color: palette.line,
+                    width: AppText.hairline,
                   ),
-                  if (widget.controller.isEmpty && widget.placeholder.isNotEmpty)
-                    Center(
-                      child: IgnorePointer(
-                        child: Text(
-                          widget.placeholder,
-                          style: AppText.bodyStyle(
-                            context,
-                            size: 13,
-                            color: palette.soft,
-                          ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: AnimatedBuilder(
+                  animation: widget.controller,
+                  builder: (context, _) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CustomPaint(
+                        painter: _SignaturePainter(
+                          strokes: widget.controller.strokes,
+                          color: const Color(0xFF11161C),
                         ),
                       ),
-                    ),
-                ],
+                      if (widget.controller.isEmpty &&
+                          widget.placeholder.isNotEmpty)
+                        Center(
+                          child: Text(
+                            widget.placeholder,
+                            style: AppText.bodyStyle(
+                              context,
+                              size: 13,
+                              color: AppPalette.light.soft,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           );
@@ -182,8 +218,17 @@ class _SignaturePainter extends CustomPainter {
     for (final stroke in strokes) {
       if (stroke.isEmpty) continue;
       if (stroke.length == 1) {
-        final point = Offset(stroke.first.dx * size.width, stroke.first.dy * size.height);
-        canvas.drawCircle(point, 1.6, Paint()..color = color..isAntiAlias = true);
+        final point = Offset(
+          stroke.first.dx * size.width,
+          stroke.first.dy * size.height,
+        );
+        canvas.drawCircle(
+          point,
+          1.6,
+          Paint()
+            ..color = color
+            ..isAntiAlias = true,
+        );
         continue;
       }
       final path = Path();
@@ -195,7 +240,12 @@ class _SignaturePainter extends CustomPainter {
           (previous.dx + current.dx) / 2 * size.width,
           (previous.dy + current.dy) / 2 * size.height,
         );
-        path.quadraticBezierTo(previous.dx * size.width, previous.dy * size.height, mid.dx, mid.dy);
+        path.quadraticBezierTo(
+          previous.dx * size.width,
+          previous.dy * size.height,
+          mid.dx,
+          mid.dy,
+        );
       }
       final last = stroke.last;
       path.lineTo(last.dx * size.width, last.dy * size.height);

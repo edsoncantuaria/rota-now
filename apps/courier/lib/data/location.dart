@@ -22,6 +22,9 @@ abstract class LocationSource {
   Stream<Fix> fixes({required String title, required String text});
 
   Future<int?> battery();
+
+  /// One fresh fix, or null when permission or signal is missing.
+  Future<Fix?> current();
 }
 
 class DeviceLocation implements LocationSource {
@@ -71,6 +74,26 @@ class DeviceLocation implements LocationSource {
         position.timestamp.millisecondsSinceEpoch,
       ),
     );
+  }
+
+  @override
+  Future<Fix?> current() async {
+    try {
+      if (!await allowed()) return null;
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+      return Fix(
+        GeoPoint(position.latitude, position.longitude),
+        position.accuracy,
+        position.timestamp.millisecondsSinceEpoch,
+      );
+    } on Exception {
+      return null;
+    }
   }
 
   @override
