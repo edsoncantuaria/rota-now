@@ -1,0 +1,314 @@
+/* Rodek — ajustes da implementação sobre o mockup: conexão, legenda recolhível, contato, tokens, dropdown. */
+
+/* uma só gramática para superfícies flutuantes: borda 1px meio-fio-forte + sombra */
+.placa,
+.menu,
+.modal,
+.chapa,
+.legenda {
+  border: 1px solid var(--meio-fio);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+}
+.placa--escura {
+  border-color: var(--asfalto);
+}
+.mapa-ctrl button {
+  border-color: var(--meio-fio-forte);
+}
+
+/* estado da conexão ao vivo, no topo do sistema, à direita */
+.replay__modo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.conexao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--meio-fio);
+  border-radius: var(--raio-pequeno);
+  background: #fff;
+  font-size: var(--t-micro);
+  font-weight: 600;
+}
+.conexao i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--sinal);
+  background: transparent;
+}
+.conexao[data-estado='on'] {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.conexao[data-estado='on'] i {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.conexao[data-estado='off'] {
+  color: var(--sinal);
+  border-color: var(--aviso);
+  background: var(--aviso-fundo);
+}
+.conexao[data-estado='off'] i {
+  border-color: var(--aviso);
+  background: var(--aviso);
+  border-radius: 2px;
+}
+
+/* legenda recolhível: nasce fechada, abre ao lado dos controles e nunca cobre pinos por padrão */
+.mapa-ctrl button#legenda-btn {
+  border-top: 0;
+}
+.mapa-ctrl button:nth-last-child(2) {
+  border-radius: 0;
+}
+.mapa-ctrl button:last-child {
+  border-radius: 0 0 var(--raio-pequeno) var(--raio-pequeno);
+}
+.mapa-ctrl button[aria-expanded='true'] {
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--asfalto);
+}
+.legenda.pos {
+  top: var(--gap);
+  bottom: auto;
+  right: calc(var(--col-dir) + var(--gap) * 2 + 52px);
+}
+.legenda.pos .micro {
+  font-weight: 500;
+}
+@media (max-width: 1100px) {
+  .legenda.pos {
+    display: grid;
+    top: 100px;
+    right: calc(var(--gap) + 52px);
+  }
+  .legenda.pos[hidden] {
+    display: none;
+  }
+}
+
+/* contato direto no painel do pedido */
+.contato {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.contato .num {
+  font-weight: 600;
+}
+.btn--tel {
+  min-height: 44px;
+  padding: 0 var(--e3);
+}
+.entregador-card {
+  grid-template-columns: 48px 1fr;
+}
+.entregador-card .contato {
+  grid-column: 1 / -1;
+  padding-top: 10px;
+  border-top: 1px solid var(--meio-fio);
+}
+
+/* metadados compactos em fichas */
+.fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 4px;
+}
+.ficha {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--meio-fio);
+  border-radius: var(--raio-pequeno);
+  background: #fff;
+  font-size: var(--t-micro);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ficha .ico {
+  width: 14px;
+  height: 14px;
+}
+.ficha--aviso {
+  background: var(--aviso-fundo);
+  border-color: var(--aviso);
+  color: var(--asfalto);
+}
+.op__txt {
+  min-width: 0;
+}
+.op__txt b {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+/* modal com botão de fechar */
+.modal {
+  position: relative;
+}
+.modal h2 {
+  padding-right: 44px;
+}
+.modal__fechar {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+}
+
+/* abas dos filtros da fila: rolagem horizontal, com espaço para o toque */
+.fila .abas {
+  gap: 18px;
+  padding-right: 8px;
+  scroll-snap-type: x proximity;
+}
+.fila .abas button {
+  scroll-snap-align: start;
+  padding: 0 4px;
+  flex: none;
+}
+
+/* dropdown do sistema de design (no lugar do select nativo) */
+.dd {
+  position: relative;
+}
+.dd__botao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  text-align: left;
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid var(--meio-fio);
+  border-radius: var(--raio-pequeno);
+  font-weight: 600;
+}
+.dd__botao:hover {
+  border-color: var(--asfalto);
+}
+.dd__botao span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dd__botao .ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.dd__lista {
+  position: absolute;
+  z-index: 80;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--chapa);
+  border: 1px solid var(--meio-fio);
+  border-radius: var(--raio-pequeno);
+  box-shadow: var(--sombra);
+}
+.dd__opcao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.dd__opcao[aria-selected='true'] {
+  font-weight: 600;
+}
+.dd__opcao[aria-selected='true']::after {
+  content: '';
+  width: 10px;
+  height: 5px;
+  border-left: 2px solid var(--asfalto);
+  border-bottom: 2px solid var(--asfalto);
+  transform: rotate(-45deg);
+  margin-right: 4px;
+}
+.dd__opcao.ativa,
+.dd__opcao:hover {
+  background: var(--concreto);
+}
+.dd .campo__rotulo {
+  font-weight: 600;
+  font-size: var(--t-micro);
+}
+
+/* comprovante: seções Trajeto, Andamento e recebedor */
+.comprovante-hora {
+  font-size: 2.25rem;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+}
+.dados--2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.recebedor {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--meio-fio);
+  border-radius: var(--raio-pequeno);
+}
+.recebedor b {
+  overflow-wrap: anywhere;
+}
+.ocorrencia {
+  border: 1px solid var(--aviso);
+}
+
+/* equipe: convite e erro de formulário no modal */
+.convite {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.convite code {
+  padding: 10px 14px;
+  background: #fff;
+  border: 2px solid var(--asfalto);
+  border-radius: var(--raio-pequeno);
+  font: 800 1.75rem/1 var(--fonte);
+  letter-spacing: 0.18em;
+}
+
+.fila .abas {
+  margin-left: 4px;
+  margin-right: 4px;
+  scrollbar-width: none;
+}
+
+.fila .abas button {
+  padding-left: 3px;
+  padding-right: 3px;
+  letter-spacing: -0.01em;
+}

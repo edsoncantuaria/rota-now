@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="notfound.title">Rodek</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/componentes.css" />
+    <style>
+      body {
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      .desvio {
+        width: min(560px, 100%);
+        padding: 40px 36px 32px;
+        display: grid;
+        gap: 18px;
+        background: var(--asfalto);
+        color: var(--chapa);
+      }
+      .desvio .seta {
+        width: 72px;
+        height: 72px;
+      }
+      .desvio h1 {
+        font-size: clamp(2.25rem, 8vw, 3.5rem);
+        font-weight: 800;
+        letter-spacing: -0.035em;
+        line-height: 0.95;
+      }
+      .desvio p {
+        color: #c9cfd1;
+        font-size: var(--t-lead);
+      }
+      .desvio .acoes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 8px;
+      }
+      .desvio .btn:not(.btn--acao) {
+        background: var(--chapa);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="desvio placa placa--escura">
+      <svg class="seta" viewBox="0 0 72 72" aria-hidden="true">
+        <path
+          d="M10 36h40M36 14l22 22-22 22"
+          fill="none"
+          stroke="#f6f8f7"
+          stroke-width="7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <h1 data-i18n="notfound.h1"></h1>
+      <p data-i18n="notfound.p"></p>
+      <div class="acoes">
+        <a class="btn btn--acao btn--grande" href="/painel.html" data-i18n="notfound.board"></a
+        ><a class="btn btn--grande" href="/index.html" data-i18n="notfound.home"></a>
+      </div>
+    </main>
+    <script type="module">
+      import { boot } from '/js/ui.js';
+      boot();
+    </script>
+  </body>
+</html>

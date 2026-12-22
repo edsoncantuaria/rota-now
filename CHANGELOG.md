@@ -1,0 +1,63 @@
+# Changelog
+
+## Renovação visual — 2026-12-21
+
+- Identidade nova "quadro de rotas do turno": papel frio `#EDF1F4`, faixa tinta `#17242E`, azul-rota `#1D6FB8` só em ação, rota e foco; fontes Geologica e Golos Text embutidas; raio máximo 6px, sem sombra decorativa.
+- Ícones do pacote lucide-static (gerados por `scripts/icons.mjs`), logo PackageCheck; fim dos ícones e do logo desenhados à mão, da placa de sinalização e do mapa noturno.
+- Landing nova com o painel real como protagonista em largura total e prova interativa do código de 4 dígitos.
+- Painel em três zonas: fila colapsável com estado persistido, mapa claro com atribuição, detalhe sob demanda. Abas da fila sem contador, salvo o de atrasados.
+- Corrigido: foco do controle de replay e aba de atrasados usavam uma variável CSS inexistente; cancelar um pedido já parcialmente pago passa a mostrar o valor pago; tema do Flutter com diálogo próprio.
+- Teste de jornada novo (`e2e/journey.spec.ts`): foto do entregador, atribuição, coleta, cobrança parcial, cancelamento preservando o pago, CSV e novo login.
+- Capturas, GIF, og e READMEs regenerados.
+
+## Diferenciação visual — 2026-12-13
+
+- Mapa noturno de asfalto (quarteirões escuros, rio água-mapa, canteiros), landing em campo asfalto com placas de sinalização de filete interno, vermelhão `#D2380F` na rota e na ação, fonte Overpass.
+- Capturas regeneradas e `projeto.json` criado.
+
+## Unreleased
+
+- Rebrand: Ronda is now Rodek (name, semantic trio and tokens). The D1 database
+  keeps its internal name `ronda-db`; no data migration is needed.
+- Professional UI pass: deep asphalt map field with light signage plates (no
+  pastel field, no glass), 6-8px radii, quiet dense chrome, and every control
+  drawn by the design system (checkbox/radio, search, number, scrollbars;
+  no native dialogs, selects or tooltips).
+- Courier photo: upload in the team screen and the invite form (JPG/PNG/WebP,
+  validated by magic bytes, 512 KB cap, downscaled in the browser), shown in
+  the team list, the order panel, assignment and history; couriers without a
+  photo keep the initial plate. Stored in D1 (migration `0002_courier_photo`).
+
+## 1.1.0 - 2026-12-11
+
+Production readiness: real providers, real charges, real tiles, wider tests.
+
+- **Payments**: charge the delivery fee (and an optional monthly subscription) through
+  Mercado Pago or Stripe, chosen by `PAYMENT_PROVIDER`. Pix with a copy-and-paste code, card
+  through the hosted checkout with up to 12 installments, and partial payments (part now, the
+  rest later). Provider webhooks are verified in constant time (Mercado Pago `x-signature`
+  manifest, Stripe raw-body signature) and settle real state: payment rows, the order timeline
+  and the subscription. The receipt shows the fee and what was actually paid.
+- **Map**: the board draws raster tiles from the source in `MAP_TILE_URL` (with attribution),
+  falling back to the drawn city offline. Address search through a geocoding provider
+  (`nominatim` by default, `photon` or `mapbox` by env, deployment identified by
+  `GEOCODE_CONTACT`); the picked address becomes the order's destination.
+- **E-mail**: password reset goes through SMTP directly from the Worker (`SMTP_*` env), replacing
+  the external relay script. Without SMTP the failure is visible (503), never a fake "ok", and
+  the reset token is never exposed in the response.
+- **Tests**: 63 unit/integration tests and 38 end-to-end tests, covering sign-up, orders,
+  assignment, the courier round (offline queue, lock on the third wrong code), payment,
+  password recovery and the tiled map, at 390, 768, 1366 and 1440 px.
+- **Config**: `wrangler.toml` no longer carries a placeholder `database_id` (the deploy step
+  creates the D1 database and you paste the id); every provider credential is an environment
+  variable; `.env.example` and `.dev.vars.example` hold only the names. The demo seed is an
+  explicit optional command and no credentials live in the README.
+
+## 1.0.0 - 2026-12-10
+
+First version.
+
+- Dispatch board with live map, queue, assignment, replay, history, team and receipts.
+- Courier app in Flutter and in the browser: consent, offline position queue, delivery code.
+- Accounts with password recovery, export and deletion; daily route retention.
+- Interface in English, Brazilian Portuguese and Spanish.

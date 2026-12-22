@@ -1,0 +1,116 @@
+import { eq, inArray } from 'drizzle-orm';
+import type { AppDb } from '../db/client';
+import {
+  businesses,
+  couriers,
+  orderEvents,
+  orders,
+  passwordResets,
+  payments,
+  positions,
+  sessions,
+  stores,
+  users,
+} from '../db/schema';
+import { verifyPassword } from '../lib/crypto';
+
+/** Everything the business typed or generated, without any secret or hash. */
+export async function exportAccount(db: AppDb, businessId: string, now: number) {
+  const mine = <T extends { businessId: typeof orders.businessId }>(table: T) =>
+    eq(table.businessId, businessId);
+  const business = await db.select().from(businesses).where(eq(businesses.id, businessId)).get();
+  const orderRows = await db.select().from(orders).where(mine(orders)).all();
+  const events = await db
+    .select({
+      order: orders.number,
+      type: orderEvents.type,
+      at: orderEvents.at,
+      detail: orderEvents.detail,
+    })
+    .from(orderEvents)
+    .innerJoin(orders, eq(orders.id, orderEvents.orderId))
+    .where(mine(orders))
+    .all();
+  const trail = await db
+    .select({
+      order: orders.number,
+      lat: positions.lat,
+      lng: positions.lng,
+      at: positions.at,
+    })
+    .from(positions)
+    .innerJoin(orders, eq(orders.id, positions.orderId))
+    .where(mine(orders))
+    .all();
+  const charges = await db
+    .select({
+      order: payments.orderId,
+      kind: payments.kind,
+      provider: payments.provider,
+      status: payments.status,
+      method: payments.method,
+      installments: payments.installments,
+      amountCents: payments.amountCents,
+      currency: payments.currency,
+      createdAt: payments.createdAt,
+    })
+    .from(payments)
+    .where(eq(payments.businessId, businessId))
+    .all();
+  const team = await db
+    .select({
+      name: couriers.name,
+      phone: couriers.phone,
+      vehicle: couriers.vehicle,
+      state: couriers.state,
+      consentedAt: couriers.consentedAt,
+    })
+    .from(couriers)
+    .where(eq(couriers.businessId, businessId))
+    .all();
+  const accounts = await db
+    .select({ name: users.name, email: users.email, createdAt: users.createdAt })
+    .from(users)
+    .where(eq(users.businessId, businessId))
+    .all();
+  return {
+    exportedAt: new Date(now).toISOString(),
+    business: business?.name ?? '',
+    users: accounts,
+    couriers: team,
+    orders: orderRows.map(({ codeHash: _hash, businessId: _business, ...order }) => order),
+    events,
+    positions: trail,
+    payments: charges,
+  };
+}
+
+/** Erases the business and all of its data. Needs the signed-in user's password again. */
+export async function deleteAccount(
+  db: AppDb,
+  user: { userId: string; businessId: string },
+  password: string,
+): Promise<'ok' | 'invalid_credentials'> {
+  const row = await db.select().from(users).where(eq(users.id, user.userId)).get();
+  if (!row || !(await verifyPassword(password, row.passwordHash))) return 'invalid_credentials';
+  const { businessId } = user;
+  const orderIds = db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(eq(orders.businessId, businessId));
+  const userIds = db.select({ id: users.id }).from(users).where(eq(users.businessId, businessId));
+  // Children first: the foreign keys are enforced.
+  await db.batch([
+    db.delete(positions).where(inArray(positions.orderId, orderIds)),
+    db.delete(orderEvents).where(inArray(orderEvents.orderId, orderIds)),
+    db.delete(payments).where(eq(payments.businessId, businessId)),
+    db.delete(orders).where(eq(orders.businessId, businessId)),
+    db.delete(couriers).where(eq(couriers.businessId, businessId)),
+    db.delete(stores).where(eq(stores.businessId, businessId)),
+    db.delete(sessions).where(inArray(sessions.userId, userIds)),
+    db.delete(passwordResets).where(inArray(passwordResets.userId, userIds)),
+    db.delete(users).where(eq(users.businessId, businessId)),
+    db.delete(businesses).where(eq(businesses.id, businessId)),
+  ]);
+  return 'ok';
+}

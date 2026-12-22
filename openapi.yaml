@@ -1,0 +1,569 @@
+openapi: 3.1.0
+info:
+  title: Rodek API
+  version: 1.0.0
+  license: { name: MIT, identifier: MIT }
+  description: >-
+    Dispatch board and courier app for last-mile delivery. Timestamps are epoch milliseconds.
+    Invalid bodies answer 400 with `{error: "invalid_data", details: [{field, code}]}`.
+    The event stream is described in docs/protocol.md.
+servers:
+  - url: http://127.0.0.1:8861
+    description: Local development
+tags:
+  - { name: auth, description: Dispatcher accounts }
+  - { name: orders }
+  - { name: couriers }
+  - {
+      name: payments,
+      description: Delivery fees and the monthly subscription (Mercado Pago or Stripe),
+    }
+  - { name: courier-app, description: Device-token API used by the courier apps }
+  - { name: account, description: Data export and removal }
+security:
+  - session: []
+paths:
+  /health:
+    get: { summary: Liveness, security: [], responses: { '200': { description: ok } } }
+  /api/health:
+    get: { summary: Liveness, security: [], responses: { '200': { description: ok } } }
+  /api/city:
+    get:
+      summary: Fictional city used by the maps (streets, blocks, river, stores)
+      security: []
+      responses: { '200': { description: City description } }
+  /api/auth/register:
+    post:
+      tags: [auth]
+      summary: Create a business and its first dispatcher
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Register' }
+      responses:
+        '201': { description: Session cookie set }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '409': { description: email_taken }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: Sign in
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Login' }
+      responses:
+        '200': { description: Session cookie set }
+        '401': { description: Wrong e-mail or password }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: End the session
+      security: []
+      responses: { '200': { description: Cookie cleared } }
+  /api/auth/forgot:
+    post:
+      tags: [auth]
+      summary: E-mail a single-use password reset link (valid for one hour)
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Forgot' }
+      responses:
+        '200': { description: Same answer whether or not the account exists }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '503': { description: email_unavailable (no mail relay configured or reachable) }
+  /api/auth/reset:
+    post:
+      tags: [auth]
+      summary: Set a new password with the e-mailed token
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Reset' }
+      responses:
+        '200': { description: Password changed }
+        '400': { description: Invalid, used or expired link }
+  /api/auth/session:
+    get:
+      tags: [auth]
+      summary: Whether the browser is signed in
+      security: []
+      responses: { '200': { description: '{signedIn, name}' } }
+  /api/account/export:
+    get:
+      tags: [account]
+      summary: Download everything the business stores, without password or token hashes
+      responses:
+        '200': { description: JSON attachment }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/account/delete:
+    post:
+      tags: [account]
+      summary: Permanently delete the account and its data
+      requestBody: { $ref: '#/components/requestBodies/DeleteAccount' }
+      responses:
+        '200': { description: Deleted }
+        '422': { description: wrong_password }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /api/orders:
+    get:
+      tags: [orders]
+      summary: Queue, couriers and stores
+      responses: { '200': { description: '{now, orders, couriers, stores}' } }
+    post:
+      tags: [orders]
+      summary: Create an order. The delivery code is returned only here
+      requestBody: { $ref: '#/components/requestBodies/Order' }
+      responses:
+        '201': { description: '{order, deliveryCode}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { description: Unknown store }
+  /api/orders/history:
+    get:
+      tags: [orders]
+      summary: Delivered orders, newest first (up to 500)
+      parameters:
+        - { $ref: '#/components/parameters/Period' }
+        - { $ref: '#/components/parameters/Courier' }
+        - { $ref: '#/components/parameters/Query' }
+      responses: { '200': { description: '{items}' } }
+  /api/orders/history.csv:
+    get:
+      tags: [orders]
+      summary: The same history as CSV (formula-injection safe)
+      parameters:
+        - { $ref: '#/components/parameters/Period' }
+        - { $ref: '#/components/parameters/Courier' }
+        - { $ref: '#/components/parameters/Query' }
+      responses: { '200': { description: text/csv attachment } }
+  /api/orders/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [orders]
+      summary: Order with timeline, recorded trail and receipt
+      responses:
+        '200': { description: '{order}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/orders/{id}/candidates:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [orders]
+      summary: Couriers ranked by distance to the pickup
+      responses:
+        '200': { description: '{candidates}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/orders/{id}/assign:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [orders]
+      summary: Assign or reassign (optimistic check on the courier the dispatcher saw)
+      requestBody: { $ref: '#/components/requestBodies/Assign' }
+      responses:
+        '200': { description: Assigned }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state, conflict, courier_unavailable or courier_busy }
+  /api/orders/{id}/cancel:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [orders]
+      summary: Cancel an open order
+      responses:
+        '200': { description: Canceled }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state }
+  /api/payments/orders/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [payments]
+      summary: Charges of one order and the part of the fee already paid
+      responses:
+        '200': { description: '{feeCents, paidCents, payments}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: payments_disabled (no provider configured) }
+    post:
+      tags: [payments]
+      summary: Charge the delivery fee (Pix, or card through hosted checkout). Partial amounts leave the rest due
+      requestBody: { $ref: '#/components/requestBodies/Charge' }
+      responses:
+        '201': { description: '{ok, payment}' }
+        '400': { description: invalid_amount, invalid_installments or invalid_data }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { description: too_many_attempts }
+        '502': { description: provider_failed }
+        '503': { description: payments_disabled (no provider configured) }
+  /api/payments/subscription:
+    get:
+      tags: [payments]
+      summary: Subscription state of the business
+      responses:
+        '200':
+          {
+            description: '{enabled, subscriptionEnabled, subscriptionPriceCents, state, paidUntil, lastCheckoutUrl}',
+          }
+        '503': { description: payments_disabled }
+    post:
+      tags: [payments]
+      summary: Start the monthly subscription at the provider's hosted checkout
+      responses:
+        '201': { description: '{ok, url, paymentId}' }
+        '429': { description: too_many_attempts }
+        '502': { description: provider_failed }
+        '503': { description: payments_disabled }
+  /api/webhooks/mercadopago:
+    post:
+      tags: [payments]
+      summary: Mercado Pago notifications; the x-signature header is verified in constant time
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Accepted (or ignored topic) }
+        '401': { description: missing, tampered or unsigned signature }
+        '500': { description: webhook secret not configured }
+  /api/webhooks/stripe:
+    post:
+      tags: [payments]
+      summary: Stripe events; the Stripe-Signature header over the raw body is verified in constant time
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Accepted (or ignored event) }
+        '401': { description: missing, tampered, unsigned or stale signature }
+        '500': { description: webhook secret not configured }
+  /api/geocode:
+    get:
+      tags: [orders]
+      summary: Address search for the new-order dialog; provider chosen by env (Nominatim default, Photon or Mapbox)
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 4, maxLength: 120 }
+      responses:
+        '200': { description: '{results: [{label, lat, lng}]}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '429': { description: too_many_attempts }
+        '502': { description: geocode_failed (provider unreachable) }
+        '503': { description: geocode_unconfigured (unknown provider) }
+  /api/couriers:
+    get:
+      tags: [couriers]
+      summary: Team
+      responses: { '200': { description: '{now, couriers}' } }
+    post:
+      tags: [couriers]
+      summary: Invite a courier. The invite code is returned only here (valid 7 days)
+      requestBody: { $ref: '#/components/requestBodies/Courier' }
+      responses:
+        '201': { description: '{id, invite}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+  /api/couriers/{id}/invite:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [couriers]
+      summary: Issue a new invite code
+      responses:
+        '200': { description: '{invite}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/couriers/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete:
+      tags: [couriers]
+      summary: Remove a courier, revoke the device and release their open orders
+      responses:
+        '200': { description: '{ok, released}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/couriers/{id}/photo:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [couriers]
+      summary: Set the courier photo (raw JPG/PNG/WebP bytes, max 512 KB, type sniffed from the bytes)
+      requestBody:
+        content:
+          image/jpeg: { schema: { type: string, format: binary } }
+          image/png: { schema: { type: string, format: binary } }
+          image/webp: { schema: { type: string, format: binary } }
+      responses:
+        '200': { description: '{photoUrl}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: photo_too_large }
+        '415': { description: photo_invalid }
+    get:
+      tags: [couriers]
+      summary: The courier photo bytes
+      responses:
+        '200': { description: image bytes }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [couriers]
+      summary: Remove the courier photo
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/live:
+    get:
+      summary: WebSocket upgrade with live events for the board
+      responses:
+        '101': { description: Switching protocols }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '426': { description: websocket_required }
+  /api/courier/enroll:
+    post:
+      tags: [courier-app]
+      summary: Exchange an invite code and consent for a device token
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Enroll' }
+      responses:
+        '201': { description: '{token}' }
+        '400': { description: Invalid or expired invite, or consent missing }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /api/courier/me:
+    get:
+      tags: [courier-app]
+      summary: Profile, active orders and today's figures
+      security: [{ device: [] }]
+      responses:
+        '200': { description: '{business, courier, orders, stats}' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/courier/positions:
+    post:
+      tags: [courier-app]
+      summary: Send a batch of positions. Idempotent by point id
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Positions' }
+      responses:
+        '200': { description: '{accepted, duplicates, ignored}' }
+        '409': { description: sharing_paused }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /api/courier/sharing:
+    post:
+      tags: [courier-app]
+      summary: Pause or resume location sharing
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Sharing' }
+      responses: { '200': { description: ok } }
+  /api/courier/leave:
+    post:
+      tags: [courier-app]
+      summary: Sign this device out
+      security: [{ device: [] }]
+      responses: { '200': { description: ok } }
+  /api/courier/orders/{id}/pickup:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Confirm pickup; the tracking window opens
+      security: [{ device: [] }]
+      responses:
+        '200': { description: ok }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state }
+  /api/courier/orders/{id}/deliver:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Confirm delivery with the customer's 4-digit code (three attempts)
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Deliver' }
+      responses:
+        '200': { description: Delivered; the tracking window closes }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state }
+        '422': { description: '{error: wrong_code, attemptsLeft}' }
+        '423': { description: locked }
+  /api/courier/orders/{id}/issue:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Report a problem to dispatch
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Issue' }
+      responses:
+        '200': { description: ok }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: rodek_session }
+    device: { type: http, scheme: bearer }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Period:
+      name: period
+      in: query
+      schema: { type: string, enum: [today, yesterday, 7d, all], default: today }
+    Courier: { name: courierId, in: query, schema: { type: string, format: uuid } }
+    Query: { name: q, in: query, schema: { type: string, maxLength: 80 } }
+  responses:
+    Invalid: { description: invalid_data }
+    Unauthenticated: { description: unauthenticated }
+    NotFound: { description: not_found (also for another business's records) }
+    TooMany: { description: Rate limit reached }
+  requestBodies:
+    Register:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [business, name, email, password]
+            properties:
+              business: { type: string, minLength: 2, maxLength: 80 }
+              name: { type: string, minLength: 2, maxLength: 60 }
+              email: { type: string, format: email, maxLength: 120 }
+              password: { type: string, minLength: 8, maxLength: 200 }
+    Login:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email, password]
+            properties:
+              email: { type: string, format: email }
+              password: { type: string, maxLength: 200 }
+    Forgot:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email]
+            properties: { email: { type: string, format: email } }
+    Reset:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [token, password]
+            properties:
+              token: { type: string }
+              password: { type: string, minLength: 8, maxLength: 200 }
+    DeleteAccount:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [password]
+            properties: { password: { type: string } }
+    Order:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [customer, customerPhone, address, region, storeId]
+            properties:
+              customer: { type: string, minLength: 3, maxLength: 80 }
+              customerPhone: { type: string, description: Brazilian number, 10 or 11 digits }
+              address: { type: string, minLength: 6, maxLength: 120 }
+              region: { type: string, description: One of the region ids in /api/city }
+              storeId: { type: string, format: uuid }
+              note: { type: string, maxLength: 140 }
+    Charge:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [method]
+            properties:
+              method: { type: string, enum: [pix, card] }
+              installments:
+                {
+                  type: integer,
+                  minimum: 1,
+                  maximum: 12,
+                  default: 1,
+                  description: Card only; Pix is always 1,
+                }
+              amountCents:
+                {
+                  type: integer,
+                  minimum: 50,
+                  description: Partial payment; absent charges the rest of the fee,
+                }
+    Assign:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [courierId, expectedCourierId]
+            properties:
+              courierId: { type: string, format: uuid }
+              expectedCourierId: { type: [string, 'null'], format: uuid }
+    Courier:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, phone, vehicle]
+            properties:
+              name: { type: string, minLength: 3, maxLength: 60 }
+              phone: { type: string }
+              vehicle: { type: string, enum: [bike, moto] }
+    Enroll:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [invite, consent, consentVersion]
+            properties:
+              invite: { type: string, pattern: '^[A-Z0-9]{8}$' }
+              consent: { const: true }
+              consentVersion: { type: string, maxLength: 20 }
+    Positions:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [points]
+            properties:
+              battery: { type: integer, minimum: 0, maximum: 100 }
+              points:
+                type: array
+                minItems: 1
+                maxItems: 200
+                items:
+                  type: object
+                  required: [id, lat, lng, at]
+                  properties:
+                    id: { type: string, format: uuid }
+                    lat: { type: number, minimum: -90, maximum: 90 }
+                    lng: { type: number, minimum: -180, maximum: 180 }
+                    accuracy: { type: number, minimum: 0, maximum: 5000 }
+                    at: { type: integer, description: Device time, epoch ms }
+    Sharing:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [sharing]
+            properties: { sharing: { type: boolean } }
+    Deliver:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code]
+            properties:
+              code: { type: string, pattern: '^\d{4}$' }
+              receivedBy: { type: string, maxLength: 60 }
+    Issue:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [kind]
+            properties: { kind: { type: string, enum: [absent, address, no_code, other] } }

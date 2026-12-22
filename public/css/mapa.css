@@ -1,0 +1,165 @@
+/* Rodek — palco do mapa (painel, histórico, equipe, landing, app) */
+.palco {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--campo);
+}
+.mapa-box {
+  position: absolute;
+  inset: 0;
+}
+.mapa {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.mapa .mundo {
+  transform-origin: 0 0;
+  transition: transform var(--m-transicao) var(--curva);
+}
+.mapa .pino {
+  transition: transform 1s linear;
+  cursor: pointer;
+}
+.mapa .rota path {
+  vector-effect: none;
+}
+.mapa .rota {
+  pointer-events: none;
+}
+.mapa-box--estatico .mundo {
+  transition: none;
+}
+
+/* controles de zoom */
+.mapa-ctrl {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  gap: 0;
+}
+.mapa-ctrl button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  background: var(--chapa);
+  border: 1px solid var(--meio-fio-forte);
+}
+.mapa-ctrl button:first-child {
+  border-radius: var(--raio-pequeno) var(--raio-pequeno) 0 0;
+}
+.mapa-ctrl button:last-child {
+  border-radius: 0 0 var(--raio-pequeno) var(--raio-pequeno);
+}
+.mapa-ctrl button + button {
+  border-top: 0;
+}
+.mapa-ctrl #z-foco {
+  border-radius: 0 0 var(--raio-pequeno) var(--raio-pequeno);
+}
+.mapa-ctrl #legenda-btn {
+  margin-top: 6px;
+  border-top: 1px solid var(--meio-fio-forte);
+  border-radius: var(--raio-pequeno);
+}
+.mapa-ctrl button:hover {
+  background: #fff;
+}
+.mapa-ctrl button:active {
+  transform: translateY(1px);
+}
+
+/* legenda do mapa, em forma de placa */
+.legenda {
+  position: absolute;
+  z-index: 5;
+  padding: 10px 14px;
+  display: grid;
+  gap: 6px;
+  font-size: var(--t-micro);
+  font-weight: 600;
+}
+.legenda li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.legenda svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.mapa.sem-trans .pino {
+  transition: none;
+}
+
+/* MapLibre renderer: street names and pins are DOM markers over the canvas. */
+.mapa-gl {
+  background: #eef0f2;
+}
+
+.mapa-gl .mp-rotulo {
+  pointer-events: none;
+  white-space: nowrap;
+  font-weight: 600;
+  line-height: 1;
+  text-shadow:
+    -2px 0 #eef0f2,
+    2px 0 #eef0f2,
+    0 -2px #eef0f2,
+    0 2px #eef0f2;
+}
+
+.mapa-gl .mp-rua {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #7a8492;
+}
+
+.mapa-gl .mp-av {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #4a535e;
+}
+
+.mapa-gl .mp-park {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b7a6e;
+  text-shadow: none;
+}
+
+.mapa-gl .mp-rio {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.5em;
+  color: #8a97a3;
+  text-shadow: none;
+}
+
+.mapa-gl .pino {
+  cursor: pointer;
+}
+
+.mapa-gl .pino svg {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mapa-gl:not(.movendo, .sem-trans) .pino {
+    transition: transform 0.9s linear;
+  }
+}
+
+.mapa-gl.maplibregl-map {
+  position: absolute;
+  inset: 0;
+  font-family: inherit;
+}

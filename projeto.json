@@ -1,0 +1,31 @@
+{
+  "nome": "Rodek",
+  "slug": "rodek",
+  "descricao": "Painel de despacho e app do entregador para last-mile: mapa ao vivo, atribuição, entrega confirmada por código e fila de posição offline.",
+  "paleta": [
+    "#EDF1F4 papel-frio-trabalho",
+    "#17242E tinta-faixa",
+    "#FFFFFF folha",
+    "#16222B tinta-texto",
+    "#1D6FB8 azul-rota-acao",
+    "#227E5B verde-entregue-pago",
+    "#9A6A00 ambar-atraso",
+    "#B3261E vermelho-falha-travado"
+  ],
+  "fontes": [
+    "Geologica (variável, títulos/valores/código/ETA, tabular)",
+    "Golos Text (variável, interface)"
+  ],
+  "forma": "folha operacional hairline raio 6 sem sombra difusa nem filete interno; pinos de parada: marcador quadrado arredondado (coleta), alvo circular (entrega) e gota contida azul-rota (entregador) — fim da placa de sinalização e do pino gota vermelhão",
+  "navegacao": "faixa superior fina papel-frio #F4F7F9 com logo e destinos em ícone lucide+rótulo à esquerda, ponto de conexão sem número e menu próprio à direita, sem contadores em faixa, abas ou filtros + grade operacional de três zonas: fila colapsável à esquerda (estado persistido), mapa claro ao centro, detalhe sob demanda à direita; celular com a fila em folha inferior sobre o mapa e folha inferior no app do entregador",
+  "anti_padrao": [
+    "mapa noturno desenhado",
+    "placa de sinalização com filete",
+    "pino gota vermelhão",
+    "hero centralizado com gradiente",
+    "cards SaaS clarinhos repetidos"
+  ],
+  "campo": "papel frio azulado dominante no trabalho, faixa tinta-azulada fina na landing e no topo do sistema, azul-rota contido em ação/rota/foco; mapa claro sóbrio com atribuição",
+  "layout": "Quadro de rotas do turno: faixa superior fina papel-frio em largura total + grade de três zonas (fila colapsável / mapa claro / detalhe sob demanda); landing em faixa tinta com prova de interface real do painel e foto real de rua (CC0), prova interativa da regra do código de 4 dígitos",
+  "movimento": "os 4 dígitos do código assentam como tambor escalonado (padrão digit-roll do 60fps.design reescrito em CSS, nada copiado) e a folha de detalhe desliza da borda (padrão drawer/sheet do transitions.dev reescrito); reduced-motion mostra o estado final estático"
+}

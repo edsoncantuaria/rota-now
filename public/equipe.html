@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="team.title">Equipe — Rodek</title>
+    <meta name="theme-color" content="#f4f7f9" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="vendor/maplibre-gl.css" />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/componentes.css" />
+    <link rel="stylesheet" href="css/mapa.css" />
+    <link rel="stylesheet" href="css/painel.css" />
+    <link rel="stylesheet" href="css/painel-estados.css" />
+    <link rel="stylesheet" href="css/painel-extra.css" />
+  </head>
+  <body class="painel sem-replay" data-vista="fila" data-folha="alta">
+    <main class="palco" id="palco">
+      <div class="mapa-box" id="mapa"></div>
+
+      <div class="coluna-esq">
+        <header class="topo chapa">
+          <a class="marca" href="index.html" data-i18n-attr="aria-label:common.home"
+            ><span data-marca></span>Rodek</a
+          >
+          <nav class="nav" data-i18n-attr="aria-label:nav.label">
+            <a href="painel.html"
+              ><span data-ico="navvivo"></span><span data-i18n="nav.live">Ao vivo</span></a
+            >
+            <a href="historico.html"
+              ><span data-ico="navhistorico"></span
+              ><span data-i18n="nav.history">Histórico</span></a
+            >
+            <a href="equipe.html" aria-current="page"
+              ><span data-ico="navequipe"></span><span data-i18n="nav.team">Equipe</span></a
+            >
+          </nav>
+        </header>
+
+        <section class="fila chapa" aria-labelledby="t-fila">
+          <div class="fila__topo">
+            <h1 id="t-fila"><span data-i18n="team.heading"></span></h1>
+            <div class="acoes">
+              <button
+                class="btn btn--pequeno"
+                id="convidar"
+                type="button"
+                disabled
+                data-i18n="team.invite"
+              >
+                Convidar</button
+              ><button class="btn btn--icone colapsa-fila" id="colapsa-fila" type="button"></button
+              ><button
+                class="btn btn--icone folha-alca"
+                id="alca-fila"
+                type="button"
+                data-i18n-attr="aria-label:board.toggleSheet"
+              ></button>
+            </div>
+          </div>
+          <div class="fila__busca busca">
+            <label class="sr-only" for="q" data-i18n="team.searchLabel"></label>
+            <span id="ico-busca"></span>
+            <input
+              id="q"
+              type="search"
+              autocomplete="off"
+              data-i18n-attr="placeholder:team.searchLabel"
+            />
+          </div>
+          <ul class="lista" id="lista" aria-live="polite"></ul>
+        </section>
+      </div>
+
+      <aside class="inspetor chapa" id="inspetor" data-i18n-attr="aria-label:team.detail"></aside>
+
+      <div class="mapa-ctrl pos" role="group" data-i18n-attr="aria-label:map.controls">
+        <button type="button" id="z-mais" data-i18n-attr="aria-label:map.zoomIn"></button>
+        <button type="button" id="z-menos" data-i18n-attr="aria-label:map.zoomOut"></button>
+        <button type="button" id="z-foco" data-i18n-attr="aria-label:map.focusSelection"></button>
+      </div>
+    </main>
+    <script src="vendor/maplibre-gl.js"></script>
+    <script type="module" src="js/team.js"></script>
+  </body>
+</html>

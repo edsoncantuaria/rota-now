@@ -1,0 +1,471 @@
+/* Rodek — landing do quadro de rotas do turno: faixa tinta fina, papel frio, prova interativa. */
+.landing {
+  background: var(--campo);
+  color: var(--asfalto);
+}
+.landing .so-largo {
+  display: none;
+}
+@media (min-width: 760px) {
+  .landing .so-largo {
+    display: inline-flex;
+  }
+}
+
+/* faixa tinta fina */
+.faixa {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--tinta);
+  color: var(--chapa);
+  border-bottom: 1px solid var(--tinta-2);
+}
+.faixa__linha {
+  display: flex;
+  align-items: center;
+  gap: var(--e3);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 var(--e3);
+  height: 52px;
+}
+.faixa .marca {
+  color: var(--chapa);
+  margin-right: auto;
+}
+.faixa__nav {
+  display: flex;
+  gap: 2px;
+}
+.faixa__nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  color: #b9c6d0;
+  text-decoration: none;
+  font-weight: 600;
+}
+.faixa__nav a:hover {
+  color: var(--chapa);
+}
+.faixa__nav .faixa__entrar {
+  color: var(--chapa);
+  border: 1px solid #3a4a56;
+  border-radius: var(--raio);
+  margin-left: 4px;
+}
+.faixa__nav .faixa__entrar:hover {
+  border-color: var(--chapa);
+}
+.faixa .idioma-btn {
+  background: transparent;
+  border-color: #3a4a56;
+  color: var(--chapa);
+  white-space: nowrap;
+  flex: none;
+}
+.faixa .idioma-btn:hover {
+  background: var(--tinta-2);
+}
+.faixa .idioma-menu {
+  top: calc(100% + 4px);
+  bottom: auto;
+}
+.faixa .idioma-menu button {
+  color: var(--asfalto);
+}
+.faixa .idioma-menu button:hover {
+  background: var(--concreto);
+}
+.faixa .idioma {
+  margin-left: 2px;
+}
+@media (max-width: 640px) {
+  .faixa__linha {
+    padding: 0 10px;
+    gap: 8px;
+    height: 48px;
+  }
+  .faixa {
+    --faixa-mob: 48px;
+  }
+  .faixa__nav a {
+    padding: 0 8px;
+    font-size: var(--t-micro);
+  }
+  .idioma-cod {
+    display: none;
+  }
+  .idioma .flag {
+    width: 22px;
+    height: 17px;
+  }
+}
+
+.secao {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--e5) var(--e3);
+}
+.secao__cab {
+  display: grid;
+  gap: 8px;
+  max-width: 640px;
+  margin-bottom: var(--e4);
+}
+.secao__cab .lead {
+  max-width: 56ch;
+}
+
+/* hero: texto e sistema real protagonista em largura total */
+.hero {
+  display: grid;
+  gap: var(--e4);
+  padding-top: var(--e5);
+}
+.hero__texto {
+  display: grid;
+  gap: var(--e3);
+  max-width: 760px;
+}
+.hero__texto .lead {
+  font-size: 1.0625rem;
+  max-width: 52ch;
+  color: var(--sinal);
+}
+.hero__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2);
+  align-items: center;
+}
+.hero__prova {
+  display: grid;
+  gap: 8px;
+}
+.hero__prova img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--meio-fio-forte);
+  border-radius: var(--raio);
+}
+.hero__prova figcaption {
+  display: grid;
+  gap: 2px;
+}
+@media (min-width: 900px) {
+  .hero {
+    padding-top: var(--e5);
+  }
+  .hero__prova {
+    width: 100%;
+  }
+}
+
+/* prova interativa: mapa claro + passos da regra real */
+.prova {
+  padding-top: 0;
+}
+.demo {
+  display: grid;
+  overflow: hidden;
+  border-radius: var(--raio);
+}
+.demo__mapa {
+  min-height: 300px;
+  background: var(--campo-2);
+}
+.demo__lado {
+  display: grid;
+  gap: var(--e3);
+  align-content: start;
+  padding: var(--e3);
+  border-left: 1px solid var(--meio-fio);
+}
+.passos-demo {
+  display: grid;
+  gap: 8px;
+}
+.passos-demo li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 36px;
+  font-weight: 600;
+  color: var(--sinal);
+}
+.passos-demo li i {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 1px solid var(--meio-fio-forte);
+  border-radius: 50%;
+  font-size: var(--t-micro);
+  font-style: normal;
+}
+.passos-demo li.atual {
+  color: var(--asfalto);
+}
+.passos-demo li.atual i {
+  background: var(--rota);
+  border-color: var(--rota);
+  color: #fff;
+}
+.passos-demo li.passou {
+  color: var(--asfalto);
+}
+.passos-demo li.passou i {
+  background: var(--asfalto);
+  border-color: var(--asfalto);
+  color: #fff;
+}
+.demo__estado {
+  padding: 10px 12px;
+  background: var(--rota-campo);
+  border-radius: var(--raio-pequeno);
+  color: var(--asfalto);
+}
+.demo__estado.travado {
+  background: var(--erro-fundo);
+}
+.codigo-demo {
+  display: grid;
+  gap: 10px;
+}
+.codigo-demo .tambor {
+  font-size: 1.75rem;
+}
+.codigo-demo__form {
+  display: grid;
+  gap: 10px;
+}
+.codigo-demo__form .campo input {
+  max-width: 160px;
+  letter-spacing: 0.3em;
+  font-family: var(--fonte-titulo);
+}
+@media (min-width: 820px) {
+  .demo {
+    grid-template-columns: 3fr 2fr;
+  }
+}
+
+/* folhas: duas pontas */
+.folhas {
+  display: grid;
+  gap: var(--e3);
+}
+@media (min-width: 820px) {
+  .folhas {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.folha {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: var(--e3);
+}
+.folha p {
+  color: var(--sinal);
+}
+.folha .btn {
+  justify-self: start;
+  margin-top: 4px;
+}
+
+/* limites honestos */
+.limites {
+  border-top: 1px solid var(--meio-fio);
+  border-bottom: 1px solid var(--meio-fio);
+}
+.limites__lista {
+  display: grid;
+  gap: var(--e3);
+}
+@media (min-width: 820px) {
+  .limites__lista {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.limites__lista li {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding-left: 14px;
+  border-left: 2px solid var(--meio-fio-forte);
+}
+.limites__lista b {
+  font-family: var(--fonte-titulo);
+}
+.limites__lista span {
+  color: var(--sinal);
+}
+
+/* privacidade */
+.priv__lista {
+  display: grid;
+  gap: var(--e3);
+}
+@media (min-width: 820px) {
+  .priv__lista {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.priv__lista li {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  grid-template-columns: 44px 1fr;
+  padding: var(--e3);
+}
+.priv__lista b {
+  grid-column: 2;
+  font-family: var(--fonte-titulo);
+}
+.priv__lista span:last-child {
+  grid-column: 2;
+  color: var(--sinal);
+}
+.ico-box {
+  grid-row: 1 / span 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--meio-fio);
+  border-radius: var(--raio);
+  background: var(--concreto);
+  color: var(--rota);
+}
+.ico-box .ico {
+  width: 20px;
+  height: 20px;
+}
+.priv__nota {
+  margin-top: var(--e3);
+  max-width: 70ch;
+}
+
+/* FAQ com disclosure próprio */
+.faq {
+  padding-top: 0;
+}
+.faq__lista {
+  display: grid;
+  gap: 10px;
+  max-width: 760px;
+}
+.faq__item button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e3);
+  width: 100%;
+  min-height: 48px;
+  padding: 10px var(--e3);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 600;
+  font-family: var(--fonte-titulo);
+}
+.faq__item button .ico {
+  transition: transform var(--m-transicao) var(--curva);
+  color: var(--sinal);
+}
+.faq__item.aberto button .ico {
+  transform: rotate(180deg);
+}
+.faq__item button:hover {
+  color: var(--rota-escuro);
+}
+.faq__painel {
+  padding: 0 var(--e3) var(--e3);
+}
+.faq__painel p {
+  color: var(--sinal);
+  max-width: 66ch;
+}
+
+/* fecho em faixa tinta */
+.fecho {
+  background: var(--tinta);
+  color: var(--chapa);
+}
+.fecho__faixa {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--e5) var(--e3);
+  display: grid;
+  gap: var(--e3);
+}
+.fecho__faixa .lead {
+  color: #b9c6d0;
+  max-width: 52ch;
+}
+.fecho .btn {
+  background: var(--chapa);
+  border-color: var(--chapa);
+  color: var(--tinta);
+}
+.fecho .btn:hover {
+  background: var(--rota-campo);
+  border-color: var(--rota-campo);
+  color: var(--tinta);
+}
+.fecho .btn--acao {
+  background: var(--rota);
+  border-color: var(--rota);
+  color: #fff;
+}
+
+/* rodapé */
+.landing .rodape {
+  display: grid;
+  gap: var(--e3);
+  justify-items: start;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--e4) var(--e3) var(--e5);
+}
+.landing .rodape nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--e3);
+}
+.landing .rodape a {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+}
+.landing .rodape a:hover {
+  color: var(--rota-escuro);
+}
+
+/* revela on scroll */
+.revela {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 420ms var(--curva),
+    transform 420ms var(--curva);
+  transition-delay: var(--d, 0ms);
+}
+.revela.on {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .revela {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

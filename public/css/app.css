@@ -1,0 +1,453 @@
+/* Rodek — app do entregador: mapa + uma folha de entrega, polegar primeiro, sem abas */
+.app-pagina {
+  min-height: 100dvh;
+  overflow: hidden;
+  --sa-topo: env(safe-area-inset-top, 0px);
+  --sa-base: env(safe-area-inset-bottom, 0px);
+}
+.app {
+  position: relative;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  background: var(--concreto);
+}
+.app__topo {
+  position: absolute;
+  z-index: 8;
+  left: 12px;
+  right: 12px;
+  top: calc(var(--sa-topo) + 12px);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: var(--t-micro);
+  font-weight: 600;
+}
+.chip svg {
+  width: 18px;
+  height: 22px;
+}
+.chip b {
+  font-weight: 600;
+  font-size: var(--t-corpo);
+}
+.chip--btn {
+  margin-left: auto;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--asfalto);
+}
+/* chip de compartilhamento: GPS verde + chave liga/desliga */
+.chip--btn .gps {
+  width: 18px;
+  height: 18px;
+  color: var(--ok);
+}
+.chip--btn[data-estado='pausado'] .gps,
+.chip--btn[data-estado='off'] .gps {
+  color: var(--sinal);
+}
+.chip--btn[data-estado='semsinal'] .gps {
+  color: var(--aviso);
+}
+.chip--btn .chave {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  border-radius: var(--raio);
+  background: var(--ok);
+}
+.chip--btn .chave::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 17px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--m-feedback) var(--curva);
+}
+.chip--btn[data-estado='pausado'] .chave,
+.chip--btn[data-estado='off'] .chave {
+  background: var(--meio-fio-forte);
+}
+.chip--btn[data-estado='pausado'] .chave::after,
+.chip--btn[data-estado='off'] .chave::after {
+  transform: translateX(-14px);
+}
+.chip--btn[data-estado='semsinal'] .chave {
+  background: var(--aviso);
+}
+.chip--btn:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.chip-demo {
+  background: var(--chapa);
+}
+.app__aviso {
+  position: absolute;
+  z-index: 8;
+  left: 12px;
+  right: 12px;
+  top: calc(var(--sa-topo) + 68px);
+  padding: 10px 14px;
+  border-radius: var(--raio);
+  border: 1px solid var(--aviso);
+  background: var(--aviso-fundo);
+  color: var(--asfalto);
+  font-weight: 600;
+  font-size: var(--t-micro);
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.app__aviso .ico {
+  margin-top: 1px;
+}
+
+.folha {
+  position: absolute;
+  z-index: 9;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: calc(100dvh - var(--sa-topo) - 76px);
+  overflow-y: auto;
+  padding: 8px 20px calc(20px + var(--sa-base));
+  border-radius: 6px 6px 0 0;
+  border-bottom: 0;
+  display: grid;
+  gap: 14px;
+  background: var(--chapa);
+}
+.folha h1,
+.folha h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+.folha__sup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.folha .linha-dados {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.folha .linha-dados > div {
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid var(--meio-fio);
+  border-radius: var(--raio-pequeno);
+}
+.folha .linha-dados dt {
+  font-size: var(--t-micro);
+  color: var(--sinal);
+  font-weight: 600;
+}
+.folha .linha-dados dd {
+  margin: 0;
+  font-weight: 600;
+  font-size: 1.125rem;
+  letter-spacing: -0.02em;
+}
+.folha .btn--grande {
+  width: 100%;
+}
+.folha .duplo {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 8px;
+}
+.folha p.destino {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.folha ul.regras {
+  display: grid;
+  gap: 12px;
+}
+.folha ul.regras li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+.folha ul.regras .ico {
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+}
+
+/* código de 4 dígitos + teclado */
+.cod {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.cod span {
+  display: grid;
+  place-items: center;
+  height: 52px;
+  background: #fff;
+  border: 1px solid var(--meio-fio);
+  border-radius: var(--raio-pequeno);
+  font-weight: 600;
+  font-size: 1.75rem;
+}
+.cod span.preenchido {
+  border: 2px solid var(--asfalto);
+}
+.cod.ok span {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.teclado {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.teclado button {
+  min-height: 46px;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.teclado button:disabled {
+  opacity: 1;
+}
+/* short screens: the keypad folds into two rows so the confirm button stays in view */
+@media (max-height: 820px) {
+  .teclado {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+
+/* segurar para confirmar: ícone de toque, trilha de progresso e preenchimento (só transform) */
+.segurar {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  min-height: 64px;
+  padding: 0 16px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-weight: 600;
+  font-size: 1.0625rem;
+  color: #fff;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  background: var(--rota);
+  border: 1px solid var(--rota-escuro);
+  border-radius: var(--raio-pequeno);
+}
+.segurar .enche {
+  position: absolute;
+  inset: 0;
+  background: var(--rota-escuro);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 160ms var(--curva);
+}
+.segurar.segurando .enche {
+  transform: scaleX(1);
+  transition: transform 1000ms linear;
+}
+.segurar .toque,
+.segurar .rot {
+  position: relative;
+  z-index: 1;
+}
+.segurar .toque {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.segurar .trilha {
+  position: absolute;
+  z-index: 1;
+  left: 16px;
+  right: 16px;
+  bottom: 9px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.32);
+  overflow: hidden;
+}
+.segurar .trilha i {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 160ms var(--curva);
+}
+.segurar.segurando .trilha i {
+  transform: scaleX(1);
+  transition: transform 1000ms linear;
+}
+.segurar[disabled] {
+  cursor: not-allowed;
+  background: var(--concreto);
+  color: var(--sinal);
+  border-color: var(--meio-fio);
+}
+.segurar[disabled] .trilha {
+  background: var(--meio-fio);
+}
+.dica-segurar {
+  text-align: center;
+  font-size: var(--t-micro);
+  color: var(--sinal);
+  margin-top: -6px;
+}
+
+.recibo {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  background: #fff;
+  border: 1px dashed var(--meio-fio-forte);
+  border-radius: var(--raio-pequeno);
+}
+.recibo div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.recibo dt {
+  color: var(--sinal);
+}
+.recibo dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.selo-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ok);
+  font-weight: 600;
+}
+.selo-ok .ico {
+  width: 28px;
+  height: 28px;
+}
+
+/* telas largas: o app vira uma coluna de celular no meio */
+@media (min-width: 900px) {
+  .app {
+    width: 420px;
+    margin: 0 auto;
+    border-left: 1px solid var(--meio-fio-forte);
+    border-right: 1px solid var(--meio-fio-forte);
+  }
+  .app-pagina {
+    background: var(--concreto);
+  }
+}
+
+/* cliente na porta: quem, onde, o que observar, como falar */
+.cliente {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--meio-fio);
+  border-radius: var(--raio-pequeno);
+}
+.cliente__nome {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.cliente__end {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cliente__obs {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: var(--t-micro);
+  font-weight: 600;
+  color: var(--asfalto);
+}
+.cliente__obs .ico {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+}
+.folha .duplo--igual {
+  grid-template-columns: 1fr 1fr 1fr;
+  margin-top: 4px;
+}
+.folha .duplo--igual .btn {
+  min-height: 44px;
+  padding: 0 10px;
+  gap: 8px;
+  font-size: var(--t-micro);
+}
+.folha .duplo--igual .ico {
+  width: 18px;
+  height: 18px;
+}
+.opcoes-exc {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--e3);
+}
+
+/* drag handle da folha */
+.folha__alca {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  justify-self: center;
+  width: 100%;
+  min-height: 28px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  cursor: grab;
+  touch-action: none;
+  margin-bottom: -6px;
+}
+.folha__alca i {
+  width: 44px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--meio-fio-forte);
+}
+.folha[data-baixa='true'] > :not(.folha__alca):not(.folha__sup):not(h1):not(.destino) {
+  display: none;
+}
+.opcoes-nav {
+  display: grid;
+  gap: var(--e2);
+  margin-top: var(--e3);
+}

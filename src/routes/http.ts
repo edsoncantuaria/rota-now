@@ -1,0 +1,28 @@
+import type { Context } from 'hono';
+import type { ZodType, ZodTypeDef } from 'zod';
+import type { AppBindings } from '../env';
+
+type Ctx = Context<AppBindings>;
+
+/** Reads a JSON body without failing the request; webhook signatures validate the raw text. */
+export async function readJson(c: Ctx): Promise<unknown> {
+  try {
+    return (await c.req.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads and validates the JSON body; returns the ready 400 response when invalid. */
+export async function readBody<T>(
+  c: Ctx,
+  schema: ZodType<T, ZodTypeDef, unknown>,
+): Promise<{ data: T } | { response: Response }> {
+  const raw = await c.req.json().catch(() => null);
+  const parsed = schema.safeParse(raw);
+  if (parsed.success) return { data: parsed.data };
+  const details = parsed.error.issues.map((i) => ({ field: i.path.join('.'), code: i.message }));
+  return { response: c.json({ error: 'invalid_data', details }, 400) };
+}
+
+export const clientIp = (c: Ctx): string => c.req.header('cf-connecting-ip') ?? 'local';

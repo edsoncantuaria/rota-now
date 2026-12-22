@@ -1,0 +1,220 @@
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import type { z } from 'zod';
+import { regionPoint } from '../domain/city';
+import { haversineM } from '../domain/geo';
+import {
+  MAX_ACTIVE_PER_COURIER,
+  PROMISE_MS,
+  canDo,
+  randomCode,
+  rankCandidates,
+  type EventType,
+  type StoredStatus,
+} from '../domain/orders';
+import type { assignInput, orderInput } from '../domain/validation';
+import type { AppDb } from '../db/client';
+import { businesses, couriers, orderEvents, orders } from '../db/schema';
+import { newId, sha256Hex } from '../lib/crypto';
+import { courierPoint, loadContext, routeOf, toCourierDto } from './order-dto';
+
+type OrderRow = typeof orders.$inferSelect;
+
+export const codeHash = (orderId: string, code: string): Promise<string> =>
+  sha256Hex(`${orderId}:${code}`);
+
+export async function recordEvent(
+  db: AppDb,
+  orderId: string,
+  type: EventType,
+  at: number,
+  extra: { courierId?: string | null; detail?: string } = {},
+): Promise<void> {
+  await db.insert(orderEvents).values({
+    id: newId(),
+    orderId,
+    type,
+    at,
+    courierId: extra.courierId ?? null,
+    detail: extra.detail ?? '',
+  });
+}
+
+export async function findOrder(
+  db: AppDb,
+  businessId: string,
+  id: string,
+): Promise<OrderRow | undefined> {
+  return db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.id, id), eq(orders.businessId, businessId)))
+    .get();
+}
+
+export async function listOrders(db: AppDb, businessId: string): Promise<OrderRow[]> {
+  return db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.businessId, businessId),
+        inArray(orders.status, ['pending', 'assigned', 'picked_up', 'delivered', 'canceled']),
+      ),
+    )
+    .orderBy(desc(orders.createdAt))
+    .limit(300)
+    .all();
+}
+
+/** Creates the order and returns the one-time delivery code (only its hash is kept). */
+export async function createOrder(
+  db: AppDb,
+  businessId: string,
+  input: z.infer<typeof orderInput>,
+  now: number,
+): Promise<{ order: OrderRow; code: string } | { error: 'store_not_found' }> {
+  const ctx = await loadContext(db, businessId);
+  if (!ctx.stores.has(input.storeId)) return { error: 'store_not_found' };
+  const counter = await db
+    .update(businesses)
+    .set({ nextOrderNumber: sql`${businesses.nextOrderNumber} + 1` })
+    .where(eq(businesses.id, businessId))
+    .returning({ next: businesses.nextOrderNumber })
+    .get();
+  const id = newId();
+  const code = randomCode();
+  const dest =
+    input.destLat !== undefined && input.destLng !== undefined
+      ? { lat: input.destLat, lng: input.destLng }
+      : regionPoint(input.region);
+  const row: typeof orders.$inferInsert = {
+    id,
+    businessId,
+    number: (counter?.next ?? 1) - 1,
+    customer: input.customer,
+    customerPhone: input.customerPhone,
+    address: input.address,
+    region: input.region,
+    note: input.note,
+    storeId: input.storeId,
+    destLat: dest.lat,
+    destLng: dest.lng,
+    codeHash: await codeHash(id, code),
+    dueAt: now + PROMISE_MS,
+    createdAt: now,
+  };
+  await db.insert(orders).values(row);
+  await recordEvent(db, id, 'created', now);
+  const created = await findOrder(db, businessId, id);
+  if (!created) throw new Error('order vanished after insert');
+  return { order: created, code };
+}
+
+export async function activeCount(db: AppDb, courierId: string): Promise<number> {
+  const row = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(orders)
+    .where(and(eq(orders.courierId, courierId), inArray(orders.status, ['assigned', 'picked_up'])))
+    .get();
+  return row?.n ?? 0;
+}
+
+export type AssignResult =
+  'ok' | 'not_found' | 'invalid_state' | 'conflict' | 'courier_unavailable' | 'courier_busy';
+
+/**
+ * Assigns or reassigns. The write only lands if the order still has the courier the dispatcher
+ * saw (`expectedCourierId`): two dispatchers cannot silently overwrite each other.
+ */
+export async function assignOrder(
+  db: AppDb,
+  businessId: string,
+  orderId: string,
+  input: z.infer<typeof assignInput>,
+  now: number,
+): Promise<AssignResult> {
+  const order = await findOrder(db, businessId, orderId);
+  if (!order) return 'not_found';
+  if (!canDo('assign', order.status as StoredStatus)) return 'invalid_state';
+  if ((order.courierId ?? null) !== input.expectedCourierId) return 'conflict';
+  const courier = await db
+    .select()
+    .from(couriers)
+    .where(and(eq(couriers.id, input.courierId), eq(couriers.businessId, businessId)))
+    .get();
+  if (!courier || courier.state !== 'active' || !courier.sharing) return 'courier_unavailable';
+  if (
+    courier.id !== order.courierId &&
+    (await activeCount(db, courier.id)) >= MAX_ACTIVE_PER_COURIER
+  )
+    return 'courier_busy';
+  const moved = await db
+    .update(orders)
+    .set({ courierId: courier.id, status: 'assigned', assignedAt: now, pickedUpAt: null })
+    .where(
+      and(
+        eq(orders.id, orderId),
+        inArray(orders.status, ['pending', 'assigned', 'picked_up']),
+        order.courierId === null
+          ? sql`${orders.courierId} is null`
+          : eq(orders.courierId, order.courierId),
+      ),
+    )
+    .returning({ id: orders.id })
+    .get();
+  if (!moved) return 'conflict';
+  await recordEvent(db, orderId, order.courierId ? 'reassigned' : 'assigned', now, {
+    courierId: courier.id,
+  });
+  return 'ok';
+}
+
+export async function cancelOrder(
+  db: AppDb,
+  businessId: string,
+  orderId: string,
+  now: number,
+): Promise<'ok' | 'not_found' | 'invalid_state'> {
+  const order = await findOrder(db, businessId, orderId);
+  if (!order) return 'not_found';
+  if (!canDo('cancel', order.status as StoredStatus)) return 'invalid_state';
+  await db
+    .update(orders)
+    .set({ status: 'canceled', canceledAt: now })
+    .where(eq(orders.id, orderId));
+  await recordEvent(db, orderId, 'canceled', now, { courierId: order.courierId });
+  return 'ok';
+}
+
+/** Couriers ranked for an order: distance from their last known position to the pickup, load, delay. */
+export async function candidatesFor(db: AppDb, businessId: string, order: OrderRow, now: number) {
+  const ctx = await loadContext(db, businessId);
+  const store = ctx.stores.get(order.storeId);
+  if (!store) return [];
+  const pickup = routeOf(order, store)[0] ?? { lat: store.lat, lng: store.lng };
+  const active = [...ctx.couriers.values()].filter((c) => c.state === 'active');
+  const open = await db
+    .select()
+    .from(orders)
+    .where(
+      and(eq(orders.businessId, businessId), inArray(orders.status, ['assigned', 'picked_up'])),
+    )
+    .all();
+  const ranked = active.map((c) => {
+    const point = courierPoint(c);
+    const mine = open.filter((o) => o.courierId === c.id);
+    const lateMin = Math.max(
+      0,
+      ...mine.map((o) => (now > o.dueAt ? Math.ceil((now - o.dueAt) / 60_000) : 0)),
+    );
+    return {
+      courierId: c.id,
+      distanceM: point ? haversineM(point, pickup) : Number.MAX_SAFE_INTEGER,
+      activeCount: mine.length,
+      paused: !c.sharing,
+      lateMin,
+      courier: toCourierDto(c),
+    };
+  });
+  return rankCandidates(ranked);
+}

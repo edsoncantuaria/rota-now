@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="board.title">Painel ao vivo — Rodek</title>
+    <meta name="theme-color" content="#f4f7f9" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="vendor/maplibre-gl.css" />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/componentes.css" />
+    <link rel="stylesheet" href="css/mapa.css" />
+    <link rel="stylesheet" href="css/regua.css" />
+    <link rel="stylesheet" href="css/painel.css" />
+    <link rel="stylesheet" href="css/painel-estados.css" />
+    <link rel="stylesheet" href="css/painel-extra.css" />
+  </head>
+  <body class="painel" data-vista="fila" data-folha="alta">
+    <main class="palco" id="palco">
+      <div class="mapa-box" id="mapa"></div>
+
+      <div class="coluna-esq">
+        <header class="topo chapa">
+          <a class="marca" href="index.html" data-i18n-attr="aria-label:common.home"
+            ><span data-marca></span>Rodek</a
+          >
+          <nav class="nav" data-i18n-attr="aria-label:nav.label">
+            <a href="painel.html" aria-current="page"
+              ><span data-ico="navvivo"></span><span data-i18n="nav.live">Ao vivo</span></a
+            >
+            <a href="historico.html"
+              ><span data-ico="navhistorico"></span
+              ><span data-i18n="nav.history">Histórico</span></a
+            >
+            <a href="equipe.html"
+              ><span data-ico="navequipe"></span><span data-i18n="nav.team">Equipe</span></a
+            >
+          </nav>
+          <div class="topo__lado">
+            <span class="conexao" id="conexao" data-estado="connecting" role="status"
+              ><i aria-hidden="true"></i><span id="conexao-txt"></span
+            ></span>
+            <span class="menu-wrap"
+              ><button
+                class="btn btn--icone"
+                id="menu-conta"
+                type="button"
+                data-i18n-attr="aria-label:board.moreQueue"
+              ></button
+            ></span>
+          </div>
+        </header>
+
+        <section class="fila chapa" aria-labelledby="t-fila">
+          <div class="fila__topo">
+            <h1 id="t-fila"><span data-i18n="board.queue">Fila</span></h1>
+            <div class="acoes">
+              <button
+                class="btn btn--acao btn--pequeno"
+                id="novo"
+                type="button"
+                disabled
+                data-i18n="board.newOrder"
+              >
+                Novo pedido
+              </button>
+              <button class="btn btn--icone colapsa-fila" id="colapsa-fila" type="button"></button>
+              <button
+                class="btn btn--icone folha-alca"
+                id="alca-fila"
+                type="button"
+                data-i18n-attr="aria-label:board.toggleSheet"
+              ></button>
+            </div>
+          </div>
+          <div class="fila__busca busca">
+            <label class="sr-only" for="q" data-i18n="board.searchLabel">Buscar</label>
+            <span id="ico-busca"></span>
+            <input
+              id="q"
+              type="search"
+              autocomplete="off"
+              data-i18n-attr="placeholder:board.searchLabel"
+            />
+          </div>
+          <div
+            class="abas"
+            id="abas"
+            role="group"
+            data-i18n-attr="aria-label:board.filterLabel"
+          ></div>
+          <ul class="lista" id="lista" aria-live="polite"></ul>
+        </section>
+      </div>
+
+      <aside class="inspetor chapa" id="inspetor" data-i18n-attr="aria-label:board.detail"></aside>
+
+      <section class="replay chapa" data-i18n-attr="aria-label:replay.label">
+        <div class="replay__linha">
+          <button class="btn btn--icone" id="play" type="button"></button>
+          <div class="replay__regua">
+            <div class="replay__trilho"></div>
+            <div class="replay__feito" id="feito"></div>
+            <div class="replay__marcas" id="marcas"></div>
+            <input
+              id="regua"
+              type="range"
+              min="0"
+              max="1000"
+              value="0"
+              data-i18n-attr="aria-label:replay.ruler"
+            />
+          </div>
+          <div class="replay__tempo num" id="tempo">--:--</div>
+        </div>
+        <div class="replay__rodape">
+          <div class="replay__modo">
+            <div class="abas" role="group" data-i18n-attr="aria-label:replay.mode">
+              <button type="button" id="m-vivo" aria-pressed="true" data-i18n="replay.live">
+                Tempo real
+              </button>
+              <button type="button" id="m-replay" aria-pressed="false" data-i18n="replay.replay">
+                Replay
+              </button>
+            </div>
+          </div>
+          <div class="velocidade">
+            <div class="abas" role="group" id="vel" data-i18n-attr="aria-label:replay.speed">
+              <button type="button" data-v="1" aria-pressed="true">1×</button>
+              <button type="button" data-v="4" aria-pressed="false">4×</button>
+              <button type="button" data-v="8" aria-pressed="false">8×</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="mapa-ctrl pos" role="group" data-i18n-attr="aria-label:map.controls">
+        <button type="button" id="z-mais" data-i18n-attr="aria-label:map.zoomIn"></button>
+        <button type="button" id="z-menos" data-i18n-attr="aria-label:map.zoomOut"></button>
+        <button type="button" id="z-foco" data-i18n-attr="aria-label:map.focus"></button>
+        <button
+          type="button"
+          id="legenda-btn"
+          aria-expanded="false"
+          aria-controls="legenda"
+          data-i18n-attr="aria-label:map.legend"
+        ></button>
+      </div>
+      <ul class="legenda chapa pos" id="legenda" hidden data-i18n-attr="aria-label:map.legend"></ul>
+
+      <div class="banner chapa" id="banner" role="alert" hidden>
+        <span id="banner-ico"></span>
+        <div>
+          <b data-i18n="conn.lostTitle">Sem conexão com o servidor.</b>
+          <span class="micro" data-i18n="conn.lostBody"></span>
+        </div>
+        <button class="btn btn--pequeno" id="reconectar" type="button" data-i18n="conn.retry">
+          Tentar de novo
+        </button>
+      </div>
+    </main>
+    <script src="vendor/maplibre-gl.js"></script>
+    <script type="module" src="js/board/main.js"></script>
+  </body>
+</html>

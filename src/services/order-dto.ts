@@ -1,0 +1,177 @@
+import { and, eq, sql } from 'drizzle-orm';
+import { REGIONS, type RegionId } from '../domain/city';
+import { haversineM, planRoute, progressOnRoute, routeLengthM, type LatLng } from '../domain/geo';
+import {
+  etaMinutes,
+  minutesLate,
+  shownStatus,
+  type StoredStatus,
+  type Vehicle,
+} from '../domain/orders';
+import type { AppDb } from '../db/client';
+import { couriers, orderEvents, orders, payments, positions, stores } from '../db/schema';
+import { toPaymentDto } from '../payments/dto';
+
+type OrderRow = typeof orders.$inferSelect;
+type CourierRow = typeof couriers.$inferSelect;
+type StoreRow = typeof stores.$inferSelect;
+
+export interface BusinessContext {
+  stores: Map<string, StoreRow>;
+  couriers: Map<string, CourierRow>;
+  /** Approved payments per order: the part of the fee already paid. */
+  paid: Map<string, number>;
+}
+
+export async function loadContext(db: AppDb, businessId: string): Promise<BusinessContext> {
+  const [storeRows, courierRows, paidRows] = await Promise.all([
+    db.select().from(stores).where(eq(stores.businessId, businessId)).all(),
+    db.select().from(couriers).where(eq(couriers.businessId, businessId)).all(),
+    db
+      .select({ orderId: payments.orderId, total: sql<number>`sum(${payments.amountCents})` })
+      .from(payments)
+      .where(and(eq(payments.businessId, businessId), eq(payments.status, 'approved')))
+      .groupBy(payments.orderId)
+      .all(),
+  ]);
+  return {
+    stores: new Map(storeRows.map((s) => [s.id, s])),
+    couriers: new Map(courierRows.map((c) => [c.id, c])),
+    paid: new Map(
+      paidRows
+        .filter((r): r is { orderId: string; total: number } => r.orderId !== null)
+        .map((r) => [r.orderId, r.total]),
+    ),
+  };
+}
+
+export const label = (number: number): string => `R-${number}`;
+
+export function courierPoint(courier: CourierRow | undefined): (LatLng & { at: number }) | null {
+  if (
+    !courier ||
+    courier.lastLat === null ||
+    courier.lastLng === null ||
+    courier.lastSeenAt === null
+  )
+    return null;
+  return { lat: courier.lastLat, lng: courier.lastLng, at: courier.lastSeenAt };
+}
+
+export function routeOf(order: OrderRow, store: StoreRow): LatLng[] {
+  return planRoute({ lat: store.lat, lng: store.lng }, { lat: order.destLat, lng: order.destLng });
+}
+
+function remainingM(order: OrderRow, route: LatLng[], point: LatLng | null): number {
+  const total = routeLengthM(route);
+  if (!point) return total;
+  if (order.status === 'picked_up') return total * (1 - progressOnRoute(route, point));
+  return haversineM(point, route[0] as LatLng) + total;
+}
+
+export function toCourierDto(c: CourierRow) {
+  return {
+    id: c.id,
+    name: c.name,
+    firstName: c.name.split(' ')[0] ?? c.name,
+    phone: c.phone,
+    vehicle: c.vehicle as Vehicle,
+    state: c.state,
+    sharing: c.sharing,
+    sharingChangedAt: c.sharingChangedAt,
+    battery: c.battery,
+    lastSeenAt: c.lastSeenAt,
+    position: courierPoint(c),
+    consentedAt: c.consentedAt,
+    inviteExpiresAt: c.inviteExpiresAt,
+    photoUrl: c.photoData ? `/api/couriers/${c.id}/photo?v=${c.photoUpdatedAt ?? 0}` : null,
+  };
+}
+
+/** Dispatcher-facing order: stored facts plus everything derived at read time (late, route, progress, ETA). */
+export function toOrderDto(order: OrderRow, ctx: BusinessContext, now: number) {
+  const store = ctx.stores.get(order.storeId);
+  if (!store) throw new Error(`order ${order.id} points to a missing store`);
+  const courier = order.courierId ? ctx.couriers.get(order.courierId) : undefined;
+  const route = routeOf(order, store);
+  const status = order.status as StoredStatus;
+  const point = status === 'assigned' || status === 'picked_up' ? courierPoint(courier) : null;
+  const done = status === 'delivered';
+  const progress = done ? 1 : status === 'picked_up' && point ? progressOnRoute(route, point) : 0;
+  const live = status === 'assigned' || status === 'picked_up';
+  return {
+    id: order.id,
+    number: order.number,
+    label: label(order.number),
+    status: shownStatus(status, order.dueAt, now),
+    storedStatus: status,
+    customer: order.customer,
+    customerPhone: order.customerPhone,
+    address: order.address,
+    region: order.region,
+    regionName: REGIONS[order.region as RegionId]?.name ?? order.region,
+    note: order.note,
+    store: { id: store.id, name: store.name, lat: store.lat, lng: store.lng },
+    dest: { lat: order.destLat, lng: order.destLng },
+    route,
+    courier: courier ? toCourierDto(courier) : null,
+    position: point,
+    progress,
+    paidCents: ctx.paid.get(order.id) ?? 0,
+    etaMin:
+      live && courier
+        ? etaMinutes(remainingM(order, route, point), courier.vehicle as Vehicle)
+        : null,
+    lateMin: minutesLate(status, order.dueAt, now),
+    locked: order.codeAttempts >= 3,
+    createdAt: order.createdAt,
+    dueAt: order.dueAt,
+    assignedAt: order.assignedAt,
+    pickedUpAt: order.pickedUpAt,
+    deliveredAt: order.deliveredAt,
+    canceledAt: order.canceledAt,
+  };
+}
+
+export type OrderDto = ReturnType<typeof toOrderDto>;
+
+/** Detail adds the timeline, the recorded trail and the receipt data. */
+export async function toOrderDetail(db: AppDb, order: OrderRow, ctx: BusinessContext, now: number) {
+  const [events, trail] = await Promise.all([
+    db
+      .select()
+      .from(orderEvents)
+      .where(eq(orderEvents.orderId, order.id))
+      .orderBy(orderEvents.at)
+      .all(),
+    db
+      .select()
+      .from(positions)
+      .where(eq(positions.orderId, order.id))
+      .orderBy(positions.at)
+      .limit(2000)
+      .all(),
+  ]);
+  const base = toOrderDto(order, ctx, now);
+  const enRoute =
+    trail.find((p) => order.pickedUpAt !== null && p.at >= order.pickedUpAt)?.at ??
+    order.pickedUpAt;
+  const charges = await db
+    .select()
+    .from(payments)
+    .where(eq(payments.orderId, order.id))
+    .orderBy(payments.createdAt)
+    .all();
+  return {
+    ...base,
+    events: events.map((e) => ({ type: e.type, at: e.at, detail: e.detail })),
+    trail: trail.map((p) => ({ lat: p.lat, lng: p.lng, at: p.at })),
+    enRouteAt: enRoute,
+    receivedBy: order.receivedBy,
+    distanceM: order.distanceM,
+    payments: charges.map(toPaymentDto),
+    durationMin: order.deliveredAt
+      ? Math.max(1, Math.round((order.deliveredAt - order.createdAt) / 60_000))
+      : null,
+  };
+}

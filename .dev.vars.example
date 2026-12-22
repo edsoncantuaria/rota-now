@@ -1,0 +1,36 @@
+# Copy to .dev.vars (git-ignored) for `wrangler dev`; in production use `wrangler secret put <NAME>`.
+# Only the variable NAMES live here — fill the values in your local copy.
+APP_URL=
+POSITION_RETENTION_DAYS=
+# Attempts per window on login/register/forgot (default 5). Raise behind shared NATs.
+AUTH_LIMITS_MAX=
+# Map tiles drawn under the pins (raster). Must honor the provider's usage policy;
+# for production traffic self-host or use a paid provider (see README "Configuration").
+MAP_TILE_URL=
+MAP_TILE_ATTRIBUTION=
+# Where the map grid is anchored (defaults to the demo city).
+MAP_ORIGIN_LAT=
+MAP_ORIGIN_LNG=
+# Address search: nominatim (default) | photon | mapbox. GEOCODE_CONTACT identifies your deployment.
+GEOCODE_PROVIDER=
+GEOCODE_URL=
+GEOCODE_TOKEN=
+GEOCODE_CONTACT=
+# Password-reset e-mail goes straight through SMTP. Without these the /forgot route answers 503.
+SMTP_HOST=
+SMTP_PORT=
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=
+# Payments: PAYMENT_PROVIDER = mercadopago | stripe. Fees are integer cents.
+PAYMENT_PROVIDER=
+DELIVERY_FEE_CENTS=
+SUBSCRIPTION_PRICE_CENTS=
+CURRENCY=
+MERCADOPAGO_ACCESS_TOKEN=
+MERCADOPAGO_API_URL=
+MERCADOPAGO_WEBHOOK_SECRET=
+STRIPE_SECRET_KEY=
+STRIPE_API_URL=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_SUBSCRIPTION_PRICE_ID=
