@@ -7,9 +7,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Rodek</string>
+	<string>RotaNow Courier</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Camera is used to scan the pairing QR code and capture delivery photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Photo library is used to attach occurrence photos.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Rodek sends your position to dispatch only between pickup and delivery.</string>
+	<string>RotaNow Courier uses location only while a route is active and sharing is on.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
@@ -21,7 +25,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>ronda_courier</string>
+	<string>RotaNow Courier</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

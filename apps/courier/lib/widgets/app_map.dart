@@ -1,0 +1,453 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../core/geo.dart';
+import '../core/theme.dart';
+import '../models/models.dart';
+
+/// Tile servers: CARTO basemaps over OpenStreetMap data, light and dark for the theme.
+abstract final class AppTiles {
+  static const lightUrl = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
+  static const darkUrl = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png';
+  static const subdomains = ['a', 'b', 'c', 'd'];
+  static const attribution = '© OpenStreetMap contributors · CARTO';
+
+  static NetworkTileProvider? _provider;
+
+  /// Configures flutter_map's built-in disk cache (about 160 MB, 30-day freshness).
+  static void initCache() {
+    BuiltInMapCachingProvider.getOrCreateInstance(
+      maxCacheSize: 160 * 1024 * 1024,
+      overrideFreshAge: const Duration(days: 30),
+    );
+  }
+
+  static TileProvider provider() => _provider ??= NetworkTileProvider(
+    silenceExceptions: true,
+    attemptDecodeOfHttpErrorResponses: false,
+  );
+}
+
+enum MapStopKind { pickup, dropoff, single, start, end }
+
+class MapStopMarker {
+  const MapStopMarker({
+    required this.key,
+    required this.point,
+    required this.badge,
+    required this.kind,
+    this.label = '',
+    this.completed = false,
+    this.feasible = true,
+    this.reason = '',
+    this.selected = false,
+  });
+
+  final String key;
+  final GeoPoint point;
+  final String badge;
+  final MapStopKind kind;
+  final String label;
+  final bool completed;
+  final bool feasible;
+  final String reason;
+  final bool selected;
+}
+
+LatLng _latLng(GeoPoint point) => LatLng(point.lat, point.lng);
+
+/// Real street map (flutter_map) with numbered stops, route polyline, geofence and courier position.
+class CourierMap extends StatefulWidget {
+  const CourierMap({
+    super.key,
+    this.stops = const [],
+    this.polyline = const [],
+    this.courierPosition,
+    this.geofenceCenters = const [],
+    this.geofenceRadiusM = 80,
+    this.initialCenter,
+    this.initialZoom = 14,
+    this.fitKey,
+    this.onTap,
+    this.enableTiles = true,
+    this.tileProvider,
+    this.showAttribution = true,
+    this.attributionAlignment = Alignment.bottomRight,
+    this.followCourier = false,
+  });
+
+  final List<MapStopMarker> stops;
+  final List<GeoPoint> polyline;
+  final GeoPoint? courierPosition;
+  final List<GeoPoint> geofenceCenters;
+  final double geofenceRadiusM;
+  final GeoPoint? initialCenter;
+  final double initialZoom;
+  final Object? fitKey;
+  final ValueChanged<GeoPoint>? onTap;
+  final bool enableTiles;
+  final TileProvider? tileProvider;
+  final bool showAttribution;
+  final Alignment attributionAlignment;
+  final bool followCourier;
+
+  @override
+  State<CourierMap> createState() => _CourierMapState();
+}
+
+class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateMixin {
+  final MapController _map = MapController();
+  late final AnimationController _motion;
+  GeoPoint? _from;
+  GeoPoint? _to;
+
+  @override
+  void initState() {
+    super.initState();
+    _motion = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..addListener(() => setState(() {}));
+    _from = widget.courierPosition;
+    _to = widget.courierPosition;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _fitToContent(force: true));
+  }
+
+  @override
+  void didUpdateWidget(covariant CourierMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.courierPosition != widget.courierPosition) {
+      final next = widget.courierPosition;
+      if (next == null) {
+        _from = null;
+        _to = null;
+        _motion.stop();
+      } else {
+        final reduced = AppMotion.reduced(context);
+        if (reduced || _to == null) {
+          _motion.stop();
+          _from = next;
+          _to = next;
+        } else {
+          _from = _currentPosition();
+          _to = next;
+          _motion.forward(from: 0);
+        }
+        if (widget.followCourier) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _map.move(_latLng(next), _map.camera.zoom);
+          });
+        }
+      }
+    }
+    if (oldWidget.fitKey != widget.fitKey && widget.fitKey != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _fitToContent(force: true));
+    }
+  }
+
+  GeoPoint? _currentPosition() {
+    final from = _from;
+    final to = _to;
+    if (from == null || to == null) return null;
+    final t = Curves.easeOutCubic.transform(_motion.value);
+    return interpolatePoint(from, to, t);
+  }
+
+  void _fitToContent({bool force = false}) {
+    if (!mounted) return;
+    final points = <LatLng>[
+      for (final stop in widget.stops) _latLng(stop.point),
+      for (final point in widget.polyline) _latLng(point),
+      if (widget.courierPosition != null) _latLng(widget.courierPosition!),
+    ];
+    if (points.isEmpty) {
+      final center = widget.initialCenter;
+      if (center != null) _map.move(_latLng(center), widget.initialZoom);
+      return;
+    }
+    if (points.length == 1) {
+      _map.move(points.first, widget.initialZoom + 1);
+      return;
+    }
+    _map.fitCamera(
+      CameraFit.coordinates(
+        coordinates: points,
+        padding: const EdgeInsets.fromLTRB(44, 72, 44, 120),
+        maxZoom: 16.5,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    _map.dispose();
+    super.dispose();
+  }
+
+  Marker _stopMarker(MapStopMarker stop, BuildContext context) {
+    final palette = context.palette;
+    Color background;
+    Color foreground;
+    BorderRadius radius;
+    switch (stop.kind) {
+      case MapStopKind.pickup:
+        background = stop.feasible ? palette.route : palette.danger;
+        foreground = palette.routeInk;
+        radius = BorderRadius.circular(4);
+      case MapStopKind.dropoff:
+        background = stop.feasible ? palette.route : palette.danger;
+        foreground = palette.routeInk;
+        radius = BorderRadius.circular(999);
+      case MapStopKind.single:
+        background = stop.feasible ? palette.select : palette.danger;
+        foreground = Colors.white;
+        radius = BorderRadius.circular(999);
+      case MapStopKind.start:
+      case MapStopKind.end:
+        background = palette.ink;
+        foreground = palette.paper;
+        radius = BorderRadius.circular(999);
+    }
+    if (stop.completed) {
+      background = palette.sheet;
+      foreground = palette.ink;
+    }
+    return Marker(
+      key: ValueKey('map-stop-${stop.key}'),
+      point: _latLng(stop.point),
+      width: 38,
+      height: 38,
+      child: Semantics(
+        label: stop.label.isEmpty ? stop.badge : '${stop.badge} ${stop.label}',
+        button: stop.selected,
+        child: Container(
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: radius,
+            border: Border.all(
+              color: stop.selected ? palette.select : palette.sheet,
+              width: stop.selected ? 3 : 2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: palette.ink.withValues(alpha: 0.22),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: stop.completed
+              ? Icon(Icons.check, size: 16, color: foreground)
+              : Text(
+                  stop.badge,
+                  style: AppText.monoStyle(context, size: 11, weight: FontWeight.w700, color: foreground),
+                ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final dark = context.isDark;
+    final animated = _currentPosition();
+    final center = widget.initialCenter ?? widget.courierPosition ?? widget.stops.firstOrNull?.point;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        FlutterMap(
+          mapController: _map,
+          options: MapOptions(
+            initialCenter: _latLng(center ?? const GeoPoint(-22.9068, -43.1729)),
+            initialZoom: widget.initialZoom,
+            minZoom: 3,
+            maxZoom: 19,
+            backgroundColor: palette.mapBackground,
+            interactionOptions: const InteractionOptions(
+              flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+            ),
+            onTap: widget.onTap == null
+                ? null
+                : (tapPosition, latLng) => widget.onTap!(GeoPoint(latLng.latitude, latLng.longitude)),
+          ),
+          children: [
+            if (widget.enableTiles)
+              TileLayer(
+                urlTemplate: dark ? AppTiles.darkUrl : AppTiles.lightUrl,
+                subdomains: AppTiles.subdomains,
+                userAgentPackageName: 'br.com.edsondev.rotanow_courier',
+                tileProvider: widget.tileProvider ?? AppTiles.provider(),
+                maxZoom: 19,
+                keepBuffer: 2,
+              ),
+            if (widget.geofenceCenters.isNotEmpty)
+              CircleLayer(
+                circles: [
+                  for (final point in widget.geofenceCenters)
+                    CircleMarker(
+                      point: _latLng(point),
+                      radius: widget.geofenceRadiusM,
+                      useRadiusInMeter: true,
+                      color: palette.route.withValues(alpha: dark ? 0.16 : 0.10),
+                      borderColor: palette.route.withValues(alpha: 0.75),
+                      borderStrokeWidth: 1.5,
+                    ),
+                ],
+              ),
+            if (widget.polyline.length >= 2)
+              PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: [for (final point in widget.polyline) _latLng(point)],
+                    strokeWidth: 4.5,
+                    color: palette.route,
+                    borderColor: palette.sheet,
+                    borderStrokeWidth: 2,
+                    strokeCap: StrokeCap.round,
+                    strokeJoin: StrokeJoin.round,
+                  ),
+                ],
+              ),
+            if (widget.stops.isNotEmpty)
+              MarkerLayer(
+                markers: [for (final stop in widget.stops) _stopMarker(stop, context)],
+              ),
+            if (animated != null)
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    key: const ValueKey('map-courier'),
+                    point: _latLng(animated),
+                    width: 44,
+                    height: 44,
+                    child: Semantics(
+                      label: 'Courier position',
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: palette.sheet,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: palette.route, width: 3),
+                          boxShadow: [
+                            BoxShadow(
+                              color: palette.ink.withValues(alpha: 0.28),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: Icon(Icons.navigation, size: 19, color: palette.route),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+        if (widget.showAttribution)
+          Positioned(
+            left: widget.attributionAlignment.x < 0 ? 6 : null,
+            right: widget.attributionAlignment.x > 0 ? 6 : null,
+            top: widget.attributionAlignment.y < 0 ? 6 : null,
+            bottom: widget.attributionAlignment.y > 0 ? 6 : null,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.sheet.withValues(alpha: 0.9),
+                borderRadius: BorderRadius.circular(AppText.radius),
+                border: Border.all(color: palette.line, width: AppText.hairline),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                child: Text(
+                  AppTiles.attribution,
+                  key: const Key('mapAttribution'),
+                  style: TextStyle(
+                    fontFamily: AppText.body,
+                    fontSize: 9.5,
+                    color: palette.soft,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Small inline legend badge used in map sheets.
+class MapStripesPainter extends CustomPainter {
+  const MapStripesPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    for (var x = 0.0; x < size.width; x += 6) {
+      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant MapStripesPainter oldDelegate) => oldDelegate.color != color;
+}
+
+/// Placeholder painter kept for the map load state; draws the paper grid.
+class MapBackdropPainter extends CustomPainter {
+  const MapBackdropPainter({required this.line, required this.background});
+
+  final Color line;
+  final Color background;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = background);
+    final paint = Paint()
+      ..color = line
+      ..strokeWidth = 1;
+    for (var x = 0.0; x < size.width; x += 32) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+    for (var y = 0.0; y < size.height; y += 32) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant MapBackdropPainter oldDelegate) =>
+      oldDelegate.line != line || oldDelegate.background != background;
+}
+
+ImageProvider transparentTile() {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.drawRect(const Rect.fromLTWH(0, 0, 1, 1), Paint()..color = const Color(0x00000000));
+  final picture = recorder.endRecording();
+  return _OnePixelImageProvider(picture);
+}
+
+class _OnePixelImageProvider extends ImageProvider<_OnePixelImageProvider> {
+  _OnePixelImageProvider(this.picture);
+
+  final ui.Picture picture;
+
+  @override
+  Future<_OnePixelImageProvider> obtainKey(ImageConfiguration configuration) async => this;
+
+  @override
+  ImageStreamCompleter loadImage(_OnePixelImageProvider key, ImageDecoderCallback decode) {
+    return OneFrameImageStreamCompleter(
+      picture.toImage(1, 1).then((image) => ImageInfo(image: image)),
+    );
+  }
+}

@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "br.com.edsondev.ronda_courier"
+    namespace = "br.com.edsondev.rotanow_courier"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -14,7 +14,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "br.com.edsondev.ronda_courier"
+        applicationId = "br.com.edsondev.rotanow_courier"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

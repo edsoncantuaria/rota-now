@@ -1,0 +1,317 @@
+import 'package:flutter/material.dart';
+
+import '../app_scope.dart';
+import '../core/geo.dart';
+import '../core/i18n.dart';
+import '../core/theme.dart';
+import '../models/models.dart';
+import '../state/courier_controller.dart';
+import '../widgets/common.dart';
+import 'pod_screen.dart';
+import 'issue_screen.dart';
+import 'chat_screen.dart';
+
+/// Full order details and every action available for its current status.
+class OrderSheet extends StatefulWidget {
+  const OrderSheet({super.key, required this.orderId});
+
+  final String orderId;
+
+  @override
+  State<OrderSheet> createState() => _OrderSheetState();
+}
+
+class _OrderSheetState extends State<OrderSheet> {
+  bool _busy = false;
+
+  Future<void> _run(Future<ActionResult> Function(CourierOrder order) action, CourierOrder order) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final result = await action(order);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!result.ok) {
+      final t = AppStrings.of(context);
+      showSnack(context, t.errorText(result.error));
+    } else if (result.queued) {
+      final t = AppStrings.of(context);
+      showSnack(context, t('offline.body'));
+    }
+  }
+
+  Future<void> _openPod(CourierOrder order) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => PodScreen(orderId: order.id)),
+    );
+  }
+
+  Future<void> _openIssue(CourierOrder order, {required bool fail}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => IssueScreen(orderId: order.id, failDelivery: fail)),
+    );
+  }
+
+  Future<void> _openChat(CourierOrder order) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => ChatScreen(orderId: order.id, orderLabel: order.label)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = AppScope.of(context).controller;
+    final t = AppStrings.of(context);
+    final palette = context.palette;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final raw = controller.home?.orderById(widget.orderId);
+        if (raw == null) {
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(t('route.noRouteTitle'), style: AppText.displayStyle(context, size: 18)),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(t('common.close')),
+                ),
+              ],
+            ),
+          );
+        }
+        final order = controller.statusView(raw);
+        final status = order.status;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Eyebrow(t('route.order')),
+                          Text(order.label, style: AppText.displayStyle(context, size: 22)),
+                        ],
+                      ),
+                    ),
+                    StatusPill(label: t('status.$status'), color: palette.route),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                      tooltip: t('common.close'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SheetPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _InfoRow(label: t('route.customer'), value: order.customer),
+                      _InfoRow(label: t('route.address'), value: order.address),
+                      if (order.note.trim().isNotEmpty)
+                        _InfoRow(label: t('route.note'), value: order.note),
+                      _InfoRow(label: t('route.store'), value: order.storeName),
+                      if (order.dueAt != null)
+                        _InfoRow(
+                          label: t('route.due'),
+                          value: formatDateTime(order.dueAt!),
+                          mono: true,
+                        ),
+                      if (order.attemptsLeft <= 0)
+                        Text(
+                          t('pod.locked'),
+                          style: AppText.bodyStyle(context, size: 12, color: palette.danger),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (!order.done) ...[
+                  _primaryAction(order, status, controller),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: order.customerPhone.isEmpty
+                              ? null
+                              : () async {
+                                  final ok = await controller.launcher.openDial(order.customerPhone);
+                                  if (!ok && context.mounted) {
+                                    showSnack(context, t('route.callFailed'));
+                                  }
+                                },
+                          icon: const Icon(Icons.call_outlined, size: 18),
+                          label: Text(t('route.call')),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => openExternalNavigation(context, controller, order.dest),
+                          icon: const Icon(Icons.navigation_outlined, size: 18),
+                          label: Text(t('route.navigate')),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _openChat(order),
+                          icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                          label: Text(t('route.chat')),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 22),
+                  OutlinedButton.icon(
+                    key: const Key('reportIssueButton'),
+                    onPressed: () => _openIssue(order, fail: false),
+                    icon: const Icon(Icons.report_problem_outlined, size: 18),
+                    label: Text(t('route.problem')),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    key: const Key('failDeliveryButton'),
+                    onPressed: () => _openIssue(order, fail: true),
+                    icon: const Icon(Icons.cancel_outlined, size: 18),
+                    label: Text(t('route.fail')),
+                    style: OutlinedButton.styleFrom(foregroundColor: palette.danger),
+                  ),
+                ] else
+                  NoticeCard(
+                    tone: status == 'delivered' ? NoticeTone.success : NoticeTone.info,
+                    message: t('status.$status'),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _primaryAction(CourierOrder order, String status, CourierController controller) {
+    final t = AppStrings.of(context);
+    switch (status) {
+      case 'assigned':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LoadingButton(
+              key: const Key('actionStartPickup'),
+              label: t('route.enRoutePickup'),
+              icon: Icons.directions_bike,
+              busy: _busy,
+              onPressed: () => _run(controller.startToPickup, order),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const Key('actionPickup'),
+              onPressed: _busy ? null : () => _run(controller.confirmPickup, order),
+              child: Text(t('route.picked')),
+            ),
+          ],
+        );
+      case 'en_route_pickup':
+        return LoadingButton(
+          key: const Key('actionPickup'),
+          label: t('route.picked'),
+          icon: Icons.inventory_2_outlined,
+          busy: _busy,
+          onPressed: () => _run(controller.confirmPickup, order),
+        );
+      case 'picked_up':
+        return LoadingButton(
+          key: const Key('actionStartDropoff'),
+          label: t('route.enRouteDropoff'),
+          icon: Icons.delivery_dining,
+          busy: _busy,
+          onPressed: () => _run(controller.startDelivery, order),
+        );
+      case 'en_route_dropoff':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LoadingButton(
+              key: const Key('actionArrive'),
+              label: t('route.arrived'),
+              icon: Icons.place_outlined,
+              busy: _busy,
+              onPressed: () => _run(controller.confirmArrival, order),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('actionPod'),
+              onPressed: _busy ? null : () => _openPod(order),
+              icon: const Icon(Icons.assignment_turned_in_outlined, size: 18),
+              label: Text(t('route.deliver')),
+            ),
+          ],
+        );
+      case 'arrived':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LoadingButton(
+              key: const Key('actionPod'),
+              label: t('route.deliver'),
+              icon: Icons.assignment_turned_in_outlined,
+              busy: _busy,
+              onPressed: () => _openPod(order),
+            ),
+          ],
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.label, required this.value, this.mono = false});
+
+  final String label;
+  final String value;
+  final bool mono;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Eyebrow(label),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: mono
+                ? AppText.monoStyle(context, size: 13, weight: FontWeight.w600)
+                : AppText.bodyStyle(context, size: 14, color: palette.ink),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> showOrderSheet(BuildContext context, String orderId) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (_) => OrderSheet(orderId: orderId),
+);

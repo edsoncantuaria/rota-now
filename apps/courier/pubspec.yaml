@@ -1,5 +1,5 @@
-name: ronda_courier
-description: "Rodek courier app: one delivery at a time, consent-gated location, offline queue."
+name: rotanow_courier
+description: "RotaNow Courier: pairing, real map, offline queue, POD, chat and route planner."
 publish_to: 'none'
 
 version: 1.0.0+1
@@ -13,25 +13,55 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
+  battery_plus: ^7.1.2
+  flutter_map: ^8.4.0
+  flutter_secure_storage: ^11.2.0
   geolocator: ^14.2.0
   http: ^1.7.0
+  image: ^4.13.1
+  image_picker: ^1.2.4
+  latlong2: ^0.10.1
+  mobile_scanner: ^7.5.1
+  path: ^1.9.1
+  path_provider: ^2.1.7
   shared_preferences: ^2.5.6
-  flutter_secure_storage: ^11.2.0
+  sqflite: ^2.4.8
   url_launcher: ^6.3.3
   uuid: ^4.7.0
-  battery_plus: ^7.1.2
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
   flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.8
 
 flutter:
   uses-material-design: true
   fonts:
-    - family: Geologica
+    - family: InstrumentSans
       fonts:
-        - asset: assets/fonts/Geologica-Regular.ttf
-        - asset: assets/fonts/Geologica-SemiBold.ttf
+        - asset: assets/fonts/InstrumentSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/InstrumentSans-SemiBold.ttf
           weight: 600
+        - asset: assets/fonts/InstrumentSans-Bold.ttf
+          weight: 700
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/JetBrainsMono-Bold.ttf
+          weight: 700

@@ -1,46 +1,51 @@
-# Rodek courier app
+# RotaNow Courier
 
-Flutter client for the courier: invite code, consent, one delivery at a time, location only between
-pickup and delivery, and an offline queue. The wire protocol is in
-[docs/protocol.md](../../docs/protocol.md) and the data rules in [docs/privacy.md](../../docs/privacy.md).
+App Flutter do entregador do RotaNow (`rotanow_courier`, nome exibido **RotaNow Courier**).
 
-## Run against a local server
+## Recursos
+
+- Pareamento por QR Code (`mobile_scanner`) ou código de 8 caracteres, com termo de consentimento de localização e token do aparelho no armazenamento seguro.
+- Mapa real vetorial/raster com `flutter_map` + tiles CARTO/OpenStreetMap (claro e escuro conforme o tema), polyline da rota por ruas, paradas numeradas, geofence e posição do entregador interpolada. Cache de tiles em disco do próprio `flutter_map` (cerca de 160 MB, validade de 30 dias).
+- WebSocket no canal `courier` do LiveHub com reconexão por backoff exponencial (1 s → 30 s), ping periódico e fallback de polling a cada 8 s.
+- Fila offline em SQLite (`sqflite`) idempotente por `clientMutationId` para posições GPS e todas as ações (transições, POD, ocorrência, chat, ack de rota, compartilhamento), com sincronização automática e indicador de pendências.
+- Fluxo de entrega com paradas na ordem otimizada, mapa em tela cheia, navegação externa (Google Maps/Waze), geofence local com aviso e eventos, e regras de privacidade do GPS (só envia com rota ativa e compartilhamento ligado; pausar descarta posições na fila).
+- Rota enviada pelo despacho com cartão "Nova rota recebida", aceite e início.
+- Route Planner integrado ao mapa (ponto A, retorno ao A ou ponto B, pares coleta → entrega e paradas avulsas por endereço ou no mapa, modo simples e janelas de horário) chamando `POST /api/courier/route/plan`, com timeline (ETA, espera, margem, inviabilidade) e navegação parada a parada.
+- POD completo: foto (`image_picker`, convertida para JPEG dentro do limite), assinatura com o dedo (`CustomPainter` → PNG), PIN de 4 dígitos, recebedor e carimbo de GPS/hora; falha de entrega com ocorrência.
+- Chat em tempo real com o despacho (turno e por pedido) e ocorrências com motivo, nota e foto.
+- Tema claro e escuro com os tokens do RotaNow Web; fontes Instrument Sans, Inter e JetBrains Mono empacotadas; EN (padrão), pt-BR e es com seletor.
+
+## Rodar contra um servidor local
 
 ```sh
-# repository root
+# na raiz do repositório
 npm ci
 npm run db:migrate:local
 npm run dev            # http://localhost:8861
 
-# this folder
+# em apps/courier
 flutter pub get
-flutter run --dart-define=RODEK_API=http://10.0.2.2:8861   # Android emulator
+flutter run --dart-define=ROTANOW_API=http://10.0.2.2:8861   # emulador Android
 ```
 
-On a physical phone, replace the address with one the phone can reach. Plain HTTP is accepted only
-by debug builds. The invite code comes from the dispatch panel, under Team.
+Em aparelho físico, use um endereço acessível pelo aparelho. O endereço do servidor também pode ser alterado na tela de pareamento e vem no QR gerado pelo despacho (`rotanow://pair?code=...&server=...`). HTTP sem TLS é aceito apenas em builds de debug.
 
-## Checks
+## Verificação
 
 ```sh
 flutter analyze
-flutter test           # fakes only: no GPS, no network, no map tiles
-flutter build apk --debug
+flutter test          # fakes de API, mapa, câmera, GPS e armazenamento
+flutter build apk --release --no-tree-shake-icons
 ```
 
-## Permissions
+O APK local de release usa a assinatura debug do template. Uma publicação em loja exige keystore próprio.
 
-| Permission | Why |
+## Permissões Android
+
+| Permissão | Uso |
 | --- | --- |
-| Location while in use (fine and coarse) | send the position during an accepted delivery |
-| Foreground service (location) | keep that delivery tracked with the screen off, with a visible notification |
-| Notifications | show the foreground service notification |
-
-The app never asks for "Allow all the time". Stopping the share, delivering or signing out ends the
-location stream. iOS declares the same use in `Info.plist`.
-
-## Not covered
-
-- Release signing uses the debug keys. A store release needs its own keystore.
-- iOS is configured but has not been built or run on a device.
-- Battery drain has not been measured on real hardware.
+| Internet | API e WebSocket |
+| Localização precisa/aproximada | posição durante rota ativa e geofence |
+| Câmera | leitura do QR de pareamento e fotos de POD/ocorrência |
+| Serviço em primeiro plano (localização) | manter a rota rastreada com a tela desligada, com notificação visível |
+| Notificações | notificação do serviço em primeiro plano |

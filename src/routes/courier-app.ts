@@ -10,6 +10,7 @@ import {
   planAckInput,
   podInput,
   positionsInput,
+  routePlanInput,
   sharingInput,
 } from '../domain/validation';
 import { getDb } from '../db/client';
@@ -30,7 +31,8 @@ import { courierView } from '../services/courier-view';
 import { mutationIdFrom, withIdempotency } from '../services/idempotency';
 import { createOccurrence } from '../services/occurrences';
 import { recordEvent, transitionOrder } from '../services/orders';
-import { acknowledgePlan, courierAssignedPlan } from '../services/planning';
+import { acknowledgePlan, buildPlan, courierAssignedPlan } from '../services/planning';
+import { geocodeConfig, knownProvider, searchAddress } from '../services/geocode';
 import { submitPod } from '../services/pod';
 import { POSITION_LIMIT, ingestPositions } from '../services/positions';
 import { pushTrackingOrder } from '../services/tracking';
@@ -501,6 +503,41 @@ courierAppRoutes.get('/route/preview', async (c) => {
   const parsed = await routeFromQuery(c);
   if ('error' in parsed) return c.json({ error: parsed.error }, 400);
   return c.json(parsed.result);
+});
+
+/** The courier app plans its own route with the same PDPTW solver as the dispatcher. */
+courierAppRoutes.post('/route/plan', async (c) => {
+  const { courierId } = c.get('courier');
+  const body = await readBody(c, routePlanInput);
+  if ('response' in body) return body.response;
+  const db = getDb(c.env.DB);
+  const now = Date.now();
+  if (!(await allow(db, { key: `courier-plan:${courierId}`, max: 20, windowMs: 60_000 }, now)))
+    return c.json({ error: 'too_many_attempts' }, 429);
+  const computed = await buildPlan(c.env, { ...body.data, save: false }, now);
+  if (!computed.ok)
+    return c.json({ error: computed.error }, computed.error === 'geocode_failed' ? 502 : 400);
+  return c.json(computed.result);
+});
+
+courierAppRoutes.get('/geocode', async (c) => {
+  const { courierId } = c.get('courier');
+  const config = geocodeConfig(c.env);
+  if (!knownProvider(config.provider)) return c.json({ error: 'geocode_unconfigured' }, 503);
+  const query = (c.req.query('q') ?? '').trim();
+  if (query.length < 4 || query.length > 120) return c.json({ error: 'invalid_data' }, 400);
+  const db = getDb(c.env.DB);
+  if (
+    !(await allow(
+      db,
+      { key: `courier-geocode:${courierId}`, max: 30, windowMs: 60_000 },
+      Date.now(),
+    ))
+  )
+    return c.json({ error: 'too_many_attempts' }, 429);
+  const results = await searchAddress(config, query);
+  if (results === null) return c.json({ error: 'geocode_failed' }, 502);
+  return c.json({ results });
 });
 
 courierAppRoutes.get('/live', (c) => {

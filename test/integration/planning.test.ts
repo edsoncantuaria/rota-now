@@ -335,4 +335,44 @@ describe('routing, optimization and PDPTW plan', () => {
       await down.dispose();
     }
   });
+
+  it('plans a route and validates geocode for the courier device token', async () => {
+    const account = await signUp(t);
+    const courier = await newCourier(t, account, 'Planner Courier');
+    const res = await call(t, 'POST', '/api/courier/route/plan', {
+      token: courier.token,
+      body: {
+        start: { ...START, label: 'Início' },
+        items: [{ id: 'p1', pickup: PAIR_A.pickup, dropoff: PAIR_A.dropoff }],
+        singles: [{ type: 'dropoff', lat: -22.9035, lng: -43.172, label: 'Praça XV' }],
+        departureAt: Date.now(),
+        vehicle: 'moto',
+      },
+    });
+    expect(res.status).toBe(200);
+    const plan = res.json as unknown as {
+      source: string;
+      geometrySource: string;
+      stops: { type: string }[];
+      geometry: { type: string };
+    };
+    expect(plan.source).toBe('osrm');
+    expect(plan.geometrySource).toBe('osrm');
+    expect(plan.stops.length).toBe(5);
+    expect(plan.geometry.type).toBe('LineString');
+
+    const empty = await call(t, 'POST', '/api/courier/route/plan', {
+      token: courier.token,
+      body: { start: START, items: [], singles: [] },
+    });
+    expect(empty.status).toBe(400);
+    expect(
+      (
+        await call(t, 'GET', '/api/courier/geocode?q=ab', {
+          token: courier.token,
+        })
+      ).status,
+    ).toBe(400);
+    expect((await call(t, 'GET', '/api/courier/geocode?q=ab')).status).toBe(401);
+  });
 });

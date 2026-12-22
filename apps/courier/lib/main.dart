@@ -1,55 +1,41 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'api.dart';
-import 'controller.dart';
-import 'i18n.dart';
-import 'location.dart';
-import 'queue.dart';
-import 'screens/home_page.dart';
-import 'storage.dart';
-import 'theme.dart';
+import 'app.dart';
+import 'data/api.dart';
+import 'data/local_store.dart';
+import 'data/location.dart';
+import 'data/prefs.dart';
+import 'data/secure_store.dart';
+import 'realtime/live_channel.dart';
+import 'state/app_settings.dart';
+import 'state/courier_controller.dart';
+import 'state/planner_controller.dart';
+import 'widgets/app_map.dart';
 
-/// Server address: `--dart-define=RODEK_API=https://…`. The default reaches a
-/// `npm run dev` server from the Android emulator.
-const apiUrl = String.fromEnvironment(
-  'RODEK_API',
-  defaultValue: 'http://10.0.2.2:8861',
-);
-
-void main() {
-  runApp(
-    RodekApp(
-      CourierController(
-        api: RodekApi(apiUrl),
-        queue: PointQueue(PrefsQueueStorage()),
-        tokens: SecureTokenStore(),
-        location: DeviceLocation(),
-      ),
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  AppTiles.initCache();
+  final prefs = await PrefsStore.open();
+  final api = CourierApi(baseUrl: prefs.serverUrl);
+  final store = SqliteLocalStore();
+  final controller = CourierController(
+    api: api,
+    store: store,
+    tokens: const SecureTokenStore(),
+    prefs: prefs,
+    location: DeviceLocation(),
+    live: WebSocketLiveChannel(
+      baseUrl: () => api.baseUrl,
+      token: () => api.token,
     ),
   );
-}
-
-class RodekApp extends StatelessWidget {
-  const RodekApp(
-    this.app, {
-    super.key,
-    this.locale,
-    this.pollEvery = const Duration(seconds: 8),
-  });
-
-  final CourierController app;
-  final Locale? locale;
-  final Duration pollEvery;
-
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Rodek',
-    debugShowCheckedModeBanner: false,
-    theme: rodekTheme(),
-    locale: locale,
-    supportedLocales: supportedLocales,
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    home: HomePage(app, pollEvery: pollEvery),
+  final planner = PlannerController(api: api);
+  final settings = AppSettingsController(prefs);
+  runApp(
+    RotaNowApp(
+      controller: controller,
+      planner: planner,
+      settings: settings,
+    ),
   );
 }

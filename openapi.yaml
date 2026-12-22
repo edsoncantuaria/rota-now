@@ -918,6 +918,38 @@ paths:
       responses:
         '200': { description: '{source, geometry, distanceM, durationS, steps}' }
         '400': { description: invalid_points }
+  /api/courier/route/plan:
+    post:
+      tags: [courier-app]
+      summary: Plan the courier's own route (PDPTW with optional time windows and road geometry)
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/RoutePlan' }
+      responses:
+        '200':
+          {
+            description: 'Plan with stops (eta, serviceStart, waitMs, marginMin, feasible, reason), legs and geometry',
+          }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '502': { description: geocode_failed }
+  /api/courier/geocode:
+    get:
+      tags: [courier-app]
+      summary: Address search for the courier route planner
+      security: [{ device: [] }]
+      parameters:
+        - {
+            name: q,
+            in: query,
+            required: true,
+            schema: { type: string, minLength: 4, maxLength: 120 },
+          }
+      responses:
+        '200': { description: '{results}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '502': { description: geocode_failed }
+        '503': { description: geocode_unconfigured }
   /api/courier/live:
     get:
       tags: [courier-app]
