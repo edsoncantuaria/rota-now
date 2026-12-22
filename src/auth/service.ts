@@ -1,6 +1,6 @@
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { gridPoint, STORE_CATALOG } from '../domain/city';
+import { STORE_CATALOG } from '../domain/city';
 import type { AppDb } from '../db/client';
 import { businesses, passwordResets, sessions, stores, users } from '../db/schema';
 import type { Env, SessionUser } from '../env';
@@ -73,7 +73,14 @@ export async function register(
   await db
     .insert(stores)
     .values(
-      STORE_CATALOG.map((s) => ({ id: newId(), businessId, name: s.name, ...gridPoint(s.at) })),
+      STORE_CATALOG.map((s) => ({
+        id: newId(),
+        businessId,
+        name: s.name,
+        address: s.address,
+        lat: s.lat,
+        lng: s.lng,
+      })),
     );
   return { token: await startSession(db, userId, now) };
 }
@@ -116,6 +123,7 @@ export async function sessionUser(
       businessId: users.businessId,
       name: users.name,
       email: users.email,
+      role: users.role,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -140,7 +148,7 @@ export async function requestReset(
     .values({ tokenHash: await sha256Hex(token), userId: user.id, expiresAt: now + RESET_TTL });
   return sendMail(env, {
     to: user.email,
-    subject: 'Reset your Rodek password / Redefina sua senha do Rodek',
+    subject: 'Reset your RotaNow password / Redefina sua senha do RotaNow',
     text: `Reset link (valid for 1 hour, single use) / Link de redefinição (vale por 1 hora, uso único):\n${env.APP_URL}/entrar.html?reset=${token}`,
   });
 }

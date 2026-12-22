@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
-  title: Rodek API
+  title: RotaNow API
   version: 1.0.0
   license: { name: MIT, identifier: MIT }
   description: >-
-    Dispatch board and courier app for last-mile delivery. Timestamps are epoch milliseconds.
+    Delivery management, live dispatch map, courier app, routing/PDPTW planner, POD, chat and public tracking for last-mile delivery. Timestamps are epoch milliseconds.
     Invalid bodies answer 400 with `{error: "invalid_data", details: [{field, code}]}`.
     The event stream is described in docs/protocol.md.
 servers:
@@ -20,6 +20,11 @@ tags:
     }
   - { name: courier-app, description: Device-token API used by the courier apps }
   - { name: account, description: Data export and removal }
+  - { name: routing, description: Street routing, optimization and PDPTW route plans }
+  - { name: tracking, description: Public customer tracking by non-guessable token }
+  - { name: alerts, description: Actionable SLA, geofence and route exceptions }
+  - { name: organization, description: Team roles, stores, delivery windows and settings }
+  - { name: chat, description: Dispatch <-> courier messages }
 security:
   - session: []
 paths:
@@ -384,9 +389,526 @@ paths:
         '200': { description: ok }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: invalid_state }
+  /api/track/{publicToken}:
+    parameters:
+      - { name: publicToken, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [tracking]
+      summary: Public order snapshot (status, live courier position only while active, ETA, stops away)
+      security: []
+      responses:
+        '200': { description: Public tracking snapshot without phones or other orders }
+        '404': { description: not_found }
+  /api/track/{publicToken}/live:
+    parameters:
+      - { name: publicToken, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [tracking]
+      summary: WebSocket upgrade for public tracking events of one order
+      security: []
+      responses:
+        '101': { description: Switching protocols }
+        '404': { description: not_found }
+        '426': { description: websocket_required }
+  /api/pair/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string, pattern: '^[A-Z0-9]{8}$' } }
+    get:
+      tags: [couriers]
+      summary: Validate a courier pairing code read from the QR payload
+      security: []
+      responses:
+        '200': { description: '{valid, business, courierName, expiresAt}' }
+        '404': { description: invalid_pairing }
+  /api/orders/export:
+    get:
+      tags: [orders]
+      summary: Export orders as JSON or CSV (formula-injection safe)
+      parameters:
+        - { name: format, in: query, schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        '200': { description: JSON attachment or text/csv attachment }
+  /api/orders/import:
+    post:
+      tags: [orders]
+      summary: Import orders from CSV or JSON with a row-by-row error report
+      requestBody: { $ref: '#/components/requestBodies/Import' }
+      responses:
+        '200': { description: '{total, imported, errors, dryRun}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+  /api/orders/{id}/transition:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [orders]
+      summary: Validated state-machine transition with optimistic version lock (409 on conflict)
+      requestBody: { $ref: '#/components/requestBodies/Transition' }
+      responses:
+        '200': { description: '{ok, order}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state or conflict }
+  /api/orders/{id}/pod:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [orders]
+      summary: Proof-of-delivery metadata of an order
+      responses:
+        '200': { description: '{pod}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/orders/{id}/pod/photo:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [orders]
+      summary: POD photo bytes
+      responses:
+        '200': { description: image bytes }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/orders/{id}/pod/signature:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [orders]
+      summary: POD signature bytes (PNG or SVG)
+      responses:
+        '200': { description: image/png or image/svg+xml bytes }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/orders/{id}/occurrences:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [orders]
+      summary: Occurrences reported by the courier for an order
+      responses:
+        '200': { description: '{occurrences}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/orders/{id}/occurrences/{occurrenceId}/photo:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: occurrenceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [orders]
+      summary: Occurrence photo bytes
+      responses:
+        '200': { description: image bytes }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/orders/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [chat]
+      summary: Dispatch <-> courier messages of an order with unread count
+      responses:
+        '200': { description: '{messages, unread}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [chat]
+      summary: Send a dispatch message on the order thread
+      requestBody: { $ref: '#/components/requestBodies/Chat' }
+      responses:
+        '201': { description: '{message}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: unassigned }
+  /api/orders/{id}/messages/read:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [chat]
+      summary: Mark the courier messages of an order as read
+      responses:
+        '200': { description: '{marked}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/couriers/{id}/pairing:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [couriers]
+      summary: Issue a pairing code (8 chars) and QR payload (rotanow://pair?code=...&server=...)
+      responses:
+        '200': { description: '{code, payload, expiresAt}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [couriers]
+      summary: Revoke the pending pairing code
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/couriers/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [chat]
+      summary: Courier-level (shift) thread with unread count
+      responses:
+        '200': { description: '{messages, unread}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [chat]
+      summary: Send a dispatch message on the courier-level thread
+      requestBody: { $ref: '#/components/requestBodies/Chat' }
+      responses:
+        '201': { description: '{message}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/couriers/{id}/messages/read:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [chat]
+      summary: Mark the courier-level messages as read
+      responses:
+        '200': { description: '{marked}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/couriers/{id}/replay:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [routing]
+      summary: Planned geometry and recorded GPS trail for replay
+      parameters:
+        - { name: planId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: '{courierId, planId, planned, trail, totals}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/alerts:
+    get:
+      tags: [alerts]
+      summary: Actionable exceptions (sla_risk, late, geofence, courier_stopped, infeasible_window)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, acknowledged, resolved] } }
+        - { name: type, in: query, schema: { type: string } }
+      responses:
+        '200': { description: '{alerts}' }
+  /api/alerts/scan:
+    post:
+      tags: [alerts]
+      summary: Scan active orders/couriers for SLA and stopped-courier exceptions
+      responses:
+        '200': { description: '{created, alerts}' }
+  /api/alerts/{id}/acknowledge:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [alerts]
+      summary: Acknowledge an alert
+      responses:
+        '200': { description: '{ok, alert}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/alerts/{id}/reassign:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [alerts]
+      summary: Reassign the alert's order to another courier and resolve the alert
+      requestBody: { $ref: '#/components/requestBodies/AlertReassign' }
+      responses:
+        '200': { description: '{ok, alert, orderId}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: no_order, conflict, courier unavailable or busy }
+  /api/routes/route:
+    get:
+      tags: [routing]
+      summary: Street route (GeoJSON LineString, turn-by-turn steps, distance, duration)
+      parameters:
+        - { name: from, in: query, schema: { type: string, description: 'lat,lng' } }
+        - { name: to, in: query, schema: { type: string, description: 'lat,lng' } }
+        - { name: points, in: query, schema: { type: string, description: 'lat,lng;lat,lng;...' } }
+        - { name: vehicle, in: query, schema: { type: string, enum: [bike, moto], default: moto } }
+      responses:
+        '200': { description: '{source, geometry, distanceM, durationS, steps}' }
+        '400': { description: invalid_points }
+  /api/routes/optimize:
+    post:
+      tags: [routing]
+      summary: Optimize multiple stops with the OSRM matrix (2-opt/relocate) or geodesic fallback
+      requestBody: { $ref: '#/components/requestBodies/Optimize' }
+      responses:
+        '200': { description: '{source, geometrySource, stops, geometry, distanceM, durationS}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '502': { description: geocode_failed }
+  /api/routes/plan:
+    post:
+      tags: [routing]
+      summary: Build a pickup-delivery plan with precedence, optional time windows and road geometry
+      requestBody: { $ref: '#/components/requestBodies/RoutePlan' }
+      responses:
+        '200': { description: 'Plan with stops (eta, serviceStart, waitMs, marginMin, feasible, reason), legs and geometry' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '502': { description: geocode_failed }
+  /api/routes/plans:
+    get:
+      tags: [routing]
+      summary: Saved route plans of the organization
+      responses:
+        '200': { description: '{plans}' }
+    post:
+      tags: [routing]
+      summary: Compute and save a route plan; infeasible plans raise an alert
+      requestBody: { $ref: '#/components/requestBodies/RoutePlan' }
+      responses:
+        '201': { description: '{id, plan}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '502': { description: geocode_failed }
+  /api/routes/plans/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [routing]
+      summary: Open a saved plan with its stops and geometry
+      responses:
+        '200': { description: '{plan}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/routes/plans/{id}/assign:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [routing]
+      summary: Send the plan to a courier's app in one click and persist the assignment
+      requestBody: { $ref: '#/components/requestBodies/PlanAssign' }
+      responses:
+        '200': { description: '{ok, plan}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: courier_unavailable }
+  /api/routes/plans/{id}/reorder:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [routing]
+      summary: Reorder movable stops of a plan and push the new sequence to the courier channel
+      requestBody: { $ref: '#/components/requestBodies/PlanReorder' }
+      responses:
+        '200': { description: '{ok, stopIds}' }
+        '400': { description: invalid_order }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/stores:
+    get:
+      tags: [organization]
+      summary: Stores/pickup points with delivery windows
+      responses:
+        '200': { description: '{stores}' }
+    post:
+      tags: [organization]
+      summary: Create a store
+      requestBody: { $ref: '#/components/requestBodies/Store' }
+      responses:
+        '201': { description: '{store}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+  /api/stores/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [organization]
+      summary: Update a store (including active flag)
+      requestBody: { $ref: '#/components/requestBodies/StorePatch' }
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/stores/{id}/windows:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [organization]
+      summary: Add a weekly delivery window to a store
+      requestBody: { $ref: '#/components/requestBodies/Window' }
+      responses:
+        '201': { description: '{id}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/stores/{id}/windows/{windowId}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: windowId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [organization]
+      summary: Remove a delivery window
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/team:
+    get:
+      tags: [organization]
+      summary: Organization users and roles (admin, dispatcher, viewer)
+      responses:
+        '200': { description: '{members}' }
+    post:
+      tags: [organization]
+      summary: Create a team member (admin only)
+      requestBody: { $ref: '#/components/requestBodies/TeamMember' }
+      responses:
+        '201': { description: '{member}' }
+        '403': { description: forbidden }
+        '409': { description: email_taken }
+  /api/team/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [organization]
+      summary: Change a member role (admin only)
+      requestBody: { $ref: '#/components/requestBodies/TeamRole' }
+      responses:
+        '200': { description: '{ok}' }
+        '403': { description: forbidden }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: last_admin }
+    delete:
+      tags: [organization]
+      summary: Remove a member (admin only)
+      responses:
+        '200': { description: '{ok}' }
+        '403': { description: forbidden }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: self or last_admin }
+  /api/settings:
+    get:
+      tags: [organization]
+      summary: Organization settings (geofence radius, timezone, name)
+      responses:
+        '200': { description: '{settings}' }
+    patch:
+      tags: [organization]
+      summary: Update organization settings (admin only)
+      requestBody: { $ref: '#/components/requestBodies/Settings' }
+      responses:
+        '200': { description: '{ok, settings}' }
+        '403': { description: forbidden }
+  /api/search:
+    get:
+      tags: [orders]
+      summary: Global command-palette search over orders, couriers and stores
+      parameters:
+        - { name: q, in: query, schema: { type: string, minLength: 1, maxLength: 80 } }
+      responses:
+        '200': { description: '{q, orders, couriers, stores}' }
+  /api/chat/unread:
+    get:
+      tags: [chat]
+      summary: Unread courier messages grouped by courier/order
+      responses:
+        '200': { description: '{total, threads}' }
+  /api/courier/orders/{id}/pod:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Submit complete proof of delivery (PIN, photo, signature, GPS, receiver)
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Pod' }
+      responses:
+        '200': { description: Delivered }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state }
+        '415': { description: invalid_photo or invalid_signature }
+        '422': { description: '{error: wrong_pin, attemptsLeft}' }
+        '423': { description: locked }
+  /api/courier/orders/{id}/en-route-pickup:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Start heading to pickup (assigned -> en_route_pickup)
+      security: [{ device: [] }]
+      responses:
+        '200': { description: ok }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state }
+  /api/courier/orders/{id}/en-route-dropoff:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Start heading to dropoff (picked_up -> en_route_dropoff)
+      security: [{ device: [] }]
+      responses:
+        '200': { description: ok }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state }
+  /api/courier/orders/{id}/arrive:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Arrive at dropoff (en_route_dropoff|picked_up -> arrived)
+      security: [{ device: [] }]
+      responses:
+        '200': { description: ok }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state }
+  /api/courier/orders/{id}/fail:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Mark the delivery as failed with a reason
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Fail' }
+      responses:
+        '200': { description: ok }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state }
+  /api/courier/orders/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [courier-app]
+      summary: Order chat messages and unread count for the courier
+      security: [{ device: [] }]
+      responses:
+        '200': { description: '{messages, unread}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [courier-app]
+      summary: Send a courier message on the order thread
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Chat' }
+      responses:
+        '201': { description: '{message}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/courier/orders/{id}/messages/read:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Mark dispatch messages of an order as read
+      security: [{ device: [] }]
+      responses:
+        '200': { description: '{marked}' }
+  /api/courier/messages:
+    get:
+      tags: [courier-app]
+      summary: Courier-level (shift) chat thread and unread count
+      security: [{ device: [] }]
+      responses:
+        '200': { description: '{messages, unread}' }
+    post:
+      tags: [courier-app]
+      summary: Send a courier message on the shift thread
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Chat' }
+      responses:
+        '201': { description: '{message}' }
+  /api/courier/messages/read:
+    post:
+      tags: [courier-app]
+      summary: Mark dispatch messages of the shift thread as read
+      security: [{ device: [] }]
+      responses:
+        '200': { description: '{marked}' }
+  /api/courier/route:
+    get:
+      tags: [courier-app]
+      summary: Latest route plan assigned to the courier
+      security: [{ device: [] }]
+      responses:
+        '200': { description: '{plan}' }
+  /api/courier/route/ack:
+    post:
+      tags: [courier-app]
+      summary: Acknowledge receipt of the assigned route plan
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/PlanAck' }
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: invalid_state }
+  /api/courier/route/preview:
+    get:
+      tags: [courier-app]
+      summary: Street route preview for the courier app
+      security: [{ device: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: string } }
+        - { name: to, in: query, schema: { type: string } }
+        - { name: points, in: query, schema: { type: string } }
+        - { name: vehicle, in: query, schema: { type: string, enum: [bike, moto] } }
+      responses:
+        '200': { description: '{source, geometry, distanceM, durationS, steps}' }
+        '400': { description: invalid_points }
+  /api/courier/live:
+    get:
+      tags: [courier-app]
+      summary: WebSocket upgrade for courier-channel events (assignments, reorder, chat, cancellations)
+      security: [{ device: [] }]
+      responses:
+        '101': { description: Switching protocols }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '426': { description: websocket_required }
+
 components:
   securitySchemes:
-    session: { type: apiKey, in: cookie, name: rodek_session }
+    session: { type: apiKey, in: cookie, name: rotanow_session }
     device: { type: http, scheme: bearer }
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -565,5 +1087,225 @@ components:
         application/json:
           schema:
             type: object
-            required: [kind]
-            properties: { kind: { type: string, enum: [absent, address, no_code, other] } }
+            properties:
+              kind: { type: string, enum: [absent, address, no_code, other] }
+              reason: { type: string, enum: [absent, address, no_code, refused, damaged, delayed, other] }
+              note: { type: string, maxLength: 1000 }
+              photo: { type: string, description: image data URL or base64 }
+              lat: { type: number }
+              lng: { type: number }
+    Transition:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [to]
+            properties:
+              to:
+                type: string
+                enum: [pending, assigned, en_route_pickup, picked_up, en_route_dropoff, arrived, delivered, failed, canceled]
+              expectedVersion: { type: integer, minimum: 1 }
+              note: { type: string, maxLength: 200 }
+              reason: { type: string, maxLength: 200 }
+    Pod:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [pin, receivedBy, photo, signature]
+            properties:
+              pin: { type: string, pattern: '^\d{4}$' }
+              receivedBy: { type: string, minLength: 2, maxLength: 60 }
+              photo: { type: string, description: PNG/JPEG/WebP data URL or base64 (max 512 KB) }
+              signature: { type: string, description: PNG or SVG data URL (max 128 KB) }
+              lat: { type: number }
+              lng: { type: number }
+              capturedAt: { type: integer }
+              clientMutationId: { type: string, maxLength: 100 }
+    Fail:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              reason: { type: string, minLength: 2, maxLength: 200 }
+              clientMutationId: { type: string }
+    Chat:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [body]
+            properties:
+              body: { type: string, minLength: 1, maxLength: 1000 }
+              clientMutationId: { type: string }
+    Import:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [format, data]
+            properties:
+              format: { type: string, enum: [json, csv] }
+              data: { oneOf: [{ type: string }, { type: array, items: { type: object } }] }
+              dryRun: { type: boolean, default: false }
+    RoutePlan:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [start]
+            properties:
+              start: { $ref: '#/components/schemas/Place' }
+              end:
+                oneOf:
+                  - { type: object, required: [mode], properties: { mode: { const: return } } }
+                  - { $ref: '#/components/schemas/Place' }
+              returnToStart: { type: boolean }
+              items:
+                type: array
+                items:
+                  type: object
+                  required: [pickup, dropoff]
+                  properties:
+                    id: { type: string }
+                    orderId: { type: string, format: uuid }
+                    pickup: { $ref: '#/components/schemas/Place' }
+                    dropoff: { $ref: '#/components/schemas/Place' }
+              singles:
+                type: array
+                items: { $ref: '#/components/schemas/Place' }
+              departureAt: { type: integer, description: epoch ms }
+              vehicle: { type: string, enum: [bike, moto] }
+              name: { type: string, maxLength: 80 }
+              save: { type: boolean }
+    Optimize:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [stops]
+            properties:
+              start: { $ref: '#/components/schemas/Place' }
+              end: { $ref: '#/components/schemas/Place' }
+              stops: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Place' } }
+              roundtrip: { type: boolean, default: false }
+              vehicle: { type: string, enum: [bike, moto] }
+    PlanAssign:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [courierId]
+            properties: { courierId: { type: string, format: uuid } }
+    PlanReorder:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [stopIds]
+            properties:
+              stopIds: { type: array, items: { type: string, format: uuid } }
+    PlanAck:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [planId]
+            properties: { planId: { type: string, format: uuid } }
+    AlertReassign:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [courierId]
+            properties: { courierId: { type: string, format: uuid } }
+    Store:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, lat, lng]
+            properties:
+              name: { type: string, minLength: 2, maxLength: 80 }
+              address: { type: string, maxLength: 160 }
+              lat: { type: number }
+              lng: { type: number }
+    StorePatch:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              name: { type: string }
+              address: { type: string }
+              lat: { type: number }
+              lng: { type: number }
+              active: { type: boolean }
+    Window:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [weekday, startMinute, endMinute]
+            properties:
+              weekday: { type: integer, minimum: 0, maximum: 6 }
+              startMinute: { type: integer, minimum: 0, maximum: 1439 }
+              endMinute: { type: integer, minimum: 1, maximum: 1440 }
+    TeamMember:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, email, password, role]
+            properties:
+              name: { type: string, minLength: 2, maxLength: 60 }
+              email: { type: string, format: email }
+              password: { type: string, minLength: 8, maxLength: 200 }
+              role: { type: string, enum: [admin, dispatcher, viewer] }
+    TeamRole:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [role]
+            properties: { role: { type: string, enum: [admin, dispatcher, viewer] } }
+    Settings:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [geofenceRadiusM]
+            properties:
+              geofenceRadiusM: { type: integer, minimum: 10, maximum: 2000 }
+              name: { type: string, minLength: 2, maxLength: 80 }
+  schemas:
+    Place:
+      type: object
+      description: Coordinate pair or address to geocode; optional time window/service time.
+      properties:
+        lat: { type: number }
+        lng: { type: number }
+        address: { type: string }
+        label: { type: string }
+        readyFrom: { type: integer, description: epoch ms }
+        dueBy: { type: integer, description: epoch ms }
+        serviceMinutes: { type: integer, minimum: 0, maximum: 240, default: 3 }

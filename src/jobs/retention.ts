@@ -1,6 +1,6 @@
 import { lt } from 'drizzle-orm';
 import type { AppDb } from '../db/client';
-import { couriers, passwordResets, positions, rateLimits, sessions } from '../db/schema';
+import { courierTrackPoints, couriers, idempotencyMutations, passwordResets, positions, rateLimits, sessions } from '../db/schema';
 import { DAY } from '../lib/time';
 
 export const DEFAULT_RETENTION_DAYS = 90;
@@ -18,6 +18,8 @@ export const NO_POSITION = { lastLat: null, lastLng: null, lastSeenAt: null } as
 export async function purge(db: AppDb, days: number, now: number): Promise<void> {
   await db.batch([
     db.delete(positions).where(lt(positions.at, now - days * DAY)),
+    db.delete(courierTrackPoints).where(lt(courierTrackPoints.at, now - days * DAY)),
+    db.delete(idempotencyMutations).where(lt(idempotencyMutations.createdAt, now - 7 * DAY)),
     db
       .update(couriers)
       .set(NO_POSITION)

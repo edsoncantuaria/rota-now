@@ -1,18 +1,22 @@
 import { Hono } from 'hono';
-import { courierInput } from '../domain/validation';
+import { chatInput, courierInput } from '../domain/validation';
 import { getDb } from '../db/client';
 import type { AppBindings } from '../env';
 import { notify } from '../live/notify';
 import { startOfLocalDay } from '../lib/time';
 import { PHOTO_MAX_BYTES, base64ToBytes, bytesToBase64, sniffPhoto } from '../lib/photo';
+import { courierExists, listMessages, markRead, sendMessage, unreadCount } from '../services/chat';
 import {
   courierPhoto,
   createCourier,
+  issuePairing,
   reissueInvite,
   removeCourier,
   removeCourierPhoto,
+  revokePairing,
   setCourierPhoto,
 } from '../services/couriers';
+import { courierReplay } from '../services/planning';
 import { loadContext, toCourierDto } from '../services/order-dto';
 import { pointsTodayByCourier } from '../services/positions';
 import { readBody } from './http';
@@ -61,6 +65,85 @@ courierRoutes.delete('/:id', async (c) => {
   await notify(c.env, businessId, { type: 'courier', courierId: id });
   for (const orderId of released) await notify(c.env, businessId, { type: 'order', orderId });
   return c.json({ ok: true, released: released.length });
+});
+
+
+courierRoutes.post('/:id/pairing', async (c) => {
+  const { businessId } = c.get('user');
+  const pairing = await issuePairing(
+    getDb(c.env.DB),
+    businessId,
+    c.req.param('id'),
+    c.env.APP_URL,
+    Date.now(),
+  );
+  if (!pairing) return c.json({ error: 'not_found' }, 404);
+  await notify(c.env, businessId, { type: 'courier', courierId: c.req.param('id') });
+  return c.json(pairing);
+});
+
+courierRoutes.delete('/:id/pairing', async (c) => {
+  const { businessId } = c.get('user');
+  const revoked = await revokePairing(getDb(c.env.DB), businessId, c.req.param('id'));
+  if (!revoked) return c.json({ error: 'not_found' }, 404);
+  return c.json({ ok: true });
+});
+
+courierRoutes.get('/:id/messages', async (c) => {
+  const { businessId } = c.get('user');
+  const db = getDb(c.env.DB);
+  const id = c.req.param('id');
+  if (!(await courierExists(db, businessId, id))) return c.json({ error: 'not_found' }, 404);
+  const thread = { businessId, courierId: id, orderId: null };
+  return c.json({
+    messages: await listMessages(db, thread),
+    unread: await unreadCount(db, thread, 'dispatch'),
+  });
+});
+
+courierRoutes.post('/:id/messages', async (c) => {
+  const user = c.get('user');
+  const body = await readBody(c, chatInput);
+  if ('response' in body) return body.response;
+  const db = getDb(c.env.DB);
+  const id = c.req.param('id');
+  if (!(await courierExists(db, user.businessId, id))) return c.json({ error: 'not_found' }, 404);
+  const message = await sendMessage(
+    db,
+    { businessId: user.businessId, courierId: id, orderId: null },
+    { sender: 'dispatch', senderUserId: user.userId, body: body.data.body },
+    Date.now(),
+  );
+  await notify(
+    c.env,
+    user.businessId,
+    { type: 'chat', courierId: id, orderId: null, message: message as unknown as Record<string, unknown> },
+    { channels: ['dispatch', 'courier'], courierId: id },
+  );
+  return c.json({ message }, 201);
+});
+
+courierRoutes.post('/:id/messages/read', async (c) => {
+  const { businessId } = c.get('user');
+  const db = getDb(c.env.DB);
+  const id = c.req.param('id');
+  if (!(await courierExists(db, businessId, id))) return c.json({ error: 'not_found' }, 404);
+  const marked = await markRead(db, { businessId, courierId: id, orderId: null }, 'dispatch', Date.now());
+  return c.json({ marked });
+});
+
+courierRoutes.get('/:id/replay', async (c) => {
+  const { businessId } = c.get('user');
+  const planId = c.req.query('planId');
+  const replay = await courierReplay(
+    getDb(c.env.DB),
+    businessId,
+    c.req.param('id'),
+    planId || undefined,
+    Date.now(),
+  );
+  if (!replay) return c.json({ error: 'not_found' }, 404);
+  return c.json(replay);
 });
 
 /** Photo upload: raw bytes in the body; the type comes from the magic bytes, not the header. */

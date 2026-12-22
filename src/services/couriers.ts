@@ -9,6 +9,7 @@ import { DAY } from '../lib/time';
 import { recordEvent } from './orders';
 
 export const INVITE_TTL = 7 * DAY;
+export const PAIRING_TTL = 24 * 60 * 60_000;
 export const ENROLL_LIMIT = { max: 10, windowMs: 15 * 60_000 };
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -17,13 +18,64 @@ const newInviteCode = (): string =>
     .map((b) => INVITE_ALPHABET[b % INVITE_ALPHABET.length])
     .join('');
 
-const inviteFields = async (now: number) => {
+const inviteFields = async (now: number, ttl = INVITE_TTL) => {
   const invite = newInviteCode();
   return {
     invite,
-    fields: { inviteHash: await sha256Hex(invite), inviteExpiresAt: now + INVITE_TTL },
+    fields: { inviteHash: await sha256Hex(invite), inviteExpiresAt: now + ttl },
   };
 };
+
+/** QR payload the courier app scans; the code is also usable by typing it. */
+export const pairingPayload = (code: string, server: string): string =>
+  `rotanow://pair?code=${encodeURIComponent(code)}&server=${encodeURIComponent(server)}`;
+
+/** Issues (or replaces) a pairing code and returns the QR payload once; only its hash is stored. */
+export async function issuePairing(
+  db: AppDb,
+  businessId: string,
+  id: string,
+  server: string,
+  now: number,
+): Promise<{ code: string; payload: string; expiresAt: number } | null> {
+  const courier = await db
+    .select()
+    .from(couriers)
+    .where(and(eq(couriers.id, id), eq(couriers.businessId, businessId)))
+    .get();
+  if (!courier || courier.state === 'removed') return null;
+  const { invite, fields } = await inviteFields(now, PAIRING_TTL);
+  await db
+    .update(couriers)
+    .set({ ...fields, state: courier.state === 'active' ? courier.state : 'invited' })
+    .where(eq(couriers.id, id));
+  return {
+    code: invite,
+    payload: pairingPayload(invite, server),
+    expiresAt: now + PAIRING_TTL,
+  };
+}
+
+/** Revokes any pending pairing code; the current device token keeps working. */
+export async function revokePairing(
+  db: AppDb,
+  businessId: string,
+  id: string,
+): Promise<boolean> {
+  const courier = await db
+    .select({ id: couriers.id })
+    .from(couriers)
+    .where(
+      and(eq(couriers.id, id), eq(couriers.businessId, businessId), ne(couriers.state, 'removed')),
+    )
+    .get();
+  if (!courier) return false;
+  await db
+    .update(couriers)
+    .set({ inviteHash: null, inviteExpiresAt: null })
+    .where(eq(couriers.id, id));
+  return true;
+}
 
 /** Creates the courier in the "invited" state; the plain invite code is returned once. */
 export async function createCourier(

@@ -3,6 +3,7 @@ import { REGIONS, type RegionId } from '../domain/city';
 import { haversineM, planRoute, progressOnRoute, routeLengthM, type LatLng } from '../domain/geo';
 import {
   etaMinutes,
+  isActive,
   minutesLate,
   shownStatus,
   type StoredStatus,
@@ -65,7 +66,8 @@ export function routeOf(order: OrderRow, store: StoreRow): LatLng[] {
 function remainingM(order: OrderRow, route: LatLng[], point: LatLng | null): number {
   const total = routeLengthM(route);
   if (!point) return total;
-  if (order.status === 'picked_up') return total * (1 - progressOnRoute(route, point));
+  if (order.status === 'picked_up' || order.status === 'en_route_dropoff' || order.status === 'arrived')
+    return total * (1 - progressOnRoute(route, point));
   return haversineM(point, route[0] as LatLng) + total;
 }
 
@@ -95,10 +97,15 @@ export function toOrderDto(order: OrderRow, ctx: BusinessContext, now: number) {
   const courier = order.courierId ? ctx.couriers.get(order.courierId) : undefined;
   const route = routeOf(order, store);
   const status = order.status as StoredStatus;
-  const point = status === 'assigned' || status === 'picked_up' ? courierPoint(courier) : null;
+  const point = isActive(status) ? courierPoint(courier) : null;
   const done = status === 'delivered';
-  const progress = done ? 1 : status === 'picked_up' && point ? progressOnRoute(route, point) : 0;
-  const live = status === 'assigned' || status === 'picked_up';
+  const progress =
+    done
+      ? 1
+      : (status === 'picked_up' || status === 'en_route_dropoff' || status === 'arrived') && point
+        ? progressOnRoute(route, point)
+        : 0;
+  const live = isActive(status);
   return {
     id: order.id,
     number: order.number,
@@ -124,11 +131,22 @@ export function toOrderDto(order: OrderRow, ctx: BusinessContext, now: number) {
         : null,
     lateMin: minutesLate(status, order.dueAt, now),
     locked: order.codeAttempts >= 3,
+    version: order.version,
+    publicToken: order.publicToken,
+    trackPath: order.publicToken ? `/track/${order.publicToken}` : null,
+    etaAt: order.etaAt,
+    etaUpdatedAt: order.etaUpdatedAt,
+    slaState: order.slaState,
     createdAt: order.createdAt,
     dueAt: order.dueAt,
     assignedAt: order.assignedAt,
+    enRoutePickupAt: order.enRoutePickupAt,
     pickedUpAt: order.pickedUpAt,
+    enRouteDropoffAt: order.enRouteDropoffAt,
+    arrivedAt: order.arrivedAt,
     deliveredAt: order.deliveredAt,
+    failedAt: order.failedAt,
+    failureReason: order.failureReason,
     canceledAt: order.canceledAt,
   };
 }

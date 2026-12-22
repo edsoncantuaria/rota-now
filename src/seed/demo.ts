@@ -1,9 +1,20 @@
 import { eq } from 'drizzle-orm';
-import { gridPoint, STORE_CATALOG, regionPoint } from '../domain/city';
+import { STORE_CATALOG } from '../domain/city';
 import { planRoute, routeLengthM, type LatLng } from '../domain/geo';
 import { PROMISE_MS } from '../domain/orders';
 import type { AppDb } from '../db/client';
-import { businesses, couriers, orderEvents, orders, positions, stores, users } from '../db/schema';
+import {
+  businesses,
+  chatMessages,
+  couriers,
+  occurrences,
+  orderEvents,
+  orders,
+  pods,
+  positions,
+  stores,
+  users,
+} from '../db/schema';
 import { hashPassword, newId, randomToken, sha256Hex } from '../lib/crypto';
 import { DAY, MINUTE, startOfLocalDay } from '../lib/time';
 import { codeHash } from '../services/orders';
@@ -13,6 +24,7 @@ import {
   DEMO_COURIERS,
   OPEN_ORDERS,
   type DemoOrder,
+  type DemoState,
 } from './demo-data';
 
 export const DEMO_EMAIL = 'demo@rodek.test';
@@ -21,6 +33,12 @@ export const DEMO_PASSWORD = 'demo-rodek-2026';
 export const DEMO_CODE = '4271';
 /** Invite of a courier nobody has enrolled yet: lets you try the courier app from scratch. */
 export const DEMO_INVITE = 'ROTA2026';
+
+const POD_PHOTO =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z7xgAAAAASUVORK5CYII=';
+const POD_SIGNATURE = btoa(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="80"><path d="M8 62 C40 8 70 78 110 34 S170 12 212 54" fill="none" stroke="#16222b" stroke-width="3"/></svg>',
+);
 
 interface Ctx {
   db: AppDb;
@@ -76,15 +94,31 @@ async function insertTrail(
 
 const minutesAfter = (start: number, minutes: number): number => start + minutes * MINUTE;
 
-/** When each step of a demo order happened, derived from its state. */
 function timeline(ctx: Ctx, d: DemoOrder, assigned: boolean) {
   const createdAt = ctx.now - d.createdAgo * MINUTE;
-  const collected = d.state === 'picked_up' || d.state === 'delivered';
+  const rank: Record<DemoState, number> = {
+    pending: 0,
+    assigned: 1,
+    en_route_pickup: 2,
+    picked_up: 3,
+    en_route_dropoff: 4,
+    arrived: 5,
+    delivered: 6,
+    failed: 3,
+    canceled: 0,
+  };
+  const step = rank[d.state];
+  const deliveredAt = d.state === 'delivered' ? ctx.now - (d.deliveredAgo ?? 0) * MINUTE : null;
   return {
     createdAt,
     assignedAt: assigned ? minutesAfter(createdAt, 2) : null,
-    pickedUpAt: collected ? minutesAfter(createdAt, 6) : null,
-    deliveredAt: d.state === 'delivered' ? ctx.now - (d.deliveredAgo ?? 0) * MINUTE : null,
+    enRoutePickupAt: assigned && step >= 2 ? minutesAfter(createdAt, 3) : null,
+    pickedUpAt: step >= 3 ? minutesAfter(createdAt, 8) : null,
+    enRouteDropoffAt: step >= 4 ? minutesAfter(createdAt, 9) : null,
+    arrivedAt: d.state === 'arrived' ? ctx.now - 2 * MINUTE : step >= 5 ? deliveredAt : null,
+    deliveredAt,
+    failedAt: d.state === 'failed' ? ctx.now - d.createdAgo * MINUTE + 20 * MINUTE : null,
+    canceledAt: null as number | null,
   };
 }
 
@@ -94,13 +128,18 @@ async function insertEvents(
   ctx: Ctx,
   orderId: string,
   courierId: string | null,
+  d: DemoOrder,
   times: Timeline,
 ): Promise<void> {
   const events: [string, number | null][] = [
     ['created', times.createdAt],
     ['assigned', times.assignedAt],
+    ['en_route_pickup', times.enRoutePickupAt],
     ['picked_up', times.pickedUpAt],
+    ['en_route_dropoff', times.enRouteDropoffAt],
+    ['arrived', times.arrivedAt],
     ['delivered', times.deliveredAt],
+    ['failed', times.failedAt],
   ];
   for (const [type, at] of events) {
     if (at !== null)
@@ -110,6 +149,7 @@ async function insertEvents(
         type,
         at,
         courierId: type === 'created' ? null : courierId,
+        detail: type === 'failed' ? (d.failureReason ?? '') : '',
       });
   }
 }
@@ -121,30 +161,46 @@ async function placeCourier(ctx: Ctx, id: string, at: LatLng, seenAt: number): P
     .where(eq(couriers.id, id));
 }
 
-/** Positions the courier on the map: at the store while collecting, along the route afterwards. */
 async function insertMovement(
   ctx: Ctx,
   d: DemoOrder,
-  order: { id: string; courierId: string; store: LatLng; route: LatLng[] },
+  order: { id: string; courierId: string; store: LatLng; dest: LatLng; route: LatLng[] },
   times: Timeline,
-): Promise<void> {
-  const { id, courierId, store, route } = order;
-  if (d.state === 'assigned') return placeCourier(ctx, courierId, store, ctx.now - 7000);
-  if (times.pickedUpAt === null) return;
+): Promise<LatLng | null> {
+  const { id, courierId, store, dest, route } = order;
+  if (d.state === 'assigned' || d.state === 'en_route_pickup') {
+    const at = d.state === 'en_route_pickup' ? pointAt([store, dest], 0.05) : store;
+    await placeCourier(ctx, courierId, at, ctx.now - 7000);
+    return at;
+  }
+  if (times.pickedUpAt === null) return null;
   const end = times.deliveredAt ?? ctx.now;
-  const progress = d.state === 'delivered' ? 1 : (d.progress ?? 0.5);
+  const progress =
+    d.state === 'delivered' || d.state === 'arrived' ? 1 : (d.progress ?? 0.5);
   const last = await insertTrail(ctx, id, courierId, route, times.pickedUpAt, end, progress);
-  if (d.state === 'picked_up') await placeCourier(ctx, courierId, last, end - 4000);
+  if (d.state !== 'delivered') await placeCourier(ctx, courierId, last, end - 4000);
+  return last;
 }
 
-async function insertOrder(ctx: Ctx, d: DemoOrder, number: number): Promise<void> {
+interface InsertedOrder {
+  id: string;
+  courierId: string | null;
+  deliveredAt: number | null;
+  dest: LatLng;
+}
+
+async function insertOrder(ctx: Ctx, d: DemoOrder, number: number): Promise<InsertedOrder> {
   const store = ctx.storeIds.get(d.store);
   if (!store) throw new Error(`demo store missing: ${d.store}`);
   const id = newId();
-  const dest = regionPoint(d.region);
+  const dest = { lat: d.lat, lng: d.lng };
   const route = planRoute(store, dest);
   const courierId = d.courier ? (ctx.courierIds.get(d.courier) ?? null) : null;
   const times = timeline(ctx, d, courierId !== null);
+  const etaAt =
+    d.state === 'delivered' || d.state === 'canceled' || d.state === 'failed'
+      ? null
+      : ctx.now + 8 * MINUTE;
   await ctx.db.insert(orders).values({
     id,
     businessId: ctx.businessId,
@@ -162,21 +218,33 @@ async function insertOrder(ctx: Ctx, d: DemoOrder, number: number): Promise<void
     codeHash: await codeHash(id, DEMO_CODE),
     dueAt: times.createdAt + PROMISE_MS,
     ...times,
+    failureReason: d.failureReason ?? '',
+    etaAt,
+    etaUpdatedAt: etaAt ? ctx.now : null,
+    slaState: etaAt && (etaAt > times.createdAt + PROMISE_MS || ctx.now > times.createdAt + PROMISE_MS) ? 'late' : 'on_time',
     receivedBy: d.state === 'delivered' ? 'Recepção' : '',
     distanceM: times.deliveredAt ? Math.round(routeLengthM(route)) : null,
+    publicToken: randomToken(18),
   });
-  await insertEvents(ctx, id, courierId, times);
-  if (courierId) await insertMovement(ctx, d, { id, courierId, store, route }, times);
+  await insertEvents(ctx, id, courierId, d, times);
+  if (courierId)
+    await insertMovement(
+      ctx,
+      d,
+      { id, courierId, store, dest, route },
+      times,
+    );
+  return { id, courierId, deliveredAt: times.deliveredAt, dest };
 }
 
 async function insertPast(
   ctx: Ctx,
   d: (typeof DELIVERED_PAST)[number],
   number: number,
-): Promise<void> {
+): Promise<InsertedOrder> {
   const deliveredAt =
     startOfLocalDay(ctx.now) - d.daysAgo * DAY + (d.hour * 60 + d.minute) * MINUTE;
-  await insertOrder(
+  return insertOrder(
     ctx,
     {
       ...d,
@@ -204,6 +272,7 @@ async function insertOwner(db: AppDb, now: number): Promise<string> {
     email: DEMO_EMAIL,
     name: 'Dora Despacho',
     passwordHash: await hashPassword(DEMO_PASSWORD),
+    role: 'admin',
     createdAt: now - 20 * DAY,
   });
   return businessId;
@@ -213,8 +282,15 @@ async function insertStores(ctx: Ctx): Promise<void> {
   const { db, businessId } = ctx;
   for (const s of STORE_CATALOG) {
     const id = newId();
-    const at = gridPoint(s.at);
-    await db.insert(stores).values({ id, businessId, name: s.name, ...at });
+    const at = { lat: s.lat, lng: s.lng };
+    await db.insert(stores).values({
+      id,
+      businessId,
+      name: s.name,
+      address: s.address,
+      lat: s.lat,
+      lng: s.lng,
+    });
     ctx.storeIds.set(s.name, { id, ...at });
   }
 }
@@ -237,9 +313,6 @@ async function insertCouriers(ctx: Ctx): Promise<void> {
       consentVersion: '1',
       consentedAt: now - 8 * DAY,
       battery: c.battery,
-      photoData: c.photo ?? null,
-      photoType: c.photo ? 'image/jpeg' : null,
-      photoUpdatedAt: c.photo ? now - 9 * DAY : null,
       createdAt: now - 10 * DAY,
     });
     ctx.courierIds.set(c.key, id);
@@ -257,7 +330,91 @@ async function insertCouriers(ctx: Ctx): Promise<void> {
   });
 }
 
-/** Creates the demo business (stores, couriers, queue, history). Returns what the README documents. */
+async function insertDemoProofAndChat(ctx: Ctx, delivered: InsertedOrder[]): Promise<void> {
+  const { db, businessId, now } = ctx;
+  const withPod = delivered.find((o) => o.courierId !== null);
+  if (withPod?.courierId && withPod.deliveredAt) {
+    await db.insert(pods).values({
+      orderId: withPod.id,
+      businessId,
+      courierId: withPod.courierId,
+      receivedBy: 'Recepção',
+      photoData: POD_PHOTO,
+      photoType: 'image/png',
+      signatureData: POD_SIGNATURE,
+      signatureType: 'image/svg+xml',
+      lat: withPod.dest.lat,
+      lng: withPod.dest.lng,
+      capturedAt: withPod.deliveredAt,
+      createdAt: withPod.deliveredAt,
+    });
+    await db.insert(orderEvents).values({
+      id: newId(),
+      orderId: withPod.id,
+      type: 'pod',
+      at: withPod.deliveredAt,
+      courierId: withPod.courierId,
+      detail: JSON.stringify({ receivedBy: 'Recepção', lat: withPod.dest.lat, lng: withPod.dest.lng }),
+    });
+  }
+  const martaId = ctx.courierIds.get('marta');
+  const active = await db
+    .select({ id: orders.id, courierId: orders.courierId, number: orders.number, status: orders.status })
+    .from(orders)
+    .where(eq(orders.businessId, businessId))
+    .all();
+  const activeOrder = active.find((o) => o.courierId === martaId && o.number === 2041) ?? active[0];
+  if (activeOrder && activeOrder.courierId) {
+    await db.insert(chatMessages).values([
+      {
+        id: newId(),
+        businessId,
+        orderId: activeOrder.id,
+        courierId: activeOrder.courierId,
+        sender: 'dispatch',
+        body: 'Deixar com o porteiro, por favor.',
+        at: now - 6 * MINUTE,
+        readAt: now - 5 * MINUTE,
+      },
+      {
+        id: newId(),
+        businessId,
+        orderId: activeOrder.id,
+        courierId: activeOrder.courierId,
+        sender: 'courier',
+        body: 'Chegando em 5 minutos.',
+        at: now - 2 * MINUTE,
+        readAt: null,
+      },
+    ]);
+  }
+  if (martaId) {
+    await db.insert(chatMessages).values({
+      id: newId(),
+      businessId,
+      orderId: null,
+      courierId: martaId,
+      sender: 'dispatch',
+      body: 'Não esqueça o capacete novo no depósito.',
+      at: now - 30 * MINUTE,
+      readAt: null,
+    });
+  }
+  const failed = active.find((o) => o.status === 'failed');
+  if (failed) {
+    await db.insert(occurrences).values({
+      id: newId(),
+      businessId,
+      orderId: failed.id,
+      courierId: ctx.courierIds.get('iara') ?? null,
+      reason: 'absent',
+      note: 'Cliente ausente no endereço; portaria não recebeu.',
+      at: now - 10 * MINUTE,
+    });
+  }
+}
+
+/** Creates the demo business (stores, couriers, queue, history, POD and chat). */
 export async function seedDemo(
   db: AppDb,
   now = Date.now(),
@@ -273,8 +430,16 @@ export async function seedDemo(
   await insertStores(ctx);
   await insertCouriers(ctx);
   let number = 2041;
-  for (const o of [...OPEN_ORDERS, ...DELIVERED_TODAY]) await insertOrder(ctx, o, number++);
-  for (const p of DELIVERED_PAST) await insertPast(ctx, p, number++);
+  const delivered: InsertedOrder[] = [];
+  for (const o of [...OPEN_ORDERS, ...DELIVERED_TODAY]) {
+    const inserted = await insertOrder(ctx, o, number++);
+    if (o.state === 'delivered') delivered.push(inserted);
+  }
+  for (const p of DELIVERED_PAST) {
+    const past = await insertPast(ctx, p, number++);
+    delivered.push(past);
+  }
   await db.update(businesses).set({ nextOrderNumber: number }).where(eq(businesses.id, businessId));
+  await insertDemoProofAndChat(ctx, delivered);
   return { email: DEMO_EMAIL, password: DEMO_PASSWORD };
 }

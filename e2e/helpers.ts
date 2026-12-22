@@ -45,10 +45,10 @@ export async function registerBusiness(page: Page): Promise<{ cookie: string; em
   const raw = res.headers()['set-cookie'] ?? '';
   expect(res.status(), raw).toBe(201);
   const cookie = raw.split(';')[0] ?? '';
-  const value = cookie.replace(/^rodek_session=/, '');
+  const value = cookie.replace(/^rotanow_session=/, '');
   await page
     .context()
-    .addCookies([{ name: 'rodek_session', value, url: `http://127.0.0.1:${PORT}` }]);
+    .addCookies([{ name: 'rotanow_session', value, url: `http://127.0.0.1:${PORT}` }]);
   return { cookie, email };
 }
 

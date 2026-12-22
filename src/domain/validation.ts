@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { REGION_IDS } from './city';
+import { ORDER_STATUSES } from './orders';
 
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
 
@@ -24,6 +25,7 @@ export const orderInput = z
     /** Real destination from the address search; absent falls back to the region point. */
     destLat: lat.optional(),
     destLng: lng.optional(),
+    dueAt: z.number().int().positive().optional(),
   })
   .refine((v) => (v.destLat === undefined) === (v.destLng === undefined), {
     message: 'invalid_data',
@@ -39,6 +41,18 @@ export const assignInput = z.object({
   courierId: z.string().uuid(),
   /** Courier the dispatcher saw on screen (null = none). A mismatch means someone else changed it first. */
   expectedCourierId: z.string().uuid().nullable(),
+});
+
+export const statusTransitionInput = z.object({
+  to: z.enum(ORDER_STATUSES),
+  expectedVersion: z.number().int().min(1).optional(),
+  note: z.string().trim().max(200).optional(),
+  reason: z.string().trim().max(200).optional(),
+});
+
+export const failInput = z.object({
+  reason: text(2, 200),
+  clientMutationId: z.string().trim().min(1).max(100).optional(),
 });
 
 export const enrollInput = z.object({
@@ -62,17 +76,58 @@ export const pointInput = z.object({
 export const positionsInput = z.object({
   points: z.array(pointInput).min(1).max(200),
   battery: z.number().int().min(0).max(100).optional(),
+  clientMutationId: z.string().trim().min(1).max(100).optional(),
 });
 
 export const deliverInput = z.object({
   code: z.string().regex(/^\d{4}$/, 'invalid_code'),
   receivedBy: z.string().trim().max(60).default(''),
+  clientMutationId: z.string().trim().min(1).max(100).optional(),
+});
+
+export const podInput = z.object({
+  pin: z.string().regex(/^\d{4}$/, 'invalid_pin'),
+  receivedBy: text(2, 60),
+  photo: z.string().min(16).max(2_000_000),
+  signature: z.string().min(16).max(300_000),
+  lat,
+  lng,
+  capturedAt: z.number().int().positive().optional(),
+  clientMutationId: z.string().trim().min(1).max(100).optional(),
 });
 
 export const ISSUE_KINDS = ['absent', 'address', 'no_code', 'other'] as const;
-export const issueInput = z.object({ kind: z.enum(ISSUE_KINDS) });
+export const OCCURRENCE_REASONS = [
+  'absent',
+  'address',
+  'no_code',
+  'refused',
+  'damaged',
+  'delayed',
+  'other',
+] as const;
+export const issueInput = z
+  .object({
+    kind: z.enum(ISSUE_KINDS).optional(),
+    reason: z.enum(OCCURRENCE_REASONS).optional(),
+    note: z.string().trim().max(1000).default(''),
+    photo: z.string().min(16).max(2_000_000).optional(),
+    lat: lat.optional(),
+    lng: lng.optional(),
+    clientMutationId: z.string().trim().min(1).max(100).optional(),
+  })
+  .refine((v) => v.kind !== undefined || v.reason !== undefined, { message: 'missing_reason' })
+  .refine((v) => (v.lat === undefined) === (v.lng === undefined), { message: 'invalid_data' });
 
-export const sharingInput = z.object({ sharing: z.boolean() });
+export const sharingInput = z.object({
+  sharing: z.boolean(),
+  clientMutationId: z.string().trim().min(1).max(100).optional(),
+});
+
+export const chatInput = z.object({
+  body: text(1, 1000),
+  clientMutationId: z.string().trim().min(1).max(100).optional(),
+});
 
 /** One charge attempt against the delivery fee. `amountCents` below the fee = partial payment. */
 export const paymentInput = z
@@ -93,3 +148,143 @@ export const historyQuery = z.object({
 });
 
 export const deleteAccountInput = z.object({ password: z.string().min(1).max(200) });
+
+export const ROLES = ['admin', 'dispatcher', 'viewer'] as const;
+export const teamMemberInput = z.object({
+  name: text(2, 60),
+  email: z.string().trim().toLowerCase().email().max(120),
+  password: z.string().min(8, 'password_short').max(200),
+  role: z.enum(ROLES).default('dispatcher'),
+});
+export const teamRoleInput = z.object({ role: z.enum(ROLES) });
+
+export const storeInput = z.object({
+  name: text(2, 80),
+  address: z.string().trim().max(160).default(''),
+  lat,
+  lng,
+});
+export const storePatchInput = z.object({
+  name: text(2, 80).optional(),
+  address: z.string().trim().max(160).optional(),
+  lat: lat.optional(),
+  lng: lng.optional(),
+  active: z.boolean().optional(),
+});
+export const deliveryWindowInput = z
+  .object({
+    weekday: z.number().int().min(0).max(6),
+    startMinute: z.number().int().min(0).max(1439),
+    endMinute: z.number().int().min(1).max(1440),
+  })
+  .refine((v) => v.endMinute > v.startMinute, { message: 'invalid_window' });
+
+export const settingsInput = z.object({
+  geofenceRadiusM: z.number().int().min(10).max(2000),
+  name: text(2, 80).optional(),
+});
+
+const placeFields = {
+  lat: lat.optional(),
+  lng: lng.optional(),
+  address: z.string().trim().min(3).max(160).optional(),
+  label: z.string().trim().max(120).optional(),
+  readyFrom: z.number().int().nonnegative().optional(),
+  dueBy: z.number().int().positive().optional(),
+  serviceMinutes: z.number().int().min(0).max(240).optional(),
+};
+const hasPlace = (v: {
+  lat?: number;
+  lng?: number;
+  address?: string;
+}): boolean =>
+  (v.lat !== undefined && v.lng !== undefined) ||
+  (v.lat === undefined && v.lng === undefined && typeof v.address === 'string');
+export const placeInput = z.object(placeFields).refine(hasPlace, { message: 'invalid_place' });
+
+export const planItemInput = z.object({
+  id: z.string().trim().min(1).max(60).optional(),
+  orderId: z.string().uuid().optional(),
+  pickup: placeInput,
+  dropoff: placeInput,
+});
+
+export const planSingleInput = z
+  .object({
+    ...placeFields,
+    type: z.enum(['pickup', 'dropoff']).optional(),
+    orderId: z.string().uuid().optional(),
+  })
+  .refine(hasPlace, { message: 'invalid_place' });
+
+export const routePlanInput = z
+  .object({
+    start: placeInput,
+    end: z
+      .union([
+        z.object({ mode: z.literal('return') }),
+        z
+          .object({
+            lat: lat.optional(),
+            lng: lng.optional(),
+            address: z.string().trim().min(3).max(160).optional(),
+            label: z.string().trim().max(120).optional(),
+          })
+          .refine(
+            (v) =>
+              (v.lat !== undefined && v.lng !== undefined) ||
+              (v.lat === undefined && v.lng === undefined && typeof v.address === 'string'),
+            { message: 'invalid_place' },
+          ),
+      ])
+      .optional(),
+    returnToStart: z.boolean().optional(),
+    items: z.array(planItemInput).max(60).default([]),
+    singles: z.array(planSingleInput).max(60).default([]),
+    departureAt: z.number().int().positive().optional(),
+    vehicle: z.enum(['bike', 'moto']).optional(),
+    name: z.string().trim().max(80).optional(),
+    save: z.boolean().optional(),
+  })
+  .refine((v) => v.items.length + v.singles.length > 0, { message: 'empty_route' });
+
+export const optimizeStopInput = z
+  .object({
+    id: z.string().trim().min(1).max(80).optional(),
+    orderId: z.string().uuid().optional(),
+    label: z.string().trim().max(120).optional(),
+    lat: lat.optional(),
+    lng: lng.optional(),
+    address: z.string().trim().min(3).max(160).optional(),
+  })
+  .refine(
+    (v) =>
+      (v.lat !== undefined && v.lng !== undefined) ||
+      (v.lat === undefined && v.lng === undefined && typeof v.address === 'string'),
+    { message: 'invalid_place' },
+  );
+
+export const optimizeInput = z.object({
+  start: optimizeStopInput.optional(),
+  end: optimizeStopInput.optional(),
+  stops: z.array(optimizeStopInput).min(1).max(120),
+  roundtrip: z.boolean().default(false),
+  vehicle: z.enum(['bike', 'moto']).optional(),
+});
+
+export const planAssignInput = z.object({ courierId: z.string().uuid() });
+
+export const alertReassignInput = z.object({ courierId: z.string().uuid() });
+
+export const importInput = z.object({
+  format: z.enum(['json', 'csv']),
+  data: z.union([z.string().max(2_000_000), z.array(z.record(z.unknown())).max(2000)]),
+  dryRun: z.boolean().default(false),
+});
+
+export const searchQuery = { min: 1, max: 80 } as const;
+
+export const planAckInput = z.object({ planId: z.string().uuid() });
+export const planReorderInput = z.object({
+  stopIds: z.array(z.string().uuid()).min(1).max(200),
+});

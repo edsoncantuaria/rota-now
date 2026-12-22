@@ -98,5 +98,5 @@ authRoutes.post('/reset', async (c) => {
 authRoutes.get('/session', async (c) => {
   const token = getCookie(c, SESSION_COOKIE);
   const user = token ? await sessionUser(getDb(c.env.DB), token, Date.now()) : null;
-  return c.json({ signedIn: user !== null, name: user?.name ?? null });
+  return c.json({ signedIn: user !== null, name: user?.name ?? null, role: user?.role ?? null });
 });

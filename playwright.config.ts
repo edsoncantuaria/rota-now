@@ -10,7 +10,7 @@ export const TILE_PORT = 18895;
 export const MP_PORT = 18896;
 
 const prepare = (persist: string) =>
-  `node scripts/vendor.mjs && rm -rf ${persist} && npx wrangler d1 migrations apply ronda-db --local --persist-to ${persist} && RODEK_PERSIST_TO="$PWD/${persist}/v3" tsx scripts/seed-demo.ts`;
+  `node scripts/vendor.mjs && rm -rf ${persist} && npx wrangler d1 migrations apply rotanow-db --local --persist-to ${persist} && ROTANOW_PERSIST_TO="$PWD/${persist}/v3" tsx scripts/seed-demo.ts`;
 
 const worker = (port: number, persist: string, extra: Record<string, string>) => {
   const vars = [

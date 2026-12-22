@@ -1,8 +1,8 @@
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
-import { CODE_ATTEMPTS, canDo, type StoredStatus } from '../domain/orders';
+import { ACTIVE_STATUSES, CODE_ATTEMPTS, canDo, type StoredStatus } from '../domain/orders';
 import { routeLengthM, type LatLng } from '../domain/geo';
-import type { deliverInput, issueInput } from '../domain/validation';
+import type { deliverInput } from '../domain/validation';
 import type { AppDb } from '../db/client';
 import { couriers, orders, positions, stores } from '../db/schema';
 import { startOfLocalDay } from '../lib/time';
@@ -34,9 +34,13 @@ export async function pickUp(
   if (!canDo('pickup', order.status as StoredStatus)) return 'invalid_state';
   const moved = await db
     .update(orders)
-    .set({ status: 'picked_up', pickedUpAt: now })
+    .set({ status: 'picked_up', pickedUpAt: now, version: sql`${orders.version} + 1` })
     .where(
-      and(eq(orders.id, orderId), eq(orders.status, 'assigned'), eq(orders.courierId, courierId)),
+      and(
+        eq(orders.id, orderId),
+        inArray(orders.status, ['assigned', 'en_route_pickup']),
+        eq(orders.courierId, courierId),
+      ),
     )
     .returning({ id: orders.id })
     .get();
@@ -77,7 +81,12 @@ export async function deliver(
     const row = await db
       .update(orders)
       .set({ codeAttempts: sql`${orders.codeAttempts} + 1` })
-      .where(and(eq(orders.id, orderId), eq(orders.status, 'picked_up')))
+      .where(
+        and(
+          eq(orders.id, orderId),
+          inArray(orders.status, ['picked_up', 'en_route_dropoff', 'arrived']),
+        ),
+      )
       .returning({ attempts: orders.codeAttempts })
       .get();
     const attempts = row?.attempts ?? CODE_ATTEMPTS;
@@ -92,11 +101,17 @@ export async function deliver(
   const distanceM = store ? await trailLength(db, order, routeOf(order, store)) : null;
   const closed = await db
     .update(orders)
-    .set({ status: 'delivered', deliveredAt: now, receivedBy: input.receivedBy, distanceM })
+    .set({
+      status: 'delivered',
+      deliveredAt: now,
+      receivedBy: input.receivedBy,
+      distanceM,
+      version: sql`${orders.version} + 1`,
+    })
     .where(
       and(
         eq(orders.id, orderId),
-        eq(orders.status, 'picked_up'),
+        inArray(orders.status, ['picked_up', 'en_route_dropoff', 'arrived']),
         sql`${orders.codeAttempts} < ${CODE_ATTEMPTS}`,
       ),
     )
@@ -105,20 +120,6 @@ export async function deliver(
   if (!closed) return { ok: false, error: 'invalid_state' };
   await recordEvent(db, orderId, 'delivered', now, { courierId, detail: input.receivedBy });
   return { ok: true };
-}
-
-export async function reportIssue(
-  db: AppDb,
-  courierId: string,
-  orderId: string,
-  input: z.infer<typeof issueInput>,
-  now: number,
-): Promise<'ok' | 'not_found' | 'invalid_state'> {
-  const order = await ownOrder(db, courierId, orderId);
-  if (!order) return 'not_found';
-  if (!canDo('report', order.status as StoredStatus)) return 'invalid_state';
-  await recordEvent(db, orderId, 'issue', now, { courierId, detail: input.kind });
-  return 'ok';
 }
 
 export async function setSharing(
@@ -133,14 +134,14 @@ export async function setSharing(
     .where(eq(couriers.id, courierId));
 }
 
-/** What the app shows: the courier, the order in hand (one at a time) and today's numbers. */
+/** What the app shows: the courier, active orders and today's numbers. */
 export async function courierHome(db: AppDb, courierId: string, now: number) {
   const courier = await db.select().from(couriers).where(eq(couriers.id, courierId)).get();
   if (!courier) return null;
   const active = await db
     .select()
     .from(orders)
-    .where(and(eq(orders.courierId, courierId), inArray(orders.status, ['assigned', 'picked_up'])))
+    .where(and(eq(orders.courierId, courierId), inArray(orders.status, ACTIVE_STATUSES)))
     .orderBy(orders.assignedAt)
     .all();
   const today = await db

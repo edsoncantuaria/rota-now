@@ -15,6 +15,8 @@ export const businesses = sqliteTable('businesses', {
   /** inactive | active | past_due, driven by the subscription webhook. */
   subscriptionState: text('subscription_state').notNull().default('inactive'),
   subscriptionPaidUntil: integer('subscription_paid_until'),
+  geofenceRadiusM: integer('geofence_radius_m').notNull().default(80),
+  timezone: text('timezone').notNull().default('America/Sao_Paulo'),
   createdAt: integer('created_at').notNull(),
 });
 
@@ -28,6 +30,8 @@ export const users = sqliteTable(
     email: text('email').notNull(),
     name: text('name').notNull(),
     passwordHash: text('password_hash').notNull(),
+    /** admin | dispatcher | viewer. */
+    role: text('role').notNull().default('admin'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [uniqueIndex('users_email_uq').on(t.email)],
@@ -66,7 +70,27 @@ export const stores = sqliteTable('stores', {
   name: text('name').notNull(),
   lat: real('lat').notNull(),
   lng: real('lng').notNull(),
+  address: text('address').notNull().default(''),
+  active: integer('active').notNull().default(1),
 });
+
+export const deliveryWindows = sqliteTable(
+  'delivery_windows',
+  {
+    id: text('id').primaryKey(),
+    businessId: text('business_id')
+      .notNull()
+      .references(() => businesses.id),
+    storeId: text('store_id')
+      .notNull()
+      .references(() => stores.id),
+    weekday: integer('weekday').notNull(),
+    startMinute: integer('start_minute').notNull(),
+    endMinute: integer('end_minute').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('delivery_windows_store_idx').on(t.storeId, t.weekday)],
+);
 
 export const couriers = sqliteTable(
   'couriers',
@@ -123,7 +147,7 @@ export const orders = sqliteTable(
       .references(() => stores.id),
     destLat: real('dest_lat').notNull(),
     destLng: real('dest_lng').notNull(),
-    /** pending | assigned | picked_up | delivered | canceled. "late" is derived, never stored. */
+    /** pending | assigned | en_route_pickup | picked_up | en_route_dropoff | arrived | delivered | failed | canceled. */
     status: text('status').notNull().default('pending'),
     courierId: text('courier_id').references(() => couriers.id),
     codeHash: text('code_hash').notNull(),
@@ -131,14 +155,25 @@ export const orders = sqliteTable(
     dueAt: integer('due_at').notNull(),
     createdAt: integer('created_at').notNull(),
     assignedAt: integer('assigned_at'),
+    enRoutePickupAt: integer('en_route_pickup_at'),
     pickedUpAt: integer('picked_up_at'),
+    enRouteDropoffAt: integer('en_route_dropoff_at'),
+    arrivedAt: integer('arrived_at'),
     deliveredAt: integer('delivered_at'),
+    failedAt: integer('failed_at'),
+    failureReason: text('failure_reason').notNull().default(''),
     canceledAt: integer('canceled_at'),
     receivedBy: text('received_by').notNull().default(''),
     distanceM: integer('distance_m'),
+    version: integer('version').notNull().default(1),
+    publicToken: text('public_token'),
+    etaAt: integer('eta_at'),
+    etaUpdatedAt: integer('eta_updated_at'),
+    slaState: text('sla_state').notNull().default(''),
   },
   (t) => [
     uniqueIndex('orders_number_uq').on(t.businessId, t.number),
+    uniqueIndex('orders_public_token_uq').on(t.publicToken),
     index('orders_business_status_idx').on(t.businessId, t.status),
     index('orders_courier_idx').on(t.courierId),
   ],
@@ -182,6 +217,26 @@ export const positions = sqliteTable(
   ],
 );
 
+export const courierTrackPoints = sqliteTable(
+  'courier_track_points',
+  {
+    courierId: text('courier_id')
+      .notNull()
+      .references(() => couriers.id),
+    pointId: text('point_id').notNull(),
+    businessId: text('business_id').notNull(),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    accuracy: real('accuracy'),
+    at: integer('at').notNull(),
+    receivedAt: integer('received_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.courierId, t.pointId] }),
+    index('courier_track_points_idx').on(t.courierId, t.at),
+  ],
+);
+
 /**
  * One charge attempt at the payment provider. A delivery can be paid in parts: every
  * approved row counts towards the fee, and the provider webhook moves rows forward.
@@ -221,4 +276,155 @@ export const payments = sqliteTable(
     index('payments_order_idx').on(t.orderId),
     index('payments_provider_ref_idx').on(t.provider, t.providerRef),
   ],
+);
+
+export const pods = sqliteTable('pods', {
+  orderId: text('order_id')
+    .primaryKey()
+    .references(() => orders.id),
+  businessId: text('business_id').notNull(),
+  courierId: text('courier_id').notNull(),
+  receivedBy: text('received_by').notNull(),
+  photoData: text('photo_data'),
+  photoType: text('photo_type'),
+  photoKey: text('photo_key'),
+  signatureData: text('signature_data'),
+  signatureType: text('signature_type'),
+  signatureKey: text('signature_key'),
+  lat: real('lat'),
+  lng: real('lng'),
+  capturedAt: integer('captured_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const chatMessages = sqliteTable(
+  'chat_messages',
+  {
+    id: text('id').primaryKey(),
+    businessId: text('business_id').notNull(),
+    orderId: text('order_id').references(() => orders.id),
+    courierId: text('courier_id').notNull(),
+    /** dispatch | courier. */
+    sender: text('sender').notNull(),
+    senderUserId: text('sender_user_id'),
+    body: text('body').notNull(),
+    at: integer('at').notNull(),
+    readAt: integer('read_at'),
+  },
+  (t) => [
+    index('chat_messages_order_idx').on(t.orderId, t.at),
+    index('chat_messages_courier_idx').on(t.businessId, t.courierId, t.at),
+  ],
+);
+
+export const occurrences = sqliteTable(
+  'occurrences',
+  {
+    id: text('id').primaryKey(),
+    businessId: text('business_id').notNull(),
+    orderId: text('order_id').notNull(),
+    courierId: text('courier_id'),
+    reason: text('reason').notNull(),
+    note: text('note').notNull().default(''),
+    photoData: text('photo_data'),
+    photoType: text('photo_type'),
+    photoKey: text('photo_key'),
+    lat: real('lat'),
+    lng: real('lng'),
+    at: integer('at').notNull(),
+  },
+  (t) => [index('occurrences_order_idx').on(t.orderId, t.at)],
+);
+
+export const idempotencyMutations = sqliteTable(
+  'idempotency_mutations',
+  {
+    scope: text('scope').notNull(),
+    mutationId: text('mutation_id').notNull(),
+    businessId: text('business_id').notNull(),
+    status: integer('status').notNull(),
+    body: text('body').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.mutationId] })],
+);
+
+export const alerts = sqliteTable(
+  'alerts',
+  {
+    id: text('id').primaryKey(),
+    businessId: text('business_id').notNull(),
+    orderId: text('order_id'),
+    courierId: text('courier_id'),
+    type: text('type').notNull(),
+    severity: text('severity').notNull().default('warning'),
+    message: text('message').notNull().default(''),
+    data: text('data').notNull().default('{}'),
+    status: text('status').notNull().default('open'),
+    dedupeKey: text('dedupe_key').notNull().default(''),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    acknowledgedAt: integer('acknowledged_at'),
+    acknowledgedBy: text('acknowledged_by'),
+    resolvedAt: integer('resolved_at'),
+  },
+  (t) => [
+    index('alerts_business_status_idx').on(t.businessId, t.status, t.createdAt),
+    index('alerts_dedupe_idx').on(t.businessId, t.dedupeKey, t.status),
+  ],
+);
+
+export const routePlans = sqliteTable(
+  'route_plans',
+  {
+    id: text('id').primaryKey(),
+    businessId: text('business_id').notNull(),
+    name: text('name').notNull().default(''),
+    requestJson: text('request_json').notNull(),
+    resultJson: text('result_json').notNull(),
+    geometryJson: text('geometry_json'),
+    distanceM: integer('distance_m'),
+    durationS: integer('duration_s'),
+    source: text('source'),
+    departureAt: integer('departure_at'),
+    createdBy: text('created_by'),
+    assignedCourierId: text('assigned_courier_id'),
+    assignedAt: integer('assigned_at'),
+    acknowledgedAt: integer('acknowledged_at'),
+    status: text('status').notNull().default('draft'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('route_plans_business_idx').on(t.businessId, t.createdAt),
+    index('route_plans_courier_idx').on(t.assignedCourierId, t.assignedAt),
+  ],
+);
+
+export const routePlanStops = sqliteTable(
+  'route_plan_stops',
+  {
+    id: text('id').primaryKey(),
+    planId: text('plan_id').notNull(),
+    businessId: text('business_id').notNull(),
+    seq: integer('seq').notNull(),
+    type: text('type').notNull(),
+    label: text('label').notNull().default(''),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    orderId: text('order_id'),
+    pairId: text('pair_id'),
+    readyFrom: integer('ready_from'),
+    dueBy: integer('due_by'),
+    serviceMinutes: integer('service_minutes').notNull().default(3),
+    eta: integer('eta'),
+    serviceStart: integer('service_start'),
+    waitMs: integer('wait_ms'),
+    marginMin: integer('margin_min'),
+    feasible: integer('feasible').notNull().default(1),
+    infeasibleReason: text('infeasible_reason').notNull().default(''),
+    legGeometryJson: text('leg_geometry_json'),
+    legDistanceM: integer('leg_distance_m'),
+    legDurationS: integer('leg_duration_s'),
+  },
+  (t) => [index('route_plan_stops_plan_idx').on(t.planId, t.seq)],
 );

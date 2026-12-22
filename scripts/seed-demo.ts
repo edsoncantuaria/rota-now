@@ -5,7 +5,7 @@ import { DEMO_INVITE, seedDemo } from '../src/seed/demo';
 /** Fills the local D1 (the one `wrangler dev --local` uses) with the demo business. */
 const proxy = await getPlatformProxy<{ DB: D1Database }>({
   configPath: 'wrangler.toml',
-  persist: process.env.RODEK_PERSIST_TO ? { path: process.env.RODEK_PERSIST_TO } : true,
+  persist: process.env.ROTANOW_PERSIST_TO ? { path: process.env.ROTANOW_PERSIST_TO } : true,
 });
 try {
   const result = await seedDemo(getDb(proxy.env.DB));

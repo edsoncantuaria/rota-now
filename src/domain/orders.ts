@@ -1,6 +1,18 @@
 import { MINUTE } from '../lib/time';
 
-export type StoredStatus = 'pending' | 'assigned' | 'picked_up' | 'delivered' | 'canceled';
+export const ORDER_STATUSES = [
+  'pending',
+  'assigned',
+  'en_route_pickup',
+  'picked_up',
+  'en_route_dropoff',
+  'arrived',
+  'delivered',
+  'failed',
+  'canceled',
+] as const;
+
+export type StoredStatus = (typeof ORDER_STATUSES)[number];
 /** What the board shows: "late" is an active order past its promised time. */
 export type ShownStatus = StoredStatus | 'late';
 export type Vehicle = 'bike' | 'moto';
@@ -13,9 +25,33 @@ export const CODE_ATTEMPTS = 3;
 /** Average speed per vehicle, meters per minute (15 and 28 km/h). */
 export const SPEED_M_PER_MIN: Record<Vehicle, number> = { bike: 250, moto: 467 };
 
+export const ACTIVE_STATUSES = [
+  'assigned',
+  'en_route_pickup',
+  'picked_up',
+  'en_route_dropoff',
+  'arrived',
+] as const satisfies readonly StoredStatus[];
+
 export const isActive = (status: StoredStatus): boolean =>
-  status === 'assigned' || status === 'picked_up';
+  (ACTIVE_STATUSES as readonly string[]).includes(status);
 export const isOpen = (status: StoredStatus): boolean => status === 'pending' || isActive(status);
+
+/** Allowed status transitions. Legacy shortcuts keep the previous app endpoints working. */
+const TRANSITIONS: Record<StoredStatus, readonly StoredStatus[]> = {
+  pending: ['assigned', 'canceled'],
+  assigned: ['en_route_pickup', 'picked_up', 'assigned', 'pending', 'canceled', 'failed'],
+  en_route_pickup: ['picked_up', 'assigned', 'pending', 'canceled', 'failed'],
+  picked_up: ['en_route_dropoff', 'arrived', 'delivered', 'pending', 'canceled', 'failed'],
+  en_route_dropoff: ['arrived', 'picked_up', 'delivered', 'pending', 'canceled', 'failed'],
+  arrived: ['delivered', 'failed', 'canceled', 'pending'],
+  delivered: [],
+  failed: [],
+  canceled: [],
+};
+
+export const canTransition = (from: StoredStatus, to: StoredStatus): boolean =>
+  TRANSITIONS[from].includes(to);
 
 export function shownStatus(status: StoredStatus, dueAt: number, now: number): ShownStatus {
   return isActive(status) && now > dueAt ? 'late' : status;
@@ -33,11 +69,11 @@ export function etaMinutes(remainingM: number, vehicle: Vehicle): number {
 export type OrderAction = 'assign' | 'pickup' | 'deliver' | 'cancel' | 'report';
 
 const ALLOWED: Record<OrderAction, readonly StoredStatus[]> = {
-  assign: ['pending', 'assigned', 'picked_up'],
-  pickup: ['assigned'],
-  deliver: ['picked_up'],
-  cancel: ['pending', 'assigned', 'picked_up'],
-  report: ['assigned', 'picked_up'],
+  assign: ['pending', 'assigned', 'en_route_pickup', 'picked_up', 'en_route_dropoff', 'arrived'],
+  pickup: ['assigned', 'en_route_pickup'],
+  deliver: ['picked_up', 'en_route_dropoff', 'arrived'],
+  cancel: ['pending', 'assigned', 'en_route_pickup', 'picked_up', 'en_route_dropoff', 'arrived'],
+  report: ['assigned', 'en_route_pickup', 'picked_up', 'en_route_dropoff', 'arrived'],
 };
 
 export const canDo = (action: OrderAction, status: StoredStatus): boolean =>
@@ -53,10 +89,18 @@ export type EventType =
   | 'assigned'
   | 'reassigned'
   | 'unassigned'
+  | 'en_route_pickup'
+  | 'arrived_pickup'
   | 'picked_up'
+  | 'en_route_dropoff'
+  | 'arrived_dropoff'
+  | 'arrived'
   | 'delivered'
+  | 'pod'
+  | 'failed'
   | 'canceled'
   | 'issue'
+  | 'chat'
   | 'locked'
   | 'payment';
 

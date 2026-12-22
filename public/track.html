@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RotaNow — Rastreio em tempo real</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #f4f7f9; color: #16222b; }
+      main { max-width: 460px; margin: 0 auto; background: #fff; border: 1px solid #d8e1e8; border-radius: 8px; padding: 20px; }
+      h1 { font-size: 18px; margin: 0 0 12px; }
+      dl { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; margin: 0; }
+      dt { color: #5a6b78; }
+      dd { margin: 0; }
+      p { color: #9a6a00; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Rastreando entrega…</h1>
+      <p id="status"></p>
+      <dl>
+        <dt>Entregador</dt><dd id="courier">—</dd>
+        <dt>Previsão</dt><dd id="eta">—</dd>
+        <dt>Paradas</dt><dd id="stops">—</dd>
+        <dt>Destino</dt><dd id="destination">—</dd>
+      </dl>
+    </main>
+    <script>
+      const token = location.pathname.split('/track/')[1] || '';
+      const el = (id) => document.getElementById(id);
+      async function refresh() {
+        const res = await fetch('/api/track/' + encodeURIComponent(token));
+        if (!res.ok) {
+          el('title').textContent = 'Entrega não encontrada';
+          return;
+        }
+        const data = await res.json();
+        el('title').textContent = 'Entrega ' + data.label;
+        el('status').textContent = data.shownStatus;
+        el('courier').textContent = data.courier ? data.courier.name + ' · ' + data.courier.vehicle : '—';
+        el('eta').textContent = data.etaMin === null ? '—' : data.etaMin + ' min';
+        el('stops').textContent = data.stopsAway === null ? '—' : data.stopsAway + ' parada(s)';
+        el('destination').textContent = data.destination.address;
+      }
+      refresh();
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const socket = new WebSocket(proto + '//' + location.host + '/api/track/' + encodeURIComponent(token) + '/live');
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(event.data);
+          if (message.type === 'tracking' || message.type === 'hello') refresh();
+        } catch {}
+      };
+      setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send('ping');
+      }, 25000);
+    </script>
+  </body>
+</html>

@@ -1,13 +1,13 @@
 {
-  "name": "rodek",
+  "name": "rota-now",
   "version": "1.0.0",
   "private": true,
-  "description": "Rodek — dispatch board and courier app for last-mile delivery: live map, assignment, code-confirmed delivery, offline position queue. Cloudflare Workers + Durable Objects + D1 + Hono.",
+  "description": "RotaNow — delivery management, live map dispatch, courier app and public tracking: routing, PDPTW planner, geofence, POD, chat, payments. Cloudflare Workers + Durable Objects + D1 + Hono.",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local --port 8861",
-    "db:migrate:local": "wrangler d1 migrations apply ronda-db --local",
+    "db:migrate:local": "wrangler d1 migrations apply rotanow-db --local",
     "db:generate": "drizzle-kit generate",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "lint": "eslint .",
@@ -20,7 +20,7 @@
     "build": "wrangler deploy --dry-run --outdir dist",
     "screenshots": "node scripts/screenshots.mjs",
     "media": "node scripts/media.mjs",
-    "e2e:prepare": "node scripts/vendor.mjs && rm -rf .wrangler/e2e && wrangler d1 migrations apply ronda-db --local --persist-to .wrangler/e2e && RODEK_PERSIST_TO=\"$PWD/.wrangler/e2e/v3\" tsx scripts/seed-demo.ts",
+    "e2e:prepare": "node scripts/vendor.mjs && rm -rf .wrangler/e2e && wrangler d1 migrations apply rotanow-db --local --persist-to .wrangler/e2e && ROTANOW_PERSIST_TO=\"$PWD/.wrangler/e2e/v3\" tsx scripts/seed-demo.ts",
     "postinstall": "node scripts/vendor.mjs",
     "predev": "node scripts/vendor.mjs"
   },

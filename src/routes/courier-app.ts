@@ -2,23 +2,45 @@ import { Hono } from 'hono';
 import { requireCourier } from '../auth/courier';
 import { authMax } from '../auth/service';
 import {
+  chatInput,
   deliverInput,
   enrollInput,
+  failInput,
   issueInput,
+  planAckInput,
+  podInput,
   positionsInput,
   sharingInput,
 } from '../domain/validation';
 import { getDb } from '../db/client';
 import type { AppBindings } from '../env';
-import { notify } from '../live/notify';
+import { notify, openSocket } from '../live/notify';
 import { allow } from '../lib/rate-limit';
-import { deliver, courierHome, pickUp, reportIssue, setSharing } from '../services/courier-flow';
+import { resolveOrderAlerts } from '../services/alerts';
+import { listMessages, markRead, sendMessage, threadByOrderForCourier, unreadCount } from '../services/chat';
+import { deliver, courierHome, pickUp, setSharing } from '../services/courier-flow';
 import { ENROLL_LIMIT, enrollCourier, leave } from '../services/couriers';
 import { courierView } from '../services/courier-view';
+import { mutationIdFrom, withIdempotency } from '../services/idempotency';
+import { createOccurrence } from '../services/occurrences';
+import { recordEvent, transitionOrder } from '../services/orders';
+import {
+  acknowledgePlan,
+  courierAssignedPlan,
+} from '../services/planning';
+import { submitPod } from '../services/pod';
 import { POSITION_LIMIT, ingestPositions } from '../services/positions';
+import { pushTrackingOrder } from '../services/tracking';
 import { clientIp, readBody } from './http';
+import { routeFromQuery } from './planning';
 
 export const courierAppRoutes = new Hono<AppBindings>();
+
+const reply = (status: number, body: unknown): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
 
 /** Enrolment is the only unauthenticated courier route: invite + explicit consent in, device token out. */
 courierAppRoutes.post('/enroll', async (c) => {
@@ -58,36 +80,71 @@ courierAppRoutes.post('/positions', async (c) => {
   if ('response' in body) return body.response;
   const db = getDb(c.env.DB);
   const now = Date.now();
-  const home = await courierHome(db, courierId, now);
-  if (!home?.courier.sharing) return c.json({ error: 'sharing_paused' }, 409);
-  if (!(await allow(db, { key: `positions:${courierId}`, ...POSITION_LIMIT }, now)))
-    return c.json({ error: 'too_many_requests' }, 429);
-  const result = await ingestPositions(db, courierId, body.data.points, body.data.battery, now);
-  if (result.last) {
-    await notify(c.env, businessId, {
-      type: 'position',
-      orderIds: result.orderIds,
-      courierId,
-      lat: result.last.lat,
-      lng: result.last.lng,
-      at: result.last.at,
-      battery: body.data.battery ?? null,
-    });
-  }
-  return c.json({
-    accepted: result.accepted,
-    duplicates: result.duplicates,
-    ignored: result.ignored,
-  });
+  const headerMutation = c.req.header('x-client-mutation-id');
+  const mutationId = mutationIdFrom(headerMutation, body.data);
+  const result = await withIdempotency(
+    db,
+    businessId,
+    courierId,
+    mutationId,
+    async () => {
+      const home = await courierHome(db, courierId, now);
+      if (!home?.courier.sharing) return { status: 409, body: { error: 'sharing_paused' } };
+      if (!(await allow(db, { key: `positions:${courierId}`, ...POSITION_LIMIT }, now)))
+        return { status: 429, body: { error: 'too_many_requests' } };
+      const ingested = await ingestPositions(
+        db,
+        c.env,
+        courierId,
+        businessId,
+        body.data.points,
+        body.data.battery,
+        now,
+      );
+      if (ingested.last) {
+        await notify(c.env, businessId, {
+          type: 'position',
+          orderIds: ingested.orderIds,
+          courierId,
+          lat: ingested.last.lat,
+          lng: ingested.last.lng,
+          at: ingested.last.at,
+          battery: body.data.battery ?? null,
+        });
+      }
+      return {
+        status: 200,
+        body: {
+          accepted: ingested.accepted,
+          duplicates: ingested.duplicates,
+          ignored: ingested.ignored,
+        },
+      };
+    },
+    now,
+  );
+  return reply(result.status, result.body);
 });
 
 courierAppRoutes.post('/sharing', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const body = await readBody(c, sharingInput);
   if ('response' in body) return body.response;
-  await setSharing(getDb(c.env.DB), courierId, body.data.sharing, Date.now());
-  await notify(c.env, businessId, { type: 'courier', courierId });
-  return c.json({ ok: true });
+  const db = getDb(c.env.DB);
+  const now = Date.now();
+  const result = await withIdempotency(
+    db,
+    businessId,
+    courierId,
+    mutationIdFrom(c.req.header('x-client-mutation-id'), body.data),
+    async () => {
+      await setSharing(db, courierId, body.data.sharing, now);
+      await notify(c.env, businessId, { type: 'courier', courierId });
+      return { status: 200, body: { ok: true } };
+    },
+    now,
+  );
+  return reply(result.status, result.body);
 });
 
 courierAppRoutes.post('/leave', async (c) => {
@@ -97,15 +154,28 @@ courierAppRoutes.post('/leave', async (c) => {
   return c.json({ ok: true });
 });
 
-const STATUS = { not_found: 404, invalid_state: 409 } as const;
+const STATUS = { not_found: 404, invalid_state: 409, conflict: 409 } as const;
 
 courierAppRoutes.post('/orders/:id/pickup', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const id = c.req.param('id');
-  const result = await pickUp(getDb(c.env.DB), courierId, id, Date.now());
-  if (result !== 'ok') return c.json({ error: result }, STATUS[result]);
-  await notify(c.env, businessId, { type: 'order', orderId: id });
-  return c.json({ ok: true });
+  const db = getDb(c.env.DB);
+  const now = Date.now();
+  const result = await withIdempotency(
+    db,
+    businessId,
+    courierId,
+    mutationIdFrom(c.req.header('x-client-mutation-id'), undefined),
+    async () => {
+      const outcome = await pickUp(db, courierId, id, now);
+      if (outcome !== 'ok') return { status: STATUS[outcome], body: { error: outcome } };
+      await notify(c.env, businessId, { type: 'order', orderId: id });
+      await pushTrackingOrder(db, c.env, id, now);
+      return { status: 200, body: { ok: true } };
+    },
+    now,
+  );
+  return reply(result.status, result.body);
 });
 
 courierAppRoutes.post('/orders/:id/deliver', async (c) => {
@@ -113,12 +183,143 @@ courierAppRoutes.post('/orders/:id/deliver', async (c) => {
   const body = await readBody(c, deliverInput);
   if ('response' in body) return body.response;
   const id = c.req.param('id');
-  const result = await deliver(getDb(c.env.DB), courierId, id, body.data, Date.now());
-  await notify(c.env, businessId, { type: 'order', orderId: id });
-  if (result.ok) return c.json({ ok: true });
-  if (result.error === 'wrong_code')
-    return c.json({ error: 'wrong_code', attemptsLeft: result.attemptsLeft }, 422);
-  return c.json({ error: result.error }, result.error === 'locked' ? 423 : STATUS[result.error]);
+  const db = getDb(c.env.DB);
+  const now = Date.now();
+  const result = await withIdempotency(
+    db,
+    businessId,
+    courierId,
+    mutationIdFrom(c.req.header('x-client-mutation-id'), body.data),
+    async () => {
+      const outcome = await deliver(db, courierId, id, body.data, now);
+      if (outcome.ok) {
+        await notify(c.env, businessId, { type: 'order', orderId: id });
+        await resolveOrderAlerts(db, businessId, id, now);
+        await pushTrackingOrder(db, c.env, id, now);
+        return { status: 200, body: { ok: true } };
+      }
+      await notify(c.env, businessId, { type: 'order', orderId: id });
+      if (outcome.error === 'wrong_code')
+        return {
+          status: 422,
+          body: { error: 'wrong_code', attemptsLeft: outcome.attemptsLeft },
+        };
+      return {
+        status: outcome.error === 'locked' ? 423 : STATUS[outcome.error],
+        body: { error: outcome.error },
+      };
+    },
+    now,
+  );
+  return reply(result.status, result.body);
+});
+
+courierAppRoutes.post('/orders/:id/pod', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const body = await readBody(c, podInput);
+  if ('response' in body) return body.response;
+  const id = c.req.param('id');
+  const db = getDb(c.env.DB);
+  const now = Date.now();
+  const result = await withIdempotency(
+    db,
+    businessId,
+    courierId,
+    mutationIdFrom(c.req.header('x-client-mutation-id'), body.data),
+    async () => {
+      const outcome = await submitPod(db, c.env, courierId, id, body.data, now);
+      if (outcome.ok) {
+        await notify(c.env, businessId, { type: 'order', orderId: id });
+        await notify(c.env, businessId, { type: 'pod', courierId, orderId: id });
+        await resolveOrderAlerts(db, businessId, id, now);
+        await pushTrackingOrder(db, c.env, id, now);
+        return { status: 200, body: { ok: true } };
+      }
+      await notify(c.env, businessId, { type: 'order', orderId: id });
+      if (outcome.error === 'wrong_pin')
+        return { status: 422, body: { error: 'wrong_pin', attemptsLeft: outcome.attemptsLeft } };
+      const status =
+        outcome.error === 'not_found'
+          ? 404
+          : outcome.error === 'locked'
+            ? 423
+            : outcome.error === 'invalid_photo' || outcome.error === 'invalid_signature'
+              ? 415
+              : 409;
+      return { status, body: { error: outcome.error } };
+    },
+    now,
+  );
+  return reply(result.status, result.body);
+});
+
+const TRANSITIONS: Record<string, 'en_route_pickup' | 'en_route_dropoff' | 'arrived'> = {
+  'en-route-pickup': 'en_route_pickup',
+  'en-route-dropoff': 'en_route_dropoff',
+  arrive: 'arrived',
+};
+
+for (const [slug, target] of Object.entries(TRANSITIONS)) {
+  courierAppRoutes.post(`/orders/:id/${slug}`, async (c) => {
+    const { courierId, businessId } = c.get('courier');
+    const id = c.req.param('id');
+    const db = getDb(c.env.DB);
+    const now = Date.now();
+    const result = await withIdempotency(
+      db,
+      businessId,
+      courierId,
+      mutationIdFrom(c.req.header('x-client-mutation-id'), undefined),
+      async () => {
+        const outcome = await transitionOrder(
+          db,
+          businessId,
+          id,
+          { to: target },
+          now,
+          { courierId },
+        );
+        if (outcome !== 'ok') return { status: STATUS[outcome], body: { error: outcome } };
+        await notify(c.env, businessId, { type: 'order', orderId: id });
+        await pushTrackingOrder(db, c.env, id, now);
+        return { status: 200, body: { ok: true } };
+      },
+      now,
+    );
+    return reply(result.status, result.body);
+  });
+}
+
+courierAppRoutes.post('/orders/:id/fail', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const body = await readBody(c, failInput);
+  if ('response' in body) return body.response;
+  const id = c.req.param('id');
+  const db = getDb(c.env.DB);
+  const now = Date.now();
+  const result = await withIdempotency(
+    db,
+    businessId,
+    courierId,
+    mutationIdFrom(c.req.header('x-client-mutation-id'), body.data),
+    async () => {
+      const outcome = await transitionOrder(
+        db,
+        businessId,
+        id,
+        { to: 'failed', reason: body.data.reason },
+        now,
+        { courierId },
+      );
+      if (outcome !== 'ok') return { status: STATUS[outcome], body: { error: outcome } };
+      await notify(c.env, businessId, { type: 'order', orderId: id });
+      await resolveOrderAlerts(db, businessId, id, now);
+      await pushTrackingOrder(db, c.env, id, now);
+      return { status: 200, body: { ok: true } };
+    },
+    now,
+  );
+  return reply(result.status, result.body);
 });
 
 courierAppRoutes.post('/orders/:id/issue', async (c) => {
@@ -126,8 +327,186 @@ courierAppRoutes.post('/orders/:id/issue', async (c) => {
   const body = await readBody(c, issueInput);
   if ('response' in body) return body.response;
   const id = c.req.param('id');
-  const result = await reportIssue(getDb(c.env.DB), courierId, id, body.data, Date.now());
-  if (result !== 'ok') return c.json({ error: result }, STATUS[result]);
-  await notify(c.env, businessId, { type: 'order', orderId: id });
+  const db = getDb(c.env.DB);
+  const now = Date.now();
+  const result = await withIdempotency(
+    db,
+    businessId,
+    courierId,
+    mutationIdFrom(c.req.header('x-client-mutation-id'), body.data),
+    async () => {
+      const outcome = await createOccurrence(db, c.env, courierId, id, body.data, now);
+      if (!outcome.ok)
+        return {
+          status: outcome.error === 'not_found' ? 404 : outcome.error === 'invalid_photo' ? 415 : 409,
+          body: { error: outcome.error },
+        };
+      await notify(c.env, businessId, { type: 'order', orderId: id });
+      await notify(c.env, businessId, {
+        type: 'occurrence',
+        courierId,
+        orderId: id,
+        occurrenceId: outcome.id,
+      });
+      return { status: 200, body: { ok: true, id: outcome.id } };
+    },
+    now,
+  );
+  return reply(result.status, result.body);
+});
+
+courierAppRoutes.get('/orders/:id/messages', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const db = getDb(c.env.DB);
+  const thread = await threadByOrderForCourier(db, courierId, c.req.param('id'), businessId);
+  if (!thread) return c.json({ error: 'not_found' }, 404);
+  return c.json({
+    messages: await listMessages(db, thread),
+    unread: await unreadCount(db, thread, 'courier'),
+  });
+});
+
+courierAppRoutes.post('/orders/:id/messages', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const body = await readBody(c, chatInput);
+  if ('response' in body) return body.response;
+  const db = getDb(c.env.DB);
+  const id = c.req.param('id');
+  const thread = await threadByOrderForCourier(db, courierId, id, businessId);
+  if (!thread) return c.json({ error: 'not_found' }, 404);
+  const now = Date.now();
+  const result = await withIdempotency(
+    db,
+    businessId,
+    courierId,
+    mutationIdFrom(c.req.header('x-client-mutation-id'), body.data),
+    async () => {
+      const message = await sendMessage(
+        db,
+        thread,
+        { sender: 'courier', body: body.data.body },
+        now,
+      );
+      await recordEvent(db, id, 'chat', now, {
+        courierId,
+        detail: `courier: ${body.data.body}`.slice(0, 200),
+      });
+      await notify(
+        c.env,
+        businessId,
+        {
+          type: 'chat',
+          courierId,
+          orderId: id,
+          message: message as unknown as Record<string, unknown>,
+        },
+        { channels: ['dispatch', 'courier'], courierId },
+      );
+      return { status: 201, body: { message } };
+    },
+    now,
+  );
+  return reply(result.status, result.body);
+});
+
+courierAppRoutes.post('/orders/:id/messages/read', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const db = getDb(c.env.DB);
+  const thread = await threadByOrderForCourier(db, courierId, c.req.param('id'), businessId);
+  if (!thread) return c.json({ error: 'not_found' }, 404);
+  const marked = await markRead(db, thread, 'courier', Date.now());
+  return c.json({ marked });
+});
+
+courierAppRoutes.get('/messages', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const db = getDb(c.env.DB);
+  const thread = { businessId, courierId, orderId: null };
+  return c.json({
+    messages: await listMessages(db, thread),
+    unread: await unreadCount(db, thread, 'courier'),
+  });
+});
+
+courierAppRoutes.post('/messages', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const body = await readBody(c, chatInput);
+  if ('response' in body) return body.response;
+  const db = getDb(c.env.DB);
+  const now = Date.now();
+  const thread = { businessId, courierId, orderId: null };
+  const result = await withIdempotency(
+    db,
+    businessId,
+    courierId,
+    mutationIdFrom(c.req.header('x-client-mutation-id'), body.data),
+    async () => {
+      const message = await sendMessage(
+        db,
+        thread,
+        { sender: 'courier', body: body.data.body },
+        now,
+      );
+      await notify(
+        c.env,
+        businessId,
+        {
+          type: 'chat',
+          courierId,
+          orderId: null,
+          message: message as unknown as Record<string, unknown>,
+        },
+        { channels: ['dispatch', 'courier'], courierId },
+      );
+      return { status: 201, body: { message } };
+    },
+    now,
+  );
+  return reply(result.status, result.body);
+});
+
+courierAppRoutes.post('/messages/read', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const marked = await markRead(
+    getDb(c.env.DB),
+    { businessId, courierId, orderId: null },
+    'courier',
+    Date.now(),
+  );
+  return c.json({ marked });
+});
+
+courierAppRoutes.get('/route', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const plan = await courierAssignedPlan(getDb(c.env.DB), businessId, courierId);
+  return c.json({ plan });
+});
+
+courierAppRoutes.post('/route/ack', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const body = await readBody(c, planAckInput);
+  if ('response' in body) return body.response;
+  const result = await acknowledgePlan(
+    getDb(c.env.DB),
+    c.env,
+    businessId,
+    courierId,
+    body.data.planId,
+    Date.now(),
+  );
+  if (result !== 'ok')
+    return c.json({ error: result }, result === 'not_found' ? 404 : 409);
   return c.json({ ok: true });
+});
+
+courierAppRoutes.get('/route/preview', async (c) => {
+  const parsed = await routeFromQuery(c);
+  if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+  return c.json(parsed.result);
+});
+
+courierAppRoutes.get('/live', (c) => {
+  if (c.req.header('upgrade') !== 'websocket') return c.json({ error: 'websocket_required' }, 426);
+  const { courierId, businessId } = c.get('courier');
+  return openSocket(c.env, businessId, c.req.raw, { channel: 'courier', courierId });
 });

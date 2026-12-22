@@ -1,12 +1,12 @@
 import type { LatLng } from './geo';
 
 /**
- * "Rota Horizonte": the fictional demo city. Everything geographic in the product is lat/lng;
- * this module is the only place that knows the street grid the demo map is drawn on.
- * One grid unit is METERS_PER_UNIT meters; (0,0) of the grid is ORIGIN (top-left of the map).
+ * Demo city anchored in Rio de Janeiro (Centro / Zona Sul). Everything geographic in the
+ * product is lat/lng; this module is the only place that knows the demo street grid.
+ * One grid unit is METERS_PER_UNIT meters; (0,0) of the grid is ORIGIN (Centro).
  */
-export const ORIGIN: LatLng = { lat: -22.9, lng: -43.22 };
-export const METERS_PER_UNIT = 2.7;
+export const ORIGIN: LatLng = { lat: -22.9068, lng: -43.1729 };
+export const METERS_PER_UNIT = 8;
 export const MAP_SIZE = { width: 1600, height: 1000 } as const;
 
 export const GRID = {
@@ -15,24 +15,24 @@ export const GRID = {
 } as const;
 
 export const STREETS_H = [
-  'R. das Acácias',
-  'R. do Mercado',
-  'R. dos Ipês',
-  'R. Vila Nova',
-  'R. da Estação',
-  'R. Beira-Rio',
+  'Av. Rio Branco',
+  'Av. Presidente Vargas',
+  'R. da Carioca',
+  'R. do Ouvidor',
+  'Av. Beira-Mar',
+  'R. Primeiro de Março',
 ];
 export const STREETS_V = [
-  'R. Jasmim',
-  'R. Souza',
-  'R. do Largo',
-  'R. Aurora',
-  'R. do Pomar',
-  'R. Clara',
-  'R. Tamoio',
-  'R. Horizonte',
-  'R. do Cais',
-  'R. Prof. Sousa Lima',
+  'Av. Rio Branco',
+  'R. Uruguaiana',
+  'Av. Passos',
+  'R. da Assembleia',
+  'Av. Marechal Floriano',
+  'R. Visconde de Inhaúma',
+  'Av. Almirante Barroso',
+  'R. Senador Dantas',
+  'Av. Churchill',
+  'R. Santa Luzia',
 ];
 
 type GridAt = readonly [number, number];
@@ -51,28 +51,60 @@ export function gridPoint([ix, iy]: GridAt): LatLng {
   return unitsToLatLng(GRID.x[ix] ?? 0, GRID.y[iy] ?? 0);
 }
 
-export const REGIONS = {
-  centro: { name: 'Centro', at: [4, 2] },
-  vila: { name: 'Vila Nova', at: [1, 3] },
-  beira: { name: 'Beira-Rio', at: [5, 5] },
-  largo: { name: 'Largo', at: [8, 1] },
-  estacao: { name: 'Estação', at: [9, 3] },
-} as const satisfies Record<string, { name: string; at: GridAt }>;
+const REGION_POINTS = {
+  centro: { name: 'Centro', lat: -22.9056, lng: -43.1770 },
+  vila: { name: 'Botafogo', lat: -22.9519, lng: -43.1825 },
+  beira: { name: 'Copacabana', lat: -22.9700, lng: -43.1867 },
+  largo: { name: 'Lapa', lat: -22.9134, lng: -43.1805 },
+  estacao: { name: 'Central do Brasil', lat: -22.9035, lng: -43.1915 },
+} as const satisfies Record<string, { name: string; lat: number; lng: number }>;
 
-export type RegionId = keyof typeof REGIONS;
-export const REGION_IDS = Object.keys(REGIONS) as [RegionId, ...RegionId[]];
+export const REGIONS = REGION_POINTS;
+export type RegionId = keyof typeof REGION_POINTS;
+export const REGION_IDS = Object.keys(REGION_POINTS) as [RegionId, ...RegionId[]];
 
-/** Partner stores every new business starts with (demo city). */
-export const STORE_CATALOG: readonly { name: string; at: GridAt }[] = [
-  { name: 'Padaria Vila Nova', at: [1, 1] },
-  { name: 'Farmácia Beira-Rio', at: [4, 4] },
-  { name: 'Mercado do Largo', at: [7, 1] },
-  { name: 'Floricultura Jasmim', at: [2, 4] },
-  { name: 'Ferragens Souza', at: [6, 2] },
+/** Partner stores every new business starts with (Rio de Janeiro street addresses). */
+export const STORE_CATALOG: readonly {
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+}[] = [
+  {
+    name: 'Padaria Vila Nova',
+    address: 'R. da Carioca, 45, Centro, Rio de Janeiro',
+    lat: -22.9062,
+    lng: -43.1784,
+  },
+  {
+    name: 'Farmácia Beira-Rio',
+    address: 'Av. Nossa Senhora de Copacabana, 680, Copacabana, Rio de Janeiro',
+    lat: -22.9689,
+    lng: -43.1865,
+  },
+  {
+    name: 'Mercado do Largo',
+    address: 'R. do Lavradio, 120, Lapa, Rio de Janeiro',
+    lat: -22.9132,
+    lng: -43.1802,
+  },
+  {
+    name: 'Floricultura Jasmim',
+    address: 'R. Voluntários da Pátria, 180, Botafogo, Rio de Janeiro',
+    lat: -22.9522,
+    lng: -43.1831,
+  },
+  {
+    name: 'Ferragens Souza',
+    address: 'R. Visconde de Pirajá, 320, Ipanema, Rio de Janeiro',
+    lat: -22.9838,
+    lng: -43.2096,
+  },
 ];
 
 export function regionPoint(region: RegionId): LatLng {
-  return gridPoint(REGIONS[region].at);
+  const point = REGION_POINTS[region];
+  return { lat: point.lat, lng: point.lng };
 }
 
 /** Raster tiles drawn under the pins when the deployment configures them (usage policy applies). */
@@ -93,14 +125,14 @@ export function mapTiles(env: {
 /** Public description of the city: the map and the apps draw from this, never from constants of their own. */
 export function cityDescription(tiles: MapTiles | null = null) {
   return {
-    name: 'Rota Horizonte',
+    name: 'Rio de Janeiro',
     origin: ORIGIN,
     metersPerUnit: METERS_PER_UNIT,
     size: MAP_SIZE,
     grid: GRID,
     streetsH: STREETS_H,
     streetsV: STREETS_V,
-    regions: REGION_IDS.map((id) => ({ id, name: REGIONS[id].name, ...regionPoint(id) })),
+    regions: REGION_IDS.map((id) => ({ id, ...REGION_POINTS[id] })),
     tiles,
   };
 }

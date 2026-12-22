@@ -3,18 +3,20 @@ import type { z } from 'zod';
 import { regionPoint } from '../domain/city';
 import { haversineM } from '../domain/geo';
 import {
+  ACTIVE_STATUSES,
   MAX_ACTIVE_PER_COURIER,
   PROMISE_MS,
   canDo,
+  canTransition,
   randomCode,
   rankCandidates,
   type EventType,
   type StoredStatus,
 } from '../domain/orders';
-import type { assignInput, orderInput } from '../domain/validation';
+import type { assignInput, orderInput, statusTransitionInput } from '../domain/validation';
 import type { AppDb } from '../db/client';
 import { businesses, couriers, orderEvents, orders } from '../db/schema';
-import { newId, sha256Hex } from '../lib/crypto';
+import { newId, randomToken, sha256Hex } from '../lib/crypto';
 import { courierPoint, loadContext, routeOf, toCourierDto } from './order-dto';
 
 type OrderRow = typeof orders.$inferSelect;
@@ -55,12 +57,7 @@ export async function listOrders(db: AppDb, businessId: string): Promise<OrderRo
   return db
     .select()
     .from(orders)
-    .where(
-      and(
-        eq(orders.businessId, businessId),
-        inArray(orders.status, ['pending', 'assigned', 'picked_up', 'delivered', 'canceled']),
-      ),
-    )
+    .where(eq(orders.businessId, businessId))
     .orderBy(desc(orders.createdAt))
     .limit(300)
     .all();
@@ -100,8 +97,9 @@ export async function createOrder(
     destLat: dest.lat,
     destLng: dest.lng,
     codeHash: await codeHash(id, code),
-    dueAt: now + PROMISE_MS,
+    dueAt: input.dueAt ?? now + PROMISE_MS,
     createdAt: now,
+    publicToken: randomToken(18),
   };
   await db.insert(orders).values(row);
   await recordEvent(db, id, 'created', now);
@@ -114,7 +112,7 @@ export async function activeCount(db: AppDb, courierId: string): Promise<number>
   const row = await db
     .select({ n: sql<number>`count(*)` })
     .from(orders)
-    .where(and(eq(orders.courierId, courierId), inArray(orders.status, ['assigned', 'picked_up'])))
+    .where(and(eq(orders.courierId, courierId), inArray(orders.status, ACTIVE_STATUSES)))
     .get();
   return row?.n ?? 0;
 }
@@ -150,11 +148,20 @@ export async function assignOrder(
     return 'courier_busy';
   const moved = await db
     .update(orders)
-    .set({ courierId: courier.id, status: 'assigned', assignedAt: now, pickedUpAt: null })
+    .set({
+      courierId: courier.id,
+      status: 'assigned',
+      version: sql`${orders.version} + 1`,
+      assignedAt: now,
+      enRoutePickupAt: null,
+      pickedUpAt: null,
+      enRouteDropoffAt: null,
+      arrivedAt: null,
+    })
     .where(
       and(
         eq(orders.id, orderId),
-        inArray(orders.status, ['pending', 'assigned', 'picked_up']),
+        inArray(orders.status, ['pending', ...ACTIVE_STATUSES]),
         order.courierId === null
           ? sql`${orders.courierId} is null`
           : eq(orders.courierId, order.courierId),
@@ -180,9 +187,73 @@ export async function cancelOrder(
   if (!canDo('cancel', order.status as StoredStatus)) return 'invalid_state';
   await db
     .update(orders)
-    .set({ status: 'canceled', canceledAt: now })
+    .set({ status: 'canceled', canceledAt: now, version: sql`${orders.version} + 1` })
     .where(eq(orders.id, orderId));
   await recordEvent(db, orderId, 'canceled', now, { courierId: order.courierId });
+  return 'ok';
+}
+
+export type TransitionResult = 'ok' | 'not_found' | 'invalid_state' | 'conflict';
+
+/** Validated state-machine transition with optimistic version locking. */
+export async function transitionOrder(
+  db: AppDb,
+  businessId: string,
+  orderId: string,
+  input: z.infer<typeof statusTransitionInput>,
+  now: number,
+  options: { courierId?: string } = {},
+): Promise<TransitionResult> {
+  const order = await findOrder(db, businessId, orderId);
+  if (!order) return 'not_found';
+  if (options.courierId && order.courierId !== options.courierId) return 'not_found';
+  if (input.expectedVersion !== undefined && input.expectedVersion !== order.version)
+    return 'conflict';
+  if (!canTransition(order.status as StoredStatus, input.to)) return 'invalid_state';
+  const patch: Partial<typeof orders.$inferInsert> = {
+    status: input.to,
+    version: sql`${orders.version} + 1` as unknown as number,
+  };
+  if (input.to === 'en_route_pickup') patch.enRoutePickupAt = now;
+  if (input.to === 'picked_up') patch.pickedUpAt = now;
+  if (input.to === 'en_route_dropoff') patch.enRouteDropoffAt = now;
+  if (input.to === 'arrived') patch.arrivedAt = now;
+  if (input.to === 'delivered') patch.deliveredAt = now;
+  if (input.to === 'failed') {
+    patch.failedAt = now;
+    patch.failureReason = input.reason ?? input.note ?? '';
+  }
+  if (input.to === 'canceled') patch.canceledAt = now;
+  if (input.to === 'pending') {
+    patch.courierId = null;
+    patch.assignedAt = null;
+    patch.enRoutePickupAt = null;
+    patch.pickedUpAt = null;
+    patch.enRouteDropoffAt = null;
+    patch.arrivedAt = null;
+  }
+  const moved = await db
+    .update(orders)
+    .set(patch)
+    .where(
+      and(
+        eq(orders.id, orderId),
+        eq(orders.version, input.expectedVersion ?? order.version),
+      ),
+    )
+    .returning({ id: orders.id })
+    .get();
+  if (!moved) return 'conflict';
+  if (input.to === 'pending') {
+    if (order.courierId)
+      await recordEvent(db, orderId, 'unassigned', now, { courierId: order.courierId });
+  } else {
+    const eventType: EventType = input.to;
+    await recordEvent(db, orderId, eventType, now, {
+      courierId: options.courierId ?? order.courierId,
+      detail: input.reason ?? input.note ?? '',
+    });
+  }
   return 'ok';
 }
 
@@ -197,7 +268,7 @@ export async function candidatesFor(db: AppDb, businessId: string, order: OrderR
     .select()
     .from(orders)
     .where(
-      and(eq(orders.businessId, businessId), inArray(orders.status, ['assigned', 'picked_up'])),
+      and(eq(orders.businessId, businessId), inArray(orders.status, ACTIVE_STATUSES)),
     )
     .all();
   const ranked = active.map((c) => {

@@ -1,4 +1,4 @@
-name = "rodek"
+name = "rota-now"
 main = "src/index.ts"
 compatibility_date = "2025-06-01"
 compatibility_flags = ["nodejs_compat"]
@@ -23,11 +23,11 @@ class_name = "LiveHub"
 tag = "v1"
 new_sqlite_classes = ["LiveHub"]
 
-# database_id is set only at deploy time: run `wrangler d1 create ronda-db` and paste the
+# database_id is set only at deploy time: run `wrangler d1 create rotanow-db` and paste the
 # returned id here (see "Deploying" in the README). Local dev and tests work without it.
 [[d1_databases]]
 binding = "DB"
-database_name = "ronda-db"
+database_name = "rotanow-db"
 migrations_dir = "migrations"
 
 [vars]
