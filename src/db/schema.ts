@@ -72,6 +72,10 @@ export const stores = sqliteTable('stores', {
   lng: real('lng').notNull(),
   address: text('address').notNull().default(''),
   active: integer('active').notNull().default(1),
+  /** store | depot | fixed are registered places; adhoc is a one-off pickup typed on a delivery. */
+  kind: text('kind').notNull().default('store'),
+  /** starter (created with the account) | user. */
+  origin: text('origin').notNull().default('user'),
 });
 
 export const deliveryWindows = sqliteTable(
@@ -429,3 +433,119 @@ export const routePlanStops = sqliteTable(
   },
   (t) => [index('route_plan_stops_plan_idx').on(t.planId, t.seq)],
 );
+
+export const riskZones = sqliteTable(
+  'risk_zones',
+  {
+    id: text('id').primaryKey(),
+    uf: text('uf').notNull(),
+    ibgeMunicipio: text('ibge_municipio'),
+    externalRef: text('external_ref').notNull(),
+    provider: text('provider').notNull(),
+    /** favela | bairro | cisp | setor | via | manual. */
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    /** GeoJSON MultiPolygon coordinates. */
+    geom: text('geom').notNull(),
+    minLng: real('min_lng').notNull(),
+    minLat: real('min_lat').notNull(),
+    maxLng: real('max_lng').notNull(),
+    maxLat: real('max_lat').notNull(),
+    scoreEstrutural: real('score_estrutural').notNull().default(0),
+    scoreHistorico: real('score_historico').notNull().default(0),
+    manualBlock: integer('manual_block').notNull().default(0),
+    /** null for public data shared by every business. */
+    businessId: text('business_id'),
+    properties: text('properties').notNull().default('{}'),
+    validFrom: integer('valid_from').notNull(),
+    validTo: integer('valid_to'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('risk_zones_ref_uq').on(t.provider, t.externalRef),
+    index('risk_zones_bbox_idx').on(t.minLng, t.maxLng, t.minLat, t.maxLat),
+    index('risk_zones_business_idx').on(t.businessId),
+  ],
+);
+
+export const riskEvents = sqliteTable(
+  'risk_events',
+  {
+    id: text('id').primaryKey(),
+    provider: text('provider').notNull(),
+    externalRef: text('external_ref').notNull(),
+    category: text('category').notNull(),
+    severity: real('severity').notNull(),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    radiusM: integer('radius_m').notNull(),
+    occurredAt: integer('occurred_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    businessId: text('business_id'),
+    /** Unconfirmed single-driver reports never block a street on their own. */
+    confirmed: integer('confirmed').notNull().default(0),
+    payload: text('payload').notNull().default('{}'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('risk_events_ref_uq').on(t.provider, t.externalRef),
+    index('risk_events_exp_idx').on(t.expiresAt),
+  ],
+);
+
+export const driverDetours = sqliteTable(
+  'driver_detours',
+  {
+    id: text('id').primaryKey(),
+    businessId: text('business_id').notNull(),
+    courierId: text('courier_id').notNull(),
+    orderId: text('order_id'),
+    routeId: text('route_id'),
+    category: text('category').notNull(),
+    reason: text('reason').notNull(),
+    note: text('note').notNull().default(''),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    accuracyM: real('accuracy_m'),
+    reportedAt: integer('reported_at').notNull(),
+    clientId: text('client_id').notNull(),
+    riskEventId: text('risk_event_id'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('driver_detours_client_uq').on(t.courierId, t.clientId),
+    index('driver_detours_business_idx').on(t.businessId, t.reportedAt),
+  ],
+);
+
+export const riskAudit = sqliteTable(
+  'risk_audit',
+  {
+    auditKey: text('audit_key').primaryKey(),
+    businessId: text('business_id').notNull(),
+    requestedBy: text('requested_by').notNull(),
+    requestedAt: integer('requested_at').notNull(),
+    request: text('request').notNull(),
+    zones: text('zones').notNull(),
+    events: text('events').notNull(),
+    engine: text('engine').notNull(),
+    enginePayload: text('engine_payload'),
+    safeRoute: text('safe_route'),
+    fastRoute: text('fast_route'),
+    result: text('result').notNull(),
+    destinationInCritical: integer('destination_in_critical').notNull().default(0),
+    approvedBy: text('approved_by'),
+    approvedAt: integer('approved_at'),
+    payloadSha256: text('payload_sha256').notNull(),
+  },
+  (t) => [index('risk_audit_business_idx').on(t.businessId, t.requestedAt)],
+);
+
+export const riskSyncState = sqliteTable('risk_sync_state', {
+  provider: text('provider').primaryKey(),
+  lastAttemptAt: integer('last_attempt_at').notNull(),
+  lastOkAt: integer('last_ok_at'),
+  items: integer('items').notNull().default(0),
+  error: text('error').notNull().default(''),
+});

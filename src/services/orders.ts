@@ -15,7 +15,7 @@ import {
 } from '../domain/orders';
 import type { assignInput, orderInput, statusTransitionInput } from '../domain/validation';
 import type { AppDb } from '../db/client';
-import { businesses, couriers, orderEvents, orders } from '../db/schema';
+import { businesses, couriers, orderEvents, orders, stores } from '../db/schema';
 import { newId, randomToken, sha256Hex } from '../lib/crypto';
 import { courierPoint, loadContext, routeOf, toCourierDto } from './order-dto';
 
@@ -63,6 +63,26 @@ export async function listOrders(db: AppDb, businessId: string): Promise<OrderRo
     .all();
 }
 
+/** A typed pickup is kept as a hidden place, so routing, geofence and tracking work unchanged. */
+async function addOneOffPickup(
+  db: AppDb,
+  businessId: string,
+  pickup: NonNullable<z.infer<typeof orderInput>['pickup']>,
+): Promise<string> {
+  const id = newId();
+  await db.insert(stores).values({
+    id,
+    businessId,
+    name: pickup.name || pickup.address.slice(0, 80),
+    address: pickup.address,
+    lat: pickup.lat,
+    lng: pickup.lng,
+    kind: 'adhoc',
+    active: 0,
+  });
+  return id;
+}
+
 /** Creates the order and returns the one-time delivery code (only its hash is kept). */
 export async function createOrder(
   db: AppDb,
@@ -71,7 +91,9 @@ export async function createOrder(
   now: number,
 ): Promise<{ order: OrderRow; code: string } | { error: 'store_not_found' }> {
   const ctx = await loadContext(db, businessId);
-  if (!ctx.stores.has(input.storeId)) return { error: 'store_not_found' };
+  if (input.storeId !== undefined && !ctx.stores.has(input.storeId))
+    return { error: 'store_not_found' };
+  const storeId = input.storeId ?? (await addOneOffPickup(db, businessId, input.pickup!));
   const counter = await db
     .update(businesses)
     .set({ nextOrderNumber: sql`${businesses.nextOrderNumber} + 1` })
@@ -93,7 +115,7 @@ export async function createOrder(
     address: input.address,
     region: input.region,
     note: input.note,
-    storeId: input.storeId,
+    storeId,
     destLat: dest.lat,
     destLng: dest.lng,
     codeHash: await codeHash(id, code),

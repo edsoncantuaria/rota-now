@@ -11,6 +11,7 @@ import { couriers, orderEvents, orders, stores } from '../db/schema';
 import type { Env } from '../env';
 import { MINUTE } from '../lib/time';
 import { notify } from '../live/notify';
+import { arrivalWindow } from './arrival-window';
 
 type OrderRow = typeof orders.$inferSelect;
 
@@ -74,8 +75,14 @@ export async function trackingSnapshot(db: AppDb, order: OrderRow, now: number) 
     courier.lastLat !== null &&
     courier.lastLng !== null &&
     courier.lastSeenAt !== null;
-  const etaAt = active ? order.etaAt : null;
+  // Live position and ETA open only when the driver is on the leg to this delivery.
+  const liveTracking = status === 'en_route_dropoff' || status === 'arrived';
+  const etaAt = liveTracking ? order.etaAt : null;
   const store = await db.select().from(stores).where(eq(stores.id, order.storeId)).get();
+  const window =
+    !liveTracking && (active || status === 'pending')
+      ? arrivalWindow(order, store, courier?.vehicle as Vehicle | undefined, stopsAway, now)
+      : null;
   return {
     orderId: order.id,
     label: `R-${order.number}`,
@@ -88,13 +95,16 @@ export async function trackingSnapshot(db: AppDb, order: OrderRow, now: number) 
       courier && courier.state === 'active'
         ? { name: courier.name, vehicle: courier.vehicle as Vehicle }
         : null,
-    position: canSharePosition
-      ? {
-          lat: courier.lastLat as number,
-          lng: courier.lastLng as number,
-          at: courier.lastSeenAt as number,
-        }
-      : null,
+    liveTracking,
+    window,
+    position:
+      liveTracking && canSharePosition
+        ? {
+            lat: courier.lastLat as number,
+            lng: courier.lastLng as number,
+            at: courier.lastSeenAt as number,
+          }
+        : null,
     stopsAway,
     etaAt,
     etaMin: etaAt !== null ? Math.max(0, Math.ceil((etaAt - now) / MINUTE)) : null,

@@ -25,6 +25,7 @@ tags:
   - { name: alerts, description: Actionable SLA, geofence and route exceptions }
   - { name: organization, description: Team roles, stores, delivery windows and settings }
   - { name: chat, description: Dispatch <-> courier messages }
+  - { name: risk, description: Risk zones, dynamic events, route audit and courier detours }
 security:
   - session: []
 paths:
@@ -41,7 +42,10 @@ paths:
       parameters:
         - { name: publicToken, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Route geometry, or null when there is nothing left to travel' }
+        '200':
+          {
+            description: 'Route geometry, or null before the drop-off leg starts and after it ends',
+          }
         '404': { description: Unknown token }
   /health:
     get: { summary: Liveness, security: [], responses: { '200': { description: ok } } }
@@ -409,10 +413,13 @@ paths:
       - { name: publicToken, in: path, required: true, schema: { type: string } }
     get:
       tags: [tracking]
-      summary: Public order snapshot (status, live courier position only while active, ETA, stops away)
+      summary: Public order snapshot (status, estimated arrival window; courier position and ETA only while liveTracking)
       security: []
       responses:
-        '200': { description: Public tracking snapshot without phones or other orders }
+        '200':
+          {
+            description: 'Snapshot without phones or other orders; includes liveTracking and window {from, to, source: estimate}',
+          }
         '404': { description: not_found }
   /api/track/{publicToken}/live:
     parameters:
@@ -708,6 +715,13 @@ paths:
       responses:
         '200': { description: '{ok}' }
         '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [organization]
+      summary: Remove a saved place
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: place_in_use }
   /api/stores/{id}/windows:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
@@ -959,6 +973,310 @@ paths:
         '101': { description: Switching protocols }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '426': { description: websocket_required }
+  /api/routes/risk:
+    post:
+      tags: [routing]
+      summary: Safe and fastest route against the risk zones, with an audit record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stops]
+              properties:
+                stops:
+                  {
+                    type: array,
+                    minItems: 2,
+                    maxItems: 25,
+                    items:
+                      {
+                        type: object,
+                        required: [lat, lng],
+                        properties:
+                          { lat: { type: number }, lng: { type: number }, label: { type: string } },
+                      },
+                  }
+                vehicle: { type: string, enum: [bike, moto, car, truck], default: moto }
+                departAt: { type: integer, description: epoch ms }
+      responses:
+        '200':
+          {
+            description: '{audit_key, engine, degraded, safe, fast, delta, traffic, zones, destino_em_zona_critica, requires_approval, safe_pickup_suggestion, stops_in_critical, warnings}; see docs/risk-api.md',
+          }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '429': { description: 'too_many_attempts' }
+        '502': { description: 'routing_unavailable' }
+  /api/risk/zones:
+    get:
+      tags: [risk]
+      summary: Manual zones, or every scored zone inside a bounding box
+      parameters:
+        - {
+            name: bbox,
+            in: query,
+            schema: { type: string },
+            description: 'minLng,minLat,maxLng,maxLat (at most 2 degrees per side)',
+          }
+      responses:
+        '200': { description: '{manual} without bbox, {zones} with bbox' }
+        '400': { $ref: '#/components/responses/Invalid' }
+    post:
+      tags: [risk]
+      summary: Create manual zones from a drawing, GeoJSON or KML
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, level]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                level: { type: string, enum: [attention, high, block] }
+                geometry:
+                  {
+                    type: object,
+                    description: GeoJSON Polygon or MultiPolygon (exactly one of geometry or data),
+                  }
+                format: { type: string, enum: [geojson, kml] }
+                data: { type: string, maxLength: 1000000 }
+      responses:
+        '201': { description: '{ids}' }
+        '400': { description: 'invalid_data or invalid_geometry' }
+  /api/risk/zones/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [risk]
+      summary: Update a manual zone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                level: { type: string, enum: [attention, high, block] }
+                geometry: { type: object }
+      responses:
+        '200': { description: '{ok}' }
+        '400': { description: 'invalid_data or invalid_geometry' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [risk]
+      summary: Remove a manual zone
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/risk/events/active:
+    get:
+      tags: [risk]
+      summary: Dynamic events that have not expired
+      responses:
+        '200': { description: '{events}' }
+  /api/risk/events/{id}/confirm:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [risk]
+      summary: Dispatcher confirmation of a reported event
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/risk/providers:
+    get:
+      tags: [risk]
+      summary: Data sources, routing engines and the baseline snapshot
+      responses:
+        '200': { description: '{providers, engines, baseline}' }
+  /api/risk/audit/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [risk]
+      summary: Recorded inputs and result of a risk route, with an integrity check
+      responses:
+        '200': { description: '{audit}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/risk/audit/{key}/approve:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [risk]
+      summary: Dispatcher approval of a route that ends in a critical zone
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'already_approved' }
+  /api/detours:
+    get:
+      tags: [risk]
+      summary: Detours reported by couriers
+      responses:
+        '200': { description: '{detours}' }
+  /api/courier/detours:
+    post:
+      tags: [courier-app]
+      summary: Report a detour; idempotent by clientId
+      security: [{ device: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientId, category, reason, lat, lng, at]
+              properties:
+                clientId: { type: string, minLength: 8, maxLength: 100 }
+                category: { type: string, enum: [traffic, danger, restricted, other] }
+                reason:
+                  {
+                    type: string,
+                    description: Code belonging to the category; see docs/risk-api.md,
+                  }
+                note: { type: string, maxLength: 200, description: Required for free_note }
+                lat: { type: number }
+                lng: { type: number }
+                accuracy: { type: number }
+                orderId: { type: string, format: uuid }
+                routeId: { type: string, format: uuid }
+                at: { type: integer, description: epoch ms }
+      responses:
+        '201': { description: '{ok, id, eventId, duplicate, confirmed}' }
+        '200': { description: 'Same clientId already recorded' }
+        '400': { $ref: '#/components/responses/Invalid' }
+  /api/courier/routes/risk:
+    post:
+      tags: [courier-app]
+      summary: Safe and fastest route for the courier app
+      security: [{ device: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stops]
+              properties:
+                stops:
+                  {
+                    type: array,
+                    minItems: 2,
+                    maxItems: 25,
+                    items:
+                      {
+                        type: object,
+                        required: [lat, lng],
+                        properties:
+                          { lat: { type: number }, lng: { type: number }, label: { type: string } },
+                      },
+                  }
+                vehicle: { type: string, enum: [bike, moto, car, truck], default: moto }
+                departAt: { type: integer, description: epoch ms }
+      responses:
+        '200':
+          {
+            description: '{audit_key, engine, degraded, safe, fast, delta, traffic, zones, destino_em_zona_critica, requires_approval, safe_pickup_suggestion, stops_in_critical, warnings}; see docs/risk-api.md',
+          }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '429': { description: 'too_many_attempts' }
+        '502': { description: 'routing_unavailable' }
+  /api/courier/risk/zones:
+    get:
+      tags: [courier-app]
+      summary: Non-free zones inside a bounding box
+      security: [{ device: [] }]
+      parameters:
+        - {
+            name: bbox,
+            in: query,
+            schema: { type: string },
+            description: 'minLng,minLat,maxLng,maxLat (at most 2 degrees per side)',
+          }
+      responses:
+        '200': { description: '{generatedAt, zones}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+  /api/orders/{id}/label:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [orders]
+      summary: Shipping label layout and ZPL (docs/labels.md)
+      parameters:
+        - {
+            name: size,
+            in: query,
+            schema: { type: string, enum: [100x150, 100x50], default: 100x150 },
+          }
+        - { name: lang, in: query, schema: { type: string, enum: [en, pt-BR, es], default: en } }
+      responses:
+        '200': { description: '{labels}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/orders/{id}/label.zpl:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [orders]
+      summary: Shipping label as a ZPL II file
+      parameters:
+        - {
+            name: size,
+            in: query,
+            schema: { type: string, enum: [100x150, 100x50], default: 100x150 },
+          }
+        - { name: lang, in: query, schema: { type: string, enum: [en, pt-BR, es], default: en } }
+      responses:
+        '200': { description: 'text/plain ZPL attachment' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/labels/batch:
+    post:
+      tags: [orders]
+      summary: Labels for a list of orders or a courier manifest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderIds: { type: array, maxItems: 100, items: { type: string, format: uuid } }
+                courierId:
+                  {
+                    type: string,
+                    format: uuid,
+                    description: Manifest of one courier (exactly one of orderIds or courierId),
+                  }
+                size: { type: string, enum: [100x150, 100x50], default: 100x150 }
+                lang: { type: string, enum: [en, pt-BR, es], default: en }
+      responses:
+        '200': { description: '{labels}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/labels/batch.zpl:
+    post:
+      tags: [orders]
+      summary: The same batch as one ZPL file
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderIds: { type: array, maxItems: 100, items: { type: string, format: uuid } }
+                courierId:
+                  {
+                    type: string,
+                    format: uuid,
+                    description: Manifest of one courier (exactly one of orderIds or courierId),
+                  }
+                size: { type: string, enum: [100x150, 100x50], default: 100x150 }
+                lang: { type: string, enum: [en, pt-BR, es], default: en }
+      responses:
+        '200': { description: 'text/plain ZPL attachment' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
 components:
   securitySchemes:
@@ -1032,13 +1350,22 @@ components:
         application/json:
           schema:
             type: object
-            required: [customer, customerPhone, address, region, storeId]
+            required: [customer, customerPhone, address, region]
+            description: Exactly one of storeId (saved place) or pickup (one-off address).
             properties:
               customer: { type: string, minLength: 3, maxLength: 80 }
               customerPhone: { type: string, description: Brazilian number, 10 or 11 digits }
               address: { type: string, minLength: 6, maxLength: 120 }
               region: { type: string, description: One of the region ids in /api/city }
               storeId: { type: string, format: uuid }
+              pickup:
+                type: object
+                required: [address, lat, lng]
+                properties:
+                  name: { type: string }
+                  address: { type: string, minLength: 6, maxLength: 160 }
+                  lat: { type: number }
+                  lng: { type: number }
               note: { type: string, maxLength: 140 }
     Charge:
       required: true
@@ -1310,6 +1637,7 @@ components:
               address: { type: string, maxLength: 160 }
               lat: { type: number }
               lng: { type: number }
+              kind: { type: string, enum: [store, depot, fixed], default: store }
     StorePatch:
       required: true
       content:
@@ -1322,6 +1650,7 @@ components:
               lat: { type: number }
               lng: { type: number }
               active: { type: boolean }
+              kind: { type: string, enum: [store, depot, fixed] }
     Window:
       required: true
       content:

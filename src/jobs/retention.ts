@@ -3,10 +3,12 @@ import type { AppDb } from '../db/client';
 import {
   courierTrackPoints,
   couriers,
+  driverDetours,
   idempotencyMutations,
   passwordResets,
   positions,
   rateLimits,
+  riskEvents,
   sessions,
 } from '../db/schema';
 import { DAY } from '../lib/time';
@@ -32,6 +34,9 @@ export async function purge(db: AppDb, days: number, now: number): Promise<void>
       .update(couriers)
       .set(NO_POSITION)
       .where(lt(couriers.lastSeenAt, now - days * DAY)),
+    // A detour is a position too; expired events stay a month for review.
+    db.delete(driverDetours).where(lt(driverDetours.reportedAt, now - days * DAY)),
+    db.delete(riskEvents).where(lt(riskEvents.expiresAt, now - 30 * DAY)),
     db.delete(sessions).where(lt(sessions.expiresAt, now)),
     db.delete(passwordResets).where(lt(passwordResets.expiresAt, now)),
     db.delete(rateLimits).where(lt(rateLimits.windowStart, now - DAY)),

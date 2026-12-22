@@ -56,7 +56,10 @@ orderRoutes.get('/', async (c) => {
     now,
     orders: rows.map((o) => toOrderDto(o, ctx, now)),
     couriers: [...ctx.couriers.values()].filter((x) => x.state !== 'removed').map(toCourierDto),
-    stores: [...ctx.stores.values()].map(({ id, name, lat, lng }) => ({ id, name, lat, lng })),
+    // One-off pickups belong to their delivery only, not to the list of places.
+    stores: [...ctx.stores.values()]
+      .filter((s) => s.kind !== 'adhoc' && s.active === 1)
+      .map(({ id, name, lat, lng, address, kind }) => ({ id, name, lat, lng, address, kind })),
     payments: paymentSummary(c.env),
   });
 });

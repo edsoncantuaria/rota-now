@@ -59,3 +59,12 @@
 No `any`, `@ts-ignore`, `console.log` or TODO. Known gaps against the 300-line target:
 `src/services/planning.ts`, `src/routes/courier-app.ts`, `web/src/pages/Command.tsx`,
 `web/src/planner/Planner.tsx`, `web/src/command/OrderDrawer.tsx` and the three dictionaries.
+
+## Risk routes (2026-12-22)
+
+- **Events are their own polygons** on top of the static score of the spot, so one barricade never blocks a whole police district.
+- **One `if` / `else_if` chain** in the GraphHopper model: separate `if` statements would multiply the penalties of overlapping zones.
+- **A "safe" route must reach its stops.** Engines snap a point to the nearest usable road, so a blocked access street made the route end short of the destination (317 m in the check against GraphHopper 11.1). Such areas are reopened and the answer says `stop_access_through_risk`.
+- **Unconfirmed reports are capped** at 0.85, below the blocking band.
+- **The label layout is computed once**, in printer dots, and feeds both ZPL and preview.
+- **D1 is the store of record**; the PostGIS schema is an optional external copy of the model.

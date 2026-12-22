@@ -413,3 +413,41 @@ input[type='range'].scrub::-moz-range-thumb {
     opacity: 0.8;
   }
 }
+
+.zone-tip .maplibregl-popup-content {
+  display: grid;
+  gap: 2px;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 12px;
+  box-shadow: none;
+}
+.zone-tip .maplibregl-popup-tip {
+  display: none;
+}
+.zone-tip span {
+  color: var(--soft);
+}
+
+/* Shipping labels printed by the browser: only the labels, one per page. */
+.print-labels {
+  display: none;
+}
+@media print {
+  body:has(.print-labels) > :not(.print-labels) {
+    display: none !important;
+  }
+  .print-labels {
+    display: block;
+  }
+  .print-label {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    break-after: page;
+  }
+}

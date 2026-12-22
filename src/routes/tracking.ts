@@ -24,13 +24,15 @@ trackingRoutes.get('/:publicToken/route', async (c) => {
   const snapshot = await trackingSnapshot(db, order, Date.now());
   const collected = ['picked_up', 'en_route_dropoff', 'arrived'].includes(snapshot.status);
   const closed = ['delivered', 'failed', 'canceled'].includes(snapshot.status);
-  const points = closed
-    ? []
-    : [
-        ...(snapshot.position ? [snapshot.position] : []),
-        ...(!collected && snapshot.pickup ? [snapshot.pickup] : []),
-        snapshot.destination,
-      ];
+  // Before the driver is on this leg there is no route to show.
+  const points =
+    closed || !snapshot.liveTracking
+      ? []
+      : [
+          ...(snapshot.position ? [snapshot.position] : []),
+          ...(!collected && snapshot.pickup ? [snapshot.pickup] : []),
+          snapshot.destination,
+        ];
   if (points.length < 2) return c.json({ route: null }, 200, { 'cache-control': 'no-store' });
   const route = await routePoints(c.env, points, { vehicle: snapshot.courier?.vehicle ?? 'moto' });
   return c.json(

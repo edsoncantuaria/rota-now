@@ -1,5 +1,13 @@
 # Changelog
 
+## Risk routes, flexible places and labels — 2026-12-22
+
+- Risk engine with public data from ISP-RJ and Data.Rio, manual zones, live events and driver detours; safe and fastest route through GraphHopper, Valhalla or OSRM alternatives, with an immutable audit record (migration `0005_risk`).
+- Web: risk layer, route comparison, zone drawing, detour alerts, saved places and one-off pickup addresses, three-step setup checklist.
+- Public tracking shows an estimated window and hides the courier until the drop-off leg starts.
+- Zebra ZPL II labels in two sizes, batch printing and a local print bridge.
+- Optional PostGIS schema and GraphHopper configuration in `infra/risk-postgis/`.
+
 ## RotaNow web — 2026-12-22
 
 - New web front end in `web/` (React, TypeScript, Vite, Tailwind, MapLibre GL JS): landing page, sign-in, Command Center, Route Planner and public tracking, in EN, PT-BR and ES, light and dark.

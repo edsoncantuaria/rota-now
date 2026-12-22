@@ -1,10 +1,10 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
-import type { LatLng } from '../lib/types';
+import type { LatLng, PlaceKind } from '../lib/types';
 import { PlaceField } from '../planner/PlaceField';
-import { Button, cx, Field, IconButton, Input, Select } from '../ui/base';
+import { Button, cx, Field, IconButton, Input, Segmented, Select } from '../ui/base';
 import { Drawer, Section, useFeedback } from '../ui/overlay';
 
 interface StoreFull extends LatLng {
@@ -12,8 +12,11 @@ interface StoreFull extends LatLng {
   name: string;
   address: string;
   active: boolean;
+  kind: PlaceKind;
   windows: { id: string; weekday: number; startMinute: number; endMinute: number }[];
 }
+
+const KINDS: PlaceKind[] = ['store', 'depot', 'fixed'];
 
 const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
@@ -32,11 +35,13 @@ export function StoresPanel({
   onChanged: () => void;
 }) {
   const { t, locale, errorText } = useI18n();
-  const { toast } = useFeedback();
+  const { toast, confirm } = useFeedback();
   const [stores, setStores] = useState<StoreFull[]>([]);
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [point, setPoint] = useState<LatLng | null>(null);
+  const [kind, setKind] = useState<PlaceKind>('store');
+  const [editing, setEditing] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [window_, setWindow] = useState({ weekday: '1', from: '09:00', to: '18:00' });
   const [version, setVersion] = useState(0);
@@ -63,6 +68,33 @@ export function StoresPanel({
     }
   };
 
+  const reset = () => {
+    setEditing(null);
+    setName('');
+    setAddress('');
+    setPoint(null);
+    setKind('store');
+  };
+
+  const edit = (store: StoreFull) => {
+    setEditing(store.id);
+    setName(store.name);
+    setAddress(store.address);
+    setPoint({ lat: store.lat, lng: store.lng });
+    setKind(store.kind);
+  };
+
+  const remove = async (store: StoreFull) => {
+    const yes = await confirm({
+      title: t('stores.removeTitle', { name: store.name }),
+      text: t('stores.removeText'),
+      confirm: t('common.remove'),
+    });
+    if (!yes) return;
+    if (editing === store.id) reset();
+    await run(() => api(`/api/stores/${store.id}`, { method: 'DELETE' }));
+  };
+
   return (
     <Drawer title={t('stores.title')} onClose={onClose}>
       <ul className="divide-y divide-line border-b border-line">
@@ -73,7 +105,9 @@ export function StoresPanel({
                 <p className={cx('font-semibold', !store.active && 'text-soft line-through')}>
                   {store.name}
                 </p>
-                <p className="truncate text-xs text-soft">{store.address}</p>
+                <p className="truncate text-xs text-soft">
+                  {t(`stores.kind.${store.kind}`)} · {store.address}
+                </p>
               </div>
               <span className="eyebrow">
                 {t(store.active ? 'stores.active' : 'stores.inactive')}
@@ -100,6 +134,22 @@ export function StoresPanel({
                 >
                   {t(store.active ? 'stores.deactivate' : 'stores.activate')}
                 </Button>
+              )}
+              {!readOnly && (
+                <span className="ml-auto flex gap-1">
+                  <IconButton
+                    label={`${t('common.edit')}: ${store.name}`}
+                    onClick={() => edit(store)}
+                  >
+                    <Pencil size={15} />
+                  </IconButton>
+                  <IconButton
+                    label={`${t('common.remove')}: ${store.name}`}
+                    onClick={() => void remove(store)}
+                  >
+                    <Trash2 size={15} />
+                  </IconButton>
+                </span>
               )}
             </div>
             {open === store.id && (
@@ -180,7 +230,7 @@ export function StoresPanel({
         ))}
       </ul>
       {!readOnly && (
-        <Section title={t('stores.new')}>
+        <Section title={t(editing ? 'stores.edit' : 'stores.new')}>
           <form
             className="flex flex-col gap-2"
             noValidate
@@ -189,15 +239,20 @@ export function StoresPanel({
               if (name.trim().length < 2) return toast(t('auth.field.invalid'), 'bad');
               if (!point) return toast(t('new.needPin'), 'bad');
               void run(async () => {
-                await api('/api/stores', {
-                  body: { name, address: address.slice(0, 160), ...point },
+                await api(editing ? `/api/stores/${editing}` : '/api/stores', {
+                  method: editing ? 'PATCH' : 'POST',
+                  body: { name, address: address.slice(0, 160), kind, ...point },
                 });
-                setName('');
-                setAddress('');
-                setPoint(null);
+                reset();
               });
             }}
           >
+            <Segmented
+              label={t('stores.kindLabel')}
+              value={kind}
+              onChange={setKind}
+              options={KINDS.map((id) => ({ id, label: t(`stores.kind.${id}`) }))}
+            />
             <Field label={t('common.name')}>
               {(f) => <Input {...f} value={name} onChange={(e) => setName(e.target.value)} />}
             </Field>
@@ -214,7 +269,16 @@ export function StoresPanel({
                 setAddress(label);
               }}
             />
-            <Button type="submit">{t('common.add')}</Button>
+            <div className="flex gap-1.5">
+              <Button type="submit" className="flex-1">
+                {t(editing ? 'common.save' : 'common.add')}
+              </Button>
+              {editing && (
+                <Button variant="quiet" onClick={reset}>
+                  {t('common.cancel')}
+                </Button>
+              )}
+            </div>
           </form>
         </Section>
       )}

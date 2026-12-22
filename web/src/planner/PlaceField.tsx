@@ -2,8 +2,8 @@ import { LocateFixed, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
-import type { LatLng } from '../lib/types';
-import { Field, IconButton, Input, cx } from '../ui/base';
+import type { LatLng, StoreRef } from '../lib/types';
+import { Field, IconButton, Input, Select, cx } from '../ui/base';
 
 interface Result extends LatLng {
   label: string;
@@ -19,6 +19,7 @@ export function PlaceField({
   onPick,
   onPickOnMap,
   error,
+  saved,
 }: {
   label: string;
   text: string;
@@ -28,6 +29,8 @@ export function PlaceField({
   onPick: (point: LatLng, label: string) => void;
   onPickOnMap?: (() => void) | undefined;
   error?: string | undefined;
+  /** Registered places offered above the address search. */
+  saved?: StoreRef[] | undefined;
 }) {
   const { t, errorText } = useI18n();
   const [results, setResults] = useState<Result[] | null>(null);
@@ -65,6 +68,22 @@ export function PlaceField({
         }
       }}
     >
+      {saved && saved.length > 0 && (
+        <div className="mb-1">
+          <Select
+            label={`${t('place.saved')}: ${label}`}
+            value={saved.find((s) => s.name === text)?.id ?? ''}
+            placeholder={t('place.saved')}
+            options={saved.map((s) => ({ id: s.id, label: s.name }))}
+            onChange={(id) => {
+              const place = saved.find((s) => s.id === id);
+              if (!place) return;
+              setResults(null);
+              onPick({ lat: place.lat, lng: place.lng }, place.name);
+            }}
+          />
+        </div>
+      )}
       <Field label={label} error={error || problem || undefined}>
         {(field) => (
           <div className="flex gap-1">

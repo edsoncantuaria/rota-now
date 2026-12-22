@@ -38,12 +38,23 @@ npm run dev
 
 Open <http://localhost:8861>. The seed command prints the demo credentials in the terminal only. `npm run dev:web` starts the front end with hot reload on port 8870, proxying the API.
 
+## Risk routes, places and labels
+
+- **Safe route against fastest route** in the planner and in each load: time with traffic (an estimate by time of day), distance, highest score, avoided zones and an audit key. A stop inside a critical zone raises an alert, asks for dispatcher approval and suggests a pickup point outside it.
+- **Risk layer** from public data (ISP-RJ statistics, Data.Rio limits), zones drawn by the dispatcher and live events. The score is an operating heuristic, not a safety guarantee.
+- **Driver detours** with category and reason reach dispatch as alerts and feed the next routes.
+- **Flexible pickup:** a saved store, depot or fixed point, or a one-off customer or supplier address.
+- **Zebra labels** (100×150 and 100×50 mm) with preview, ZPL download, browser print and a local bridge to the printer.
+
+Details: [risk API](docs/risk-api.md), [labels](docs/labels.md), [optional PostGIS and GraphHopper](infra/risk-postgis/README.md).
+
 ## Screenshots
 
 |                                                    |                                                                                                                                                          |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ![landing](docs/prints/01-landing.png)             | ![dispatch-map-dark](docs/prints/03-dispatch-map-dark.png)                                                                                               |
 | ![route-planner](docs/prints/07-route-planner.png) | ![order-pod-chat](docs/prints/04-order-pod-chat.png)                                                                                                     |
+| ![risk routes](docs/prints/risk-routes.png)        | ![label](docs/prints/zebra-label.png)                                                                                                                    |
 | ![qr-pairing](docs/prints/05-qr-pairing.png)       | <img src="docs/prints/06-public-tracking-mobile.png" alt="tracking" width="195"> <img src="docs/prints/08-dispatch-mobile.png" alt="mobile" width="195"> |
 
 ## How to test
@@ -77,6 +88,7 @@ Copy `.dev.vars.example` to `.dev.vars` for local development. In production, pl
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`         | Password reset e-mail                                                                                                  |
 | `PAYMENT_PROVIDER`                                                      | `mercadopago` or `stripe` with their keys; see `.dev.vars.example`                                                     |
 | `DELIVERY_FEE_CENTS`, `SUBSCRIPTION_PRICE_CENTS`, `CURRENCY`            | Fees in cents; 0 disables                                                                                              |
+| `GRAPHHOPPER_URL`, `VALHALLA_BASE_URL`, `FOGOCRUZADO_*`, `RISK_*`       | Risk routes; see [risk API](docs/risk-api.md)                                                                          |
 | `POSITION_RETENTION_DAYS`, `AUTH_LIMITS_MAX`, `COURIER_STOPPED_MINUTES` | Route retention, login rate limit, minutes before a silent courier raises an exception                                 |
 
 ## Deploying

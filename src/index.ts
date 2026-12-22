@@ -5,6 +5,7 @@ import { sessionUser } from './auth/service';
 import { getDb } from './db/client';
 import type { AppBindings, Env } from './env';
 import { purge, retentionDays } from './jobs/retention';
+import { syncProviders } from './risk/sync';
 import { openSocket } from './live/notify';
 import { accountRoutes } from './routes/account';
 import { alertRoutes } from './routes/alerts';
@@ -15,9 +16,11 @@ import { courierAppRoutes } from './routes/courier-app';
 import { courierRoutes } from './routes/couriers';
 import { geocodeRoutes } from './routes/geocode';
 import { chatRoutes, searchRoutes, settingsRoutes, storeRoutes, teamRoutes } from './routes/org';
+import { labelRoutes, orderLabelRoutes } from './routes/labels';
 import { orderRoutes } from './routes/orders';
 import { paymentRoutes } from './routes/payments';
 import { planningRoutes } from './routes/planning';
+import { detourRoutes, riskPlanningRoutes, riskRoutes } from './routes/risk';
 import { seoRoutes } from './routes/seo';
 import { pairPublicRoutes, trackingRoutes } from './routes/tracking';
 import { webhookRoutes } from './routes/webhooks';
@@ -45,11 +48,16 @@ app.use('/api/*', requireSession);
 app.use('/api/*', requireWrite);
 app.route('/api/account', accountRoutes);
 app.route('/api/orders', orderRoutes);
+app.route('/api/orders', orderLabelRoutes);
+app.route('/api/labels', labelRoutes);
 app.route('/api/couriers', courierRoutes);
 app.route('/api/payments', paymentRoutes);
 app.route('/api/geocode', geocodeRoutes);
 app.route('/api/alerts', alertRoutes);
 app.route('/api/routes', planningRoutes);
+app.route('/api/routes', riskPlanningRoutes);
+app.route('/api/risk', riskRoutes);
+app.route('/api/detours', detourRoutes);
 app.route('/api/stores', storeRoutes);
 app.route('/api/team', teamRoutes);
 app.route('/api/settings', settingsRoutes);
@@ -60,6 +68,8 @@ app.get('/api/live', (c) => {
   return openSocket(c.env, c.get('user').businessId, c.req.raw);
 });
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
+
+const RISK_CRON = '*/10 * * * *';
 
 // Addresses of the previous web front end keep working.
 const LEGACY_PATHS: Record<string, string> = {
@@ -87,7 +97,9 @@ app.get('/*', async (c) => {
 
 export default {
   fetch: app.fetch,
-  async scheduled(_event, env) {
-    await purge(getDb(env.DB), retentionDays(env.POSITION_RETENTION_DAYS), Date.now());
+  async scheduled(event, env) {
+    // Two triggers (wrangler.toml): the frequent one feeds the risk data, the daily one cleans up.
+    if (event.cron === RISK_CRON) await syncProviders(getDb(env.DB), env, Date.now());
+    else await purge(getDb(env.DB), retentionDays(env.POSITION_RETENTION_DAYS), Date.now());
   },
 } satisfies ExportedHandler<Env>;

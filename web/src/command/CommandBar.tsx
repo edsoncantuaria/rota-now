@@ -8,7 +8,9 @@ import {
   Route,
   Search,
   Settings,
+  ShieldAlert,
   Store,
+  Tags,
   Upload,
   Users,
   Waypoints,
@@ -29,7 +31,7 @@ import {
 } from '../ui/base';
 
 export type Filter = 'all' | 'pending' | 'moving' | 'late' | 'done';
-export type Panel = 'planner' | 'history' | 'stores' | 'team' | 'settings';
+export type Panel = 'planner' | 'history' | 'stores' | 'team' | 'settings' | 'risk';
 
 export const FILTERS: Filter[] = ['all', 'pending', 'moving', 'late', 'done'];
 
@@ -51,6 +53,7 @@ export function CommandBar({
   onNew,
   onPanel,
   onImport,
+  onLabels,
   readOnly,
 }: {
   filter: Filter;
@@ -65,6 +68,7 @@ export function CommandBar({
   onNew: () => void;
   onPanel: (panel: Panel) => void;
   onImport: () => void;
+  onLabels: () => void;
   readOnly: boolean;
 }) {
   const { t } = useI18n();
@@ -183,6 +187,8 @@ export function CommandBar({
             >
               {item(<Route size={16} />, 'menu.planner', () => onPanel('planner'))}
               {!readOnly && item(<Waypoints size={16} />, 'bar.optimize', onOptimize)}
+              {item(<ShieldAlert size={16} />, 'menu.risk', () => onPanel('risk'))}
+              {item(<Tags size={16} />, 'menu.labels', onLabels)}
               {item(<History size={16} />, 'menu.history', () => onPanel('history'))}
               {item(<Store size={16} />, 'menu.stores', () => onPanel('stores'))}
               {item(<Users size={16} />, 'menu.team', () => onPanel('team'))}

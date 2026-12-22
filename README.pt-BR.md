@@ -38,12 +38,23 @@ npm run dev
 
 Abra <http://localhost:8861>. O seed mostra as credenciais de demonstração só no terminal. `npm run dev:web` sobe o front com recarga automática na porta 8870, com proxy para a API.
 
+## Rotas com risco, locais e etiquetas
+
+- **Rota segura e rota mais rápida** no planejador e em cada carga: tempo com trânsito (estimativa por horário), distância, maior pontuação, zonas evitadas e chave de auditoria. Parada dentro de zona crítica gera alerta, pede aprovação do despachante e sugere um ponto de coleta fora dela.
+- **Camada de risco** com dados públicos (estatísticas do ISP-RJ, limites do Data.Rio), zonas desenhadas pelo despachante e eventos ao vivo. A pontuação é uma heurística operacional, não uma garantia de segurança.
+- **Desvios do motorista** com categoria e motivo chegam à central como alerta e alimentam as próximas rotas.
+- **Coleta flexível:** loja, depósito ou ponto fixo cadastrado, ou endereço avulso de cliente ou fornecedor.
+- **Etiquetas Zebra** (100×150 e 100×50 mm) com pré-visualização, download em ZPL, impressão pelo navegador e ponte local até a impressora.
+
+Detalhes (em inglês): [API de risco](docs/risk-api.md), [etiquetas](docs/labels.md), [PostGIS e GraphHopper opcionais](infra/risk-postgis/README.md).
+
 ## Capturas
 
 |                                                    |                                                                                                                                                          |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ![landing](docs/prints/01-landing.png)             | ![dispatch-map-dark](docs/prints/03-dispatch-map-dark.png)                                                                                               |
 | ![route-planner](docs/prints/07-route-planner.png) | ![order-pod-chat](docs/prints/04-order-pod-chat.png)                                                                                                     |
+| ![rotas com risco](docs/prints/risk-routes.png)    | ![etiqueta](docs/prints/zebra-label.png)                                                                                                                 |
 | ![qr-pairing](docs/prints/05-qr-pairing.png)       | <img src="docs/prints/06-public-tracking-mobile.png" alt="tracking" width="195"> <img src="docs/prints/08-dispatch-mobile.png" alt="mobile" width="195"> |
 
 ## Como testar
@@ -77,6 +88,7 @@ Copie `.dev.vars.example` para `.dev.vars` no desenvolvimento. Em produção, va
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`         | E-mail de redefinição de senha                                                                                       |
 | `PAYMENT_PROVIDER`                                                      | `mercadopago` ou `stripe` com as chaves; ver `.dev.vars.example`                                                     |
 | `DELIVERY_FEE_CENTS`, `SUBSCRIPTION_PRICE_CENTS`, `CURRENCY`            | Valores em centavos; 0 desativa                                                                                      |
+| `GRAPHHOPPER_URL`, `VALHALLA_BASE_URL`, `FOGOCRUZADO_*`, `RISK_*`       | Rotas com risco; ver [API de risco](docs/risk-api.md)                                                                |
 | `POSITION_RETENTION_DAYS`, `AUTH_LIMITS_MAX`, `COURIER_STOPPED_MINUTES` | Retenção das rotas, limite de tentativas de login, minutos sem sinal para abrir exceção                              |
 
 ## Publicação

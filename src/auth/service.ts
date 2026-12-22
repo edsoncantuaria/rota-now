@@ -78,6 +78,7 @@ export async function register(
       address: s.address,
       lat: s.lat,
       lng: s.lng,
+      origin: 'starter',
     })),
   );
   return { token: await startSession(db, userId, now) };

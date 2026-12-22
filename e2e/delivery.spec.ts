@@ -36,8 +36,8 @@ test('creates a delivery from an address search and shows its code once', async 
   await expect(form.getByText('Pick an address from the search results.')).toBeVisible();
   await form.getByLabel('Customer').fill('Nina Prado');
   await form.getByLabel('Phone').fill('21988887777');
-  await form.getByLabel('Address', { exact: true }).fill('Catete');
-  await form.getByLabel('Address', { exact: true }).press('Enter');
+  await form.getByLabel('Delivery address', { exact: true }).fill('Catete');
+  await form.getByLabel('Delivery address', { exact: true }).press('Enter');
   await form.getByRole('button', { name: /Rua do Catete/ }).click();
   await expectAccessible(page);
   await form.getByRole('button', { name: 'Create load' }).click();
@@ -61,12 +61,25 @@ test('public tracking on a phone follows the courier until delivery', async ({ p
   await phone.goto(order.trackPath);
   await expect(phone.getByTestId('track-headline')).toHaveText('Driver assigned');
   await expect(phone.getByTestId('track-code')).toHaveText(order.code);
+  // Before the drop-off leg there is a window and no courier on the map.
+  await expect(phone.getByTestId('track-window')).toBeVisible();
+  await expect(phone.getByTestId('track-not-live')).toBeVisible();
+  await expect(phone.getByTestId('map-courier')).toHaveCount(0);
+  for (const step of ['en-route-pickup', 'pickup', 'en-route-dropoff']) {
+    const res = await page.request.post(`/api/courier/orders/${order.id}/${step}`, {
+      headers: courier.auth,
+    });
+    expect(res.status()).toBe(200);
+  }
   await expect(phone.getByTestId('map-courier')).toBeVisible();
   await expect(phone.getByTestId('map-courier')).toHaveAttribute('data-lat', '-22.90680');
   await expect(phone.getByTestId('map')).toHaveAttribute('data-lines', '1');
   await sendPosition(page.request, courier, { lat: -22.92, lng: -43.177 });
   await expect(phone.getByTestId('map-courier')).toHaveAttribute('data-lat', '-22.92000');
-  await driveToDoor(page, order, courier);
+  const arrived = await page.request.post(`/api/courier/orders/${order.id}/arrive`, {
+    headers: courier.auth,
+  });
+  expect(arrived.status()).toBe(200);
   await expect(phone.getByTestId('track-headline')).toHaveText('At the door');
   await expect(phone.getByTestId('eta')).toHaveText(/^\d{2}:\d{2}/);
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

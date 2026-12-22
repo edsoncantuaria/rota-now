@@ -107,6 +107,15 @@ export default function Track({ token }: { token: string }) {
       {header}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row-reverse">
         <div className="relative h-[44dvh] shrink-0 md:h-auto md:flex-1">
+          {!closed && !snapshot.liveTracking && (
+            <p
+              role="status"
+              data-testid="track-not-live"
+              className="sheet absolute inset-x-3 top-3 z-10 !bg-sheet px-3 py-2 text-[13px] md:right-auto md:max-w-sm"
+            >
+              {t('track.notLive')}
+            </p>
+          )}
           <MapView
             config={config}
             fit={points}
@@ -154,6 +163,15 @@ export default function Track({ token }: { token: string }) {
             >
               {t(`track.head.${snapshot.status}`)}
             </h1>
+            {!closed && !snapshot.liveTracking && snapshot.window && (
+              <div className="mt-3" data-testid="track-window">
+                <p className="eyebrow">{t('track.window')}</p>
+                <p className="num text-3xl leading-none font-bold">
+                  {formatClock(snapshot.window.from)} – {formatClock(snapshot.window.to)}
+                </p>
+                <p className="mt-1 text-xs text-soft">{t('track.windowEstimate')}</p>
+              </div>
+            )}
             {!closed && snapshot.etaAt && (
               <div className="mt-3 flex items-end gap-3">
                 <div>

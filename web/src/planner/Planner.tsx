@@ -2,7 +2,9 @@ import { LocateFixed, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
-import type { Courier, PlanDetail, PlanResult, SavedPlan } from '../lib/types';
+import type { Courier, PlanDetail, PlanResult, SavedPlan, StoreRef } from '../lib/types';
+import { RouteCompare } from '../risk/RouteCompare';
+import type { RiskRoute } from '../risk/types';
 import { Button, Field, IconButton, Input, Segmented, Select } from '../ui/base';
 import { Drawer, Section, useFeedback } from '../ui/overlay';
 import { emptyPlace, newId, toPlanRequest, type Draft, type Place } from './model';
@@ -27,6 +29,8 @@ export function Planner({
   picking,
   onPicking,
   couriers,
+  places,
+  compare,
   plans,
   orderCouriers,
   readOnly,
@@ -38,6 +42,8 @@ export function Planner({
   picking: Picking | null;
   onPicking: (picking: Picking | null) => void;
   couriers: Courier[];
+  places: StoreRef[];
+  compare: { result: RiskRoute | null; onResult: (result: RiskRoute | null) => void };
   plans: SavedPlan[];
   orderCouriers: Record<string, string | null>;
   readOnly: boolean;
@@ -146,6 +152,7 @@ export function Planner({
         onText={(text) => change({ ...place, text, lat: null, lng: null })}
         onPick={(point, text) => change({ ...place, ...point, text })}
         onPickOnMap={() => toggle(target, id)}
+        saved={places}
       />
       {draft.windows && target !== 'end' && (
         <div className="mt-1 grid grid-cols-3 gap-1">
@@ -423,6 +430,18 @@ export function Planner({
           }}
           onSend={send}
         />
+      )}
+
+      {result && (
+        <Section title={t('risk.compareTitle')}>
+          <RouteCompare
+            stops={result.stops.map(({ lat, lng, label }) => ({ lat, lng, label }))}
+            vehicle={draft.vehicle}
+            readOnly={readOnly}
+            result={compare.result}
+            onResult={compare.onResult}
+          />
+        </Section>
       )}
 
       {plans.length > 0 && <SavedPlans plans={plans} onOpen={openSaved} />}

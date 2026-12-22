@@ -71,6 +71,9 @@ describe('public tracking for the recipient', () => {
       deliveryCode: order.code,
       pickup: { name: expect.any(String) },
     });
+    expect((await call(t, 'GET', `/api/track/${token}/route`)).json).toMatchObject({ route: null });
+    for (const step of ['pickup', 'en-route-dropoff'])
+      await call(t, 'POST', `/api/courier/orders/${order.id}/${step}`, { token: courier.token });
     const route = await call(t, 'GET', `/api/track/${token}/route`);
     const { geometry } = (
       route.json as unknown as { route: { geometry: { coordinates: unknown[] } } }

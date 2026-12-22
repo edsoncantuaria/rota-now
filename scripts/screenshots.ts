@@ -1,6 +1,8 @@
 /* Captures docs/prints from a running, freshly seeded instance, with the real map and streets.
  *   npm run db:migrate:local && npm run seed:demo && npm run dev   (terminal 1)
- *   npm run screenshots                                            (terminal 2)        */
+ *   npm run screenshots                                            (terminal 2)
+ * The route comparison uses whatever engine the server has (GRAPHHOPPER_URL, VALHALLA_BASE_URL
+ * or the light OSRM mode). The demo events it shows are labelled as demo data on screen.      */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { DEMO_EMAIL, DEMO_INVITE, DEMO_PASSWORD } from '../src/seed/demo';
@@ -143,12 +145,30 @@ async function desktopShots(browser: Browser): Promise<string> {
     .evaluate((node) => node.closest('section')!.scrollIntoView({ block: 'start' }));
   await shot(page, '07-route-planner');
 
+  await riskShots(page);
+
   const { orders } = (await (await page.request.get('/api/orders')).json()) as {
     orders: { customer: string; trackPath: string }[];
   };
   const trackPath = orders.find((o) => o.customer === 'Helena Moura')!.trackPath;
   await page.context().close();
   return trackPath;
+}
+
+/** A load whose direct street crosses a worse area than the alternative, then its label. */
+async function riskShots(page: Page): Promise<void> {
+  await page.goto('/app');
+  await settle(page, 1500);
+  await palette(page, 'Luciana Ferraz');
+  await page.getByTestId('compare-routes').click();
+  const compare = page.getByTestId('route-compare');
+  await compare.getByRole('table').waitFor();
+  await compare.evaluate((node) => node.closest('section')!.scrollIntoView({ block: 'start' }));
+  await shot(page, 'risk-routes');
+  await page.getByTestId('open-label').click();
+  await page.getByTestId('label-barcode').first().waitFor();
+  await shot(page, 'zebra-label');
+  await page.keyboard.press('Escape');
 }
 
 async function phoneShots(browser: Browser, trackPath: string): Promise<void> {

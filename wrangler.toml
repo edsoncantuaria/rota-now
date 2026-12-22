@@ -11,9 +11,10 @@ binding = "ASSETS"
 run_worker_first = ["/api/*", "/health", "/robots.txt", "/sitemap.xml", "/app", "/app/*", "/painel", "/painel.html", "/historico.html", "/equipe.html", "/entrar.html"]
 not_found_handling = "single-page-application"
 
-# Daily clean-up of old routes and expired sessions (src/jobs/retention.ts).
+# Daily clean-up of old routes and expired sessions (src/jobs/retention.ts) and the risk data
+# sync, which runs each source at its own interval (src/risk/sync.ts).
 [triggers]
-crons = ["17 6 * * *"]
+crons = ["17 6 * * *", "*/10 * * * *"]
 
 # One LiveHub per business fans position and order events out to the dispatch boards (WebSocket).
 [[durable_objects.bindings]]

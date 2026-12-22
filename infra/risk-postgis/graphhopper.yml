@@ -1,0 +1,28 @@
+# GraphHopper 11 server for the risk routes. No speed-mode preparation: every request carries
+# its own custom_model (ch.disable), and risk areas change between requests.
+graphhopper:
+  datareader.file: /data/rio.osm.pbf
+  graph.location: /data/graph-cache
+  graph.encoded_values: car_access, car_average_speed, bike_access, bike_priority, bike_average_speed, bike_network, road_class, road_access, roundabout, max_height, max_weight, max_width, country, hgv, max_weight_except, bike_road_access, mtb_rating, hike_rating
+  import.osm.ignored_highways: ''
+  profiles:
+    - name: car
+      custom_model_files: [car.json]
+    - name: truck
+      custom_model_files: [truck.json]
+    - name: bike
+      custom_model_files: [bike.json]
+  profiles_ch: []
+  profiles_lm: []
+
+server:
+  application_connectors:
+    - type: http
+      port: 8989
+      bind_host: 0.0.0.0
+  admin_connectors:
+    - type: http
+      port: 8990
+      bind_host: 0.0.0.0
+  request_log:
+    appenders: []

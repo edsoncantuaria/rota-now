@@ -1,4 +1,4 @@
-import { ExternalLink, Phone } from 'lucide-react';
+import { ExternalLink, Phone, Tag } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { isKey, useI18n } from '../i18n';
 import { api } from '../lib/api';
@@ -14,6 +14,8 @@ import type {
 import { Button, buttonClass, CopyButton, cx } from '../ui/base';
 import { Drawer, Section, StatusTag, useFeedback } from '../ui/overlay';
 import { Chat } from './Chat';
+import { RouteCompare } from '../risk/RouteCompare';
+import type { RiskRoute } from '../risk/types';
 
 /** Next step a dispatcher may record by hand; delivery itself needs the courier's proof. */
 const ADVANCE: Partial<Record<Status, Status>> = {
@@ -37,6 +39,8 @@ export function OrderDrawer({
   readOnly,
   payments,
   startAssign,
+  compare,
+  onLabel,
   onClose,
   onChanged,
   onCourier,
@@ -46,6 +50,8 @@ export function OrderDrawer({
   readOnly: boolean;
   payments: OrdersResponse['payments'];
   startAssign: boolean;
+  compare: { result: RiskRoute | null; onResult: (result: RiskRoute | null) => void };
+  onLabel: () => void;
   onClose: () => void;
   onChanged: () => void;
   onCourier: (id: string) => void;
@@ -226,6 +232,28 @@ export function OrderDrawer({
             </ul>
           </div>
         )}
+      </Section>
+
+      {open && (
+        <Section title={t('risk.compareTitle')}>
+          <RouteCompare
+            stops={[
+              { lat: order.store.lat, lng: order.store.lng, label: order.store.name },
+              { ...order.dest, label: order.address },
+            ]}
+            vehicle={order.courier?.vehicle ?? 'moto'}
+            readOnly={readOnly}
+            result={compare.result}
+            onResult={compare.onResult}
+          />
+        </Section>
+      )}
+
+      <Section title={t('label.title')}>
+        <Button onClick={onLabel} data-testid="open-label">
+          <Tag size={15} />
+          {t('label.open')}
+        </Button>
       </Section>
 
       {trackUrl && (

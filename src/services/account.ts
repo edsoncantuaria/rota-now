@@ -7,6 +7,7 @@ import {
   courierTrackPoints,
   couriers,
   deliveryWindows,
+  driverDetours,
   idempotencyMutations,
   occurrences,
   orderEvents,
@@ -15,6 +16,9 @@ import {
   payments,
   pods,
   positions,
+  riskAudit,
+  riskEvents,
+  riskZones,
   routePlanStops,
   routePlans,
   sessions,
@@ -82,7 +86,26 @@ export async function exportAccount(db: AppDb, businessId: string, now: number) 
     .from(users)
     .where(eq(users.businessId, businessId))
     .all();
+  const detours = await db
+    .select({
+      category: driverDetours.category,
+      reason: driverDetours.reason,
+      note: driverDetours.note,
+      lat: driverDetours.lat,
+      lng: driverDetours.lng,
+      at: driverDetours.reportedAt,
+    })
+    .from(driverDetours)
+    .where(eq(driverDetours.businessId, businessId))
+    .all();
+  const riskZoneRows = await db
+    .select({ name: riskZones.name, geometry: riskZones.geom })
+    .from(riskZones)
+    .where(eq(riskZones.businessId, businessId))
+    .all();
   return {
+    detours,
+    riskZones: riskZoneRows,
     exportedAt: new Date(now).toISOString(),
     business: business?.name ?? '',
     users: accounts,
@@ -130,7 +153,12 @@ export async function deleteAccount(
     db.delete(sessions).where(inArray(sessions.userId, userIds)),
     db.delete(passwordResets).where(inArray(passwordResets.userId, userIds)),
     db.delete(users).where(eq(users.businessId, businessId)),
+    db.delete(driverDetours).where(eq(driverDetours.businessId, businessId)),
+    db.delete(riskEvents).where(eq(riskEvents.businessId, businessId)),
+    db.delete(riskZones).where(eq(riskZones.businessId, businessId)),
     db.delete(businesses).where(eq(businesses.id, businessId)),
+    // Audit rows are immutable while the business exists, so they go after it.
+    db.delete(riskAudit).where(eq(riskAudit.businessId, businessId)),
   ]);
   return 'ok';
 }

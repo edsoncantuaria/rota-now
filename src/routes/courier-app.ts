@@ -17,6 +17,10 @@ import { getDb } from '../db/client';
 import type { AppBindings } from '../env';
 import { notify, openSocket } from '../live/notify';
 import { allow } from '../lib/rate-limit';
+import { reportDetour } from '../risk/detours';
+import { riskRoute } from '../risk/route';
+import { detourInput, parseBBox, riskRouteInput } from '../risk/validation';
+import { scoredArea } from '../risk/zones';
 import { resolveOrderAlerts } from '../services/alerts';
 import {
   listMessages,
@@ -538,6 +542,44 @@ courierAppRoutes.get('/geocode', async (c) => {
   const results = await searchAddress(config, query);
   if (results === null) return c.json({ error: 'geocode_failed' }, 502);
   return c.json({ results });
+});
+
+courierAppRoutes.post('/detours', async (c) => {
+  const auth = c.get('courier');
+  const body = await readBody(c, detourInput);
+  if ('response' in body) return body.response;
+  const db = getDb(c.env.DB);
+  const now = Date.now();
+  if (!(await allow(db, { key: `detour:${auth.courierId}`, max: 30, windowMs: 600_000 }, now)))
+    return c.json({ error: 'too_many_attempts' }, 429);
+  const result = await reportDetour(db, c.env, auth, body.data, now);
+  return c.json({ ok: true, ...result }, result.duplicate ? 200 : 201);
+});
+
+courierAppRoutes.post('/routes/risk', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const body = await readBody(c, riskRouteInput);
+  if ('response' in body) return body.response;
+  const db = getDb(c.env.DB);
+  const now = Date.now();
+  if (!(await allow(db, { key: `courier-risk:${courierId}`, max: 20, windowMs: 60_000 }, now)))
+    return c.json({ error: 'too_many_attempts' }, 429);
+  const result = await riskRoute(
+    db,
+    c.env,
+    { businessId, requestedBy: `courier:${courierId}` },
+    body.data,
+    now,
+  );
+  return result ? c.json(result) : c.json({ error: 'routing_unavailable' }, 502);
+});
+
+courierAppRoutes.get('/risk/zones', async (c) => {
+  const { businessId } = c.get('courier');
+  const box = parseBBox(c.req.query('bbox'));
+  if (!box) return c.json({ error: 'invalid_data' }, 400);
+  const zones = await scoredArea(getDb(c.env.DB), c.env, businessId, box, Date.now());
+  return c.json({ generatedAt: Date.now(), zones: zones.filter((z) => z.band !== 'free') });
 });
 
 courierAppRoutes.get('/live', (c) => {

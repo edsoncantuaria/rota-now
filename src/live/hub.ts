@@ -4,6 +4,8 @@ import type { Env } from '../env';
 /** Event the board receives. Kept small: the board refetches order data on `order`/`courier`. */
 export type LiveEvent =
   | { type: 'order'; orderId: string }
+  /** Zones or live events changed: the board refetches the risk layer. */
+  | { type: 'risk' }
   | { type: 'courier'; courierId: string }
   | {
       type: 'position';

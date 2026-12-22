@@ -4,9 +4,9 @@ import { api, ApiError } from '../lib/api';
 import { nearest } from '../lib/geo';
 import { parseClock } from '../lib/format';
 import type { LatLng, Order, StoreRef } from '../lib/types';
-import { PlaceField } from '../planner/PlaceField';
-import { Button, CopyButton, Field, Input, Select } from '../ui/base';
+import { Button, CopyButton, Field, Input, Segmented, Select } from '../ui/base';
 import { Modal } from '../ui/overlay';
+import { PointPicker } from './PointPicker';
 
 interface Region extends LatLng {
   id: string;
@@ -31,6 +31,10 @@ export function NewDelivery({
   });
   const [address, setAddress] = useState('');
   const [point, setPoint] = useState<LatLng | null>(null);
+  const [origin, setOrigin] = useState<'saved' | 'adhoc'>(stores.length > 0 ? 'saved' : 'adhoc');
+  const [pickupName, setPickupName] = useState('');
+  const [pickupAddress, setPickupAddress] = useState('');
+  const [pickupPoint, setPickupPoint] = useState<LatLng | null>(null);
   const [regions, setRegions] = useState<Region[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState('');
@@ -50,6 +54,8 @@ export function NewDelivery({
     if (!/^(55)?[1-9]{2}9?\d{8}$/.test(form.customerPhone.replace(/\D/g, '')))
       next.customerPhone = t('new.invalidPhone');
     if (!point || address.trim().length < 6) next.address = t('new.needPin');
+    if (origin === 'adhoc' && (!pickupPoint || pickupAddress.trim().length < 6))
+      next.pickup = t('new.needPin');
     const dueAt = form.deadline.trim() ? parseClock(form.deadline, Date.now()) : null;
     if (form.deadline.trim() && dueAt === null) next.deadline = t('new.invalidTime');
     setErrors(next);
@@ -63,7 +69,15 @@ export function NewDelivery({
           customerPhone: form.customerPhone,
           address: address.slice(0, 120),
           region: nearest(point, regions)?.id ?? 'centro',
-          storeId: form.storeId,
+          ...(origin === 'saved' || !pickupPoint
+            ? { storeId: form.storeId }
+            : {
+                pickup: {
+                  ...(pickupName.trim() ? { name: pickupName.trim() } : {}),
+                  address: pickupAddress.trim().slice(0, 160),
+                  ...pickupPoint,
+                },
+              }),
           note: form.note,
           destLat: point.lat,
           destLng: point.lng,
@@ -146,40 +160,56 @@ export function NewDelivery({
             />
           )}
         </Field>
-        <div className="flex flex-col gap-1 sm:col-span-2">
+        <div className="flex flex-col gap-2 sm:col-span-2">
           <span className="text-xs font-semibold text-soft">{t('new.store')}</span>
-          <Select
+          <Segmented
             label={t('new.store')}
-            value={form.storeId}
-            onChange={(storeId) => setForm((f) => ({ ...f, storeId }))}
-            options={stores.map((s) => ({ id: s.id, label: s.name }))}
+            value={origin}
+            onChange={setOrigin}
+            options={[
+              { id: 'saved', label: t('new.savedPlace') },
+              { id: 'adhoc', label: t('new.otherAddress') },
+            ]}
           />
+          {origin === 'saved' ? (
+            <Select
+              label={t('new.savedPlace')}
+              value={form.storeId}
+              onChange={(storeId) => setForm((f) => ({ ...f, storeId }))}
+              options={stores.map((s) => ({ id: s.id, label: s.name }))}
+            />
+          ) : (
+            <>
+              <Field label={t('new.pickupName')}>
+                {(f) => (
+                  <Input
+                    {...f}
+                    value={pickupName}
+                    maxLength={80}
+                    onChange={(e) => setPickupName(e.target.value)}
+                  />
+                )}
+              </Field>
+              <PointPicker
+                label={t('new.pickupAddress')}
+                text={pickupAddress}
+                point={pickupPoint}
+                error={errors.pickup}
+                onText={setPickupAddress}
+                onPoint={setPickupPoint}
+              />
+            </>
+          )}
         </div>
         <div className="sm:col-span-2">
-          <PlaceField
-            label={t('common.address')}
+          <PointPicker
+            label={t('new.dropoffAddress')}
             text={address}
-            located={!!point}
+            point={point}
             error={errors.address}
-            onText={(text) => {
-              setAddress(text);
-              setPoint(null);
-            }}
-            onPick={(picked, label) => {
-              setPoint(picked);
-              setAddress(label.slice(0, 120));
-              setErrors((e) => ({ ...e, address: '' }));
-            }}
+            onText={(text) => setAddress(text.slice(0, 120))}
+            onPoint={setPoint}
           />
-          <p className="mt-1 text-xs text-soft" aria-live="polite">
-            {point ? (
-              <span className="num text-route">
-                {t('new.pinned')} · {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
-              </span>
-            ) : (
-              t('new.addressHint')
-            )}
-          </p>
         </div>
         <Field label={t('new.deadline')} error={errors.deadline}>
           {(f) => (

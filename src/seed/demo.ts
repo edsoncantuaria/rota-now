@@ -1,3 +1,4 @@
+import { eventStatement } from '../risk/store';
 import { eq } from 'drizzle-orm';
 import { STORE_CATALOG } from '../domain/city';
 import { planRoute, routeLengthM, type LatLng } from '../domain/geo';
@@ -419,6 +420,34 @@ async function insertDemoProofAndChat(ctx: Ctx, delivered: InsertedOrder[]): Pro
   }
 }
 
+/** Two made-up live events, under the provider `demo` so every screen labels them as such. */
+async function insertDemoRisk(ctx: Ctx): Promise<void> {
+  const { db, businessId, now } = ctx;
+  const events = [
+    { ref: 'barricade', category: 'barricade', severity: 0.9, lat: -22.9206, lng: -43.1762 },
+    { ref: 'flooding', category: 'flooding', severity: 0.7, lat: -22.9446, lng: -43.1822 },
+  ];
+  for (const event of events)
+    await eventStatement(
+      db,
+      'demo',
+      businessId,
+      {
+        externalRef: `${businessId}:${event.ref}`,
+        category: event.category,
+        severity: event.severity,
+        lat: event.lat,
+        lng: event.lng,
+        radiusM: event.category === 'barricade' ? 120 : 200,
+        occurredAt: now,
+        expiresAt: now + 6 * 60 * MINUTE,
+        confirmed: true,
+        payload: { demonstration: true },
+      },
+      now,
+    );
+}
+
 /** Creates the demo business (stores, couriers, queue, history, POD and chat). */
 export async function seedDemo(
   db: AppDb,
@@ -446,5 +475,6 @@ export async function seedDemo(
   }
   await db.update(businesses).set({ nextOrderNumber: number }).where(eq(businesses.id, businessId));
   await insertDemoProofAndChat(ctx, delivered);
+  await insertDemoRisk(ctx);
   return { email: DEMO_EMAIL, password: DEMO_PASSWORD };
 }

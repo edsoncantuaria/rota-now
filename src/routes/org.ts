@@ -20,6 +20,7 @@ import {
   listStores,
   listTeam,
   removeDeliveryWindow,
+  removeStore,
   removeTeamMember,
   updateSettings,
   updateStore,
@@ -50,6 +51,12 @@ storeRoutes.patch('/:id', async (c) => {
     body.data,
   );
   if (!updated) return c.json({ error: 'not_found' }, 404);
+  return c.json({ ok: true });
+});
+
+storeRoutes.delete('/:id', async (c) => {
+  const result = await removeStore(getDb(c.env.DB), c.get('user').businessId, c.req.param('id'));
+  if (result !== 'ok') return c.json({ error: result }, result === 'not_found' ? 404 : 409);
   return c.json({ ok: true });
 });
 

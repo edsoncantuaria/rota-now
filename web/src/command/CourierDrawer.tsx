@@ -1,4 +1,4 @@
-import { History } from 'lucide-react';
+import { History, Tags } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -25,6 +25,7 @@ export function CourierDrawer({
   onChanged,
   onOrder,
   onReplay,
+  onLabels,
 }: {
   courier: Courier;
   orders: Order[];
@@ -35,6 +36,7 @@ export function CourierDrawer({
   onChanged: () => void;
   onOrder: (id: string) => void;
   onReplay: (replay: Replay) => void;
+  onLabels: () => void;
 }) {
   const { t, locale, errorText } = useI18n();
   const { toast, confirm } = useFeedback();
@@ -226,6 +228,12 @@ export function CourierDrawer({
           <History size={15} />
           {t('courier.replay')}
         </Button>
+        {mine.length > 0 && (
+          <Button className="mt-2" onClick={onLabels}>
+            <Tags size={15} />
+            {t('label.manifest')}
+          </Button>
+        )}
       </Section>
 
       <Section title={t('chat.shift')}>

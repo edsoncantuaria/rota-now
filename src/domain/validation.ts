@@ -14,13 +14,23 @@ export const phone = z
 const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
 
+/** A one-off pickup at a client or supplier address that is not a registered place. */
+const oneOffPickup = z.object({
+  name: z.string().trim().max(80).optional(),
+  address: z.string().trim().min(6).max(160),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
 export const orderInput = z
   .object({
     customer: text(3, 80),
     customerPhone: phone,
     address: text(6, 120),
     region: z.enum(REGION_IDS),
-    storeId: z.string().uuid(),
+    /** A registered place; or `pickup` for a one-off address. Exactly one of the two. */
+    storeId: z.string().uuid().optional(),
+    pickup: oneOffPickup.optional(),
     note: z.string().trim().max(140).default(''),
     /** Real destination from the address search; absent falls back to the region point. */
     destLat: lat.optional(),
@@ -29,6 +39,10 @@ export const orderInput = z
   })
   .refine((v) => (v.destLat === undefined) === (v.destLng === undefined), {
     message: 'invalid_data',
+  })
+  .refine((v) => (v.storeId === undefined) !== (v.pickup === undefined), {
+    message: 'invalid_data',
+    path: ['storeId'],
   });
 
 export const courierInput = z.object({
@@ -158,13 +172,17 @@ export const teamMemberInput = z.object({
 });
 export const teamRoleInput = z.object({ role: z.enum(ROLES) });
 
+export const PLACE_KINDS = ['store', 'depot', 'fixed'] as const;
+
 export const storeInput = z.object({
+  kind: z.enum(PLACE_KINDS).default('store'),
   name: text(2, 80),
   address: z.string().trim().max(160).default(''),
   lat,
   lng,
 });
 export const storePatchInput = z.object({
+  kind: z.enum(PLACE_KINDS).optional(),
   name: text(2, 80).optional(),
   address: z.string().trim().max(160).optional(),
   lat: lat.optional(),

@@ -50,6 +50,25 @@ export interface Env {
   STRIPE_API_URL?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   STRIPE_SUBSCRIPTION_PRICE_ID?: string;
+  /** Route engines, tried in this order; without them OSRM alternatives are scored (degraded). */
+  GRAPHHOPPER_URL?: string;
+  GRAPHHOPPER_PROFILE?: string;
+  GRAPHHOPPER_API_KEY?: string;
+  VALHALLA_BASE_URL?: string;
+  /** Fogo Cruzado account; the adapter stays off without it. */
+  FOGOCRUZADO_EMAIL?: string;
+  FOGOCRUZADO_PASSWORD?: string;
+  FOGOCRUZADO_BASE_URL?: string;
+  FOGOCRUZADO_STATE?: string;
+  ISP_CSV_URL?: string;
+  DATARIO_FAVELAS_URL?: string;
+  /** "off" stops the scheduled download of public data / the loading of the bundled snapshot. */
+  RISK_SYNC?: string;
+  RISK_BASELINE?: string;
+  /** Structural score of a favela limit, 0..1 (default 0.6): an operating parameter. */
+  RISK_STRUCTURAL_FAVELA?: string;
+  TRAFFIC_PROVIDER?: string;
+  TRAFFIC_API_KEY?: string;
 }
 
 export interface SessionUser {

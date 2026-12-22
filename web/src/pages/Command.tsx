@@ -20,6 +20,13 @@ import { SettingsPanel } from '../command/SettingsPanel';
 import { StoresPanel } from '../command/StoresPanel';
 import { TeamPanel } from '../command/TeamPanel';
 import { useOperation } from '../command/useOperation';
+import { LabelModal } from '../labels/LabelModal';
+import type { LabelSelection } from '../labels/types';
+import { Checklist } from '../onboarding/Checklist';
+import { riskOverlay } from '../risk/overlay';
+import { RiskPanel } from '../risk/RiskPanel';
+import type { RiskRoute } from '../risk/types';
+import { useRiskLayer } from '../risk/useRiskLayer';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { useConfig } from '../lib/config';
@@ -64,6 +71,14 @@ export default function Command() {
   const [replayAt, setReplayAt] = useState(0);
   const [focus, setFocus] = useState<{ point: LatLng; name: string; key: number } | null>(null);
   const [radius, setRadius] = useState(80);
+  const [comparison, setComparison] = useState<RiskRoute | null>(null);
+  const [drawing, setDrawing] = useState<LatLng[] | null>(null);
+  const [labels, setLabels] = useState<LabelSelection | null>(null);
+  const risk = useRiskLayer(op.tick);
+
+  useEffect(() => {
+    if (panel !== 'risk') setDrawing(null);
+  }, [panel]);
 
   useEffect(() => {
     api<{ settings: { geofenceRadiusM: number } }>('/api/settings').then(
@@ -157,10 +172,11 @@ export default function Command() {
     }
   }, [orders, t]);
 
-  const onMapClick = useMemo(
-    () => (planning && picking ? mapPicker(picking, setPlanner, setPicking) : undefined),
-    [planning, picking],
-  );
+  const sketching = drawing !== null;
+  const onMapClick = useMemo(() => {
+    if (sketching) return (point: LatLng) => setDrawing((points) => [...(points ?? []), point]);
+    return planning && picking ? mapPicker(picking, setPlanner, setPicking) : undefined;
+  }, [sketching, planning, picking]);
 
   const scene = useMemo(
     () =>
@@ -216,6 +232,19 @@ export default function Command() {
     ],
   );
 
+  const overlay = useMemo(
+    () => riskOverlay({ scene, comparison, drawing, alerts: openAlerts, layer: risk.zones, t }),
+    [scene, comparison, drawing, op.alerts, risk.zones, t],
+  );
+
+  const printLabels = () => {
+    const ids = orders.filter(isOpen).map((o) => o.id);
+    if (ids.length === 0) return toast(t('label.none'), 'bad');
+    setLabels({ orderIds: ids.slice(0, 100) });
+  };
+
+  const show = (point: LatLng, name: string) => setFocus({ point, name, key: Date.now() });
+
   const padding = useMemo(
     () => ({
       top: 100,
@@ -244,11 +273,13 @@ export default function Command() {
         config={config}
         stops={scene.stops}
         couriers={scene.couriers}
-        lines={scene.lines}
-        pins={scene.pins}
+        lines={overlay.lines}
+        pins={overlay.pins}
         rings={scene.rings}
-        fit={fit.points}
-        fitKey={`${fit.key}:${data ? 'ready' : ''}`}
+        zones={overlay.zones}
+        onView={risk.onView}
+        fit={overlay.fit ?? fit.points}
+        fitKey={`${comparison?.audit_key ?? fit.key}:${data ? 'ready' : ''}`}
         padding={padding}
         onClick={onMapClick}
         onStop={(id) => !planning && select({ kind: 'order', id: id.split(':')[0]! })}
@@ -273,6 +304,7 @@ export default function Command() {
         onNew={() => setModal('new')}
         onPanel={openPanel}
         onImport={() => setModal('import')}
+        onLabels={printLabels}
         readOnly={viewer}
       />
 
@@ -332,6 +364,8 @@ export default function Command() {
           readOnly={viewer}
           payments={data.payments}
           startAssign={!!selection.assign}
+          compare={{ result: comparison, onResult: setComparison }}
+          onLabel={() => setLabels({ orderIds: [selection.id] })}
           onClose={() => select(null)}
           onChanged={() => void op.refresh()}
           onCourier={(id) => select({ kind: 'courier', id })}
@@ -349,6 +383,7 @@ export default function Command() {
           onClose={() => select(null)}
           onChanged={() => void op.refresh()}
           onOrder={(id) => select({ kind: 'order', id })}
+          onLabels={() => setLabels({ courierId: selectedCourier.id })}
           onReplay={(next) => {
             setReplay(next);
             setReplayAt(next.totals.endAt ?? 0);
@@ -362,6 +397,8 @@ export default function Command() {
           picking={picking}
           onPicking={setPicking}
           couriers={couriers}
+          places={data?.stores ?? []}
+          compare={{ result: comparison, onResult: setComparison }}
           plans={op.plans}
           orderCouriers={Object.fromEntries(orders.map((o) => [o.id, o.courier?.id ?? null]))}
           readOnly={viewer}
@@ -390,6 +427,33 @@ export default function Command() {
         <SettingsPanel admin={op.session?.role === 'admin'} onClose={() => openPanel(null)} />
       )}
 
+      {panel === 'risk' && (
+        <RiskPanel
+          readOnly={viewer}
+          layerOn={risk.on}
+          onLayer={risk.setOn}
+          drawing={drawing}
+          onDrawing={setDrawing}
+          tick={op.tick}
+          onShow={show}
+          onClose={() => openPanel(null)}
+          onChanged={() => void op.refresh()}
+        />
+      )}
+
+      {data && !viewer && !selection && !panel && !replay && (
+        <Checklist
+          tick={op.tick}
+          paired={couriers.some((c) => c.state === 'active')}
+          planned={op.plans.length > 0}
+          onPlace={() => openPanel('stores')}
+          onCourier={() => setModal('courier')}
+          onPlan={() => openPanel('planner')}
+        />
+      )}
+
+      {labels && <LabelModal selection={labels} onClose={() => setLabels(null)} />}
+
       {replay && (
         <ReplayBar
           replay={replay}
@@ -406,6 +470,10 @@ export default function Command() {
           readOnly={viewer}
           onOrder={(id) => select({ kind: 'order', id })}
           onPlanner={() => openPanel('planner')}
+          onShow={(point, name) => {
+            setAlertsOpen(false);
+            show(point, name);
+          }}
           onChanged={() => void op.refresh()}
         />
       )}

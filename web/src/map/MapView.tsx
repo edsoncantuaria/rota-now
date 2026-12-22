@@ -6,6 +6,7 @@ import { useTheme } from '../lib/prefs';
 import type { AppConfig, LatLng } from '../lib/types';
 import { reducedMotion, syncMarkers, type Held } from './markers';
 import { registerPmtiles, tintStyle } from './style';
+import { drawZones, zoneTooltip } from './zones';
 
 export interface MapStop extends LatLng {
   id: string;
@@ -45,6 +46,21 @@ export interface MapRing extends LatLng {
   color: string;
 }
 
+export interface MapZone {
+  id: string;
+  color: string;
+  geometry: { type: 'MultiPolygon'; coordinates: LngLat[][][] };
+  title: string;
+  detail: string;
+}
+
+export interface Bounds {
+  minLng: number;
+  minLat: number;
+  maxLng: number;
+  maxLat: number;
+}
+
 export interface MapViewProps {
   config: AppConfig | null;
   stops?: MapStop[];
@@ -52,6 +68,9 @@ export interface MapViewProps {
   lines?: MapLine[];
   pins?: MapPin[];
   rings?: MapRing[];
+  zones?: MapZone[];
+  /** Visible area, reported after the map settles. */
+  onView?: ((bounds: Bounds) => void) | undefined;
   /** Points to frame; the camera moves only when `fitKey` changes. */
   fit?: LatLng[];
   fitKey?: string;
@@ -124,10 +143,24 @@ export function MapView(props: MapViewProps) {
     instance.on('error', (event) => {
       if (!instance.isStyleLoaded() && /style/i.test(event.error?.message ?? '')) setFailed(true);
     });
-    instance.on('moveend', () => setViewTick((v) => v + 1));
+    const report = () => {
+      const view = instance.getBounds();
+      latest.current.onView?.({
+        minLng: view.getWest(),
+        minLat: view.getSouth(),
+        maxLng: view.getEast(),
+        maxLat: view.getNorth(),
+      });
+    };
+    instance.on('load', report);
+    instance.on('moveend', () => {
+      setViewTick((v) => v + 1);
+      report();
+    });
     instance.on('click', (event) =>
       latest.current.onClick?.({ lat: event.lngLat.lat, lng: event.lngLat.lng }),
     );
+    zoneTooltip(instance, () => !!latest.current.onClick);
   }, [styleUrl]);
 
   useEffect(() => {
@@ -147,6 +180,12 @@ export function MapView(props: MapViewProps) {
   useEffect(() => {
     if (map.current) map.current.getCanvas().style.cursor = props.onClick ? 'crosshair' : '';
   }, [props.onClick]);
+
+  // Risk polygons sit under the routes and geofences.
+  useEffect(() => {
+    const instance = map.current;
+    if (instance && styleReady.current) drawZones(instance, props.zones ?? []);
+  }, [props.zones, styleTick]);
 
   // Polylines and geofence rings live in GeoJSON layers, rebuilt after each style swap.
   useEffect(() => {
@@ -246,6 +285,7 @@ export function MapView(props: MapViewProps) {
       data-testid="map"
       data-lines={(props.lines ?? []).length}
       data-line-points={(props.lines ?? []).reduce((sum, line) => sum + line.coordinates.length, 0)}
+      data-zones={(props.zones ?? []).length}
       data-style={theme}
       data-ready={styleTick > 0}
     >

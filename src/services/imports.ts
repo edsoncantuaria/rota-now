@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, and, ne } from 'drizzle-orm';
 import { orderInput } from '../domain/validation';
 import type { AppDb } from '../db/client';
 import { orders, stores } from '../db/schema';
@@ -160,7 +160,7 @@ export async function importOrders(
   const storeRows = await db
     .select({ id: stores.id, name: stores.name })
     .from(stores)
-    .where(eq(stores.businessId, businessId))
+    .where(and(eq(stores.businessId, businessId), ne(stores.kind, 'adhoc')))
     .all();
   const storeByName = new Map(storeRows.map((s) => [canonicalKey(s.name), s.id]));
   const storeIds = new Set(storeRows.map((s) => s.id));
@@ -194,7 +194,8 @@ export async function importOrders(
       }
       continue;
     }
-    if (!storeIds.has(parsed.data.storeId)) {
+    // Imported rows always name a registered place.
+    if (!parsed.data.storeId || !storeIds.has(parsed.data.storeId)) {
       errors.push({ row, field: 'storeId', error: 'store_not_found' });
       continue;
     }

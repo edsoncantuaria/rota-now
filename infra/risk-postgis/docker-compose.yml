@@ -1,0 +1,31 @@
+# Optional services for the risk layer: a PostGIS store with schema.sql applied on first start,
+# and a GraphHopper server for GRAPHHOPPER_URL. The application runs without either one.
+#
+#   POSTGRES_PASSWORD=... docker compose up -d
+#
+# Before the first start put graphhopper-web-11.1.jar and an OpenStreetMap extract named
+# rio.osm.pbf in ./data (see README.md).
+services:
+  postgis:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: risk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/20-risk.sql:ro
+
+  graphhopper:
+    image: eclipse-temurin:17-jre
+    working_dir: /data
+    command: java -Xmx2g -jar /data/graphhopper-web-11.1.jar server /config.yml
+    ports:
+      - '127.0.0.1:8989:8989'
+    volumes:
+      - ./data:/data
+      - ./graphhopper.yml:/config.yml:ro
+
+volumes:
+  pgdata:

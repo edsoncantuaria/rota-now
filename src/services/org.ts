@@ -152,7 +152,7 @@ export async function listStores(db: AppDb, businessId: string) {
   const rows = await db
     .select()
     .from(stores)
-    .where(eq(stores.businessId, businessId))
+    .where(and(eq(stores.businessId, businessId), ne(stores.kind, 'adhoc')))
     .orderBy(asc(stores.name))
     .all();
   const windows = await db
@@ -168,6 +168,8 @@ export async function listStores(db: AppDb, businessId: string) {
     lat: store.lat,
     lng: store.lng,
     active: store.active === 1,
+    kind: store.kind,
+    origin: store.origin,
     windows: windows
       .filter((w) => w.storeId === store.id)
       .map((w) => ({
@@ -192,8 +194,9 @@ export async function createStore(
     address: input.address,
     lat: input.lat,
     lng: input.lng,
+    kind: input.kind,
   });
-  return { id, ...input, active: true, windows: [] };
+  return { id, ...input, origin: 'user', active: true, windows: [] };
 }
 
 export async function updateStore(
@@ -205,13 +208,14 @@ export async function updateStore(
   const existing = await db
     .select()
     .from(stores)
-    .where(and(eq(stores.id, storeId), eq(stores.businessId, businessId)))
+    .where(and(eq(stores.id, storeId), eq(stores.businessId, businessId), ne(stores.kind, 'adhoc')))
     .get();
   if (!existing) return false;
   await db
     .update(stores)
     .set({
       ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.kind !== undefined ? { kind: input.kind } : {}),
       ...(input.address !== undefined ? { address: input.address } : {}),
       ...(input.lat !== undefined ? { lat: input.lat } : {}),
       ...(input.lng !== undefined ? { lng: input.lng } : {}),
@@ -219,6 +223,32 @@ export async function updateStore(
     })
     .where(eq(stores.id, storeId));
   return true;
+}
+
+/** A place that already appears on a delivery stays (deactivate it instead). */
+export async function removeStore(
+  db: AppDb,
+  businessId: string,
+  storeId: string,
+): Promise<'ok' | 'not_found' | 'place_in_use'> {
+  const existing = await db
+    .select({ id: stores.id })
+    .from(stores)
+    .where(and(eq(stores.id, storeId), eq(stores.businessId, businessId), ne(stores.kind, 'adhoc')))
+    .get();
+  if (!existing) return 'not_found';
+  const used = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(eq(orders.storeId, storeId))
+    .limit(1)
+    .get();
+  if (used) return 'place_in_use';
+  await db.batch([
+    db.delete(deliveryWindows).where(eq(deliveryWindows.storeId, storeId)),
+    db.delete(stores).where(eq(stores.id, storeId)),
+  ]);
+  return 'ok';
 }
 
 export async function addDeliveryWindow(
@@ -282,7 +312,12 @@ export async function globalSearch(db: AppDb, businessId: string, rawQuery: stri
   const [orderRows, courierRows, storeRows] = await Promise.all([
     db.select().from(orders).where(eq(orders.businessId, businessId)).limit(500).all(),
     db.select().from(couriers).where(eq(couriers.businessId, businessId)).limit(500).all(),
-    db.select().from(stores).where(eq(stores.businessId, businessId)).limit(200).all(),
+    db
+      .select()
+      .from(stores)
+      .where(and(eq(stores.businessId, businessId), ne(stores.kind, 'adhoc')))
+      .limit(200)
+      .all(),
   ]);
   result.orders = orderRows
     .filter((o) =>

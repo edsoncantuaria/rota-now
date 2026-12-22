@@ -4,6 +4,7 @@ import { businesses, orders, stores } from '../db/schema';
 import { CODE_ATTEMPTS } from '../domain/orders';
 import { courierHome } from './courier-flow';
 import { label, loadContext, routeOf, toCourierDto } from './order-dto';
+import { labelCode } from './zpl';
 
 type OrderRow = typeof orders.$inferSelect;
 type StoreRow = typeof stores.$inferSelect;
@@ -13,6 +14,8 @@ function toCourierOrder(order: OrderRow, store: StoreRow) {
   return {
     id: order.id,
     label: label(order.number),
+    /** What the label barcode / QR of this load carries (docs/labels.md). */
+    labelCode: labelCode(order),
     status: order.status,
     customer: order.customer,
     customerPhone: order.customerPhone,

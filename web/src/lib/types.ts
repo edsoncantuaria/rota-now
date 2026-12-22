@@ -37,9 +37,13 @@ export interface Courier {
   photoUrl: string | null;
 }
 
+export type PlaceKind = 'store' | 'depot' | 'fixed';
+
 export interface StoreRef extends LatLng {
   id: string;
   name: string;
+  address?: string;
+  kind?: PlaceKind;
 }
 
 export interface Order {
@@ -120,7 +124,7 @@ export interface Alert {
   id: string;
   orderId: string | null;
   courierId: string | null;
-  type: 'sla_risk' | 'late' | 'geofence' | 'courier_stopped' | 'infeasible_window';
+  type: 'sla_risk' | 'late' | 'geofence' | 'courier_stopped' | 'infeasible_window' | 'detour';
   severity: string;
   data: Record<string, unknown>;
   status: 'open' | 'acknowledged' | 'resolved';
@@ -217,6 +221,9 @@ export interface Tracking {
   timeline: { type: string; at: number }[];
   receivedBy: string | null;
   deliveryCode: string | null;
+  /** Courier position and ETA exist only after the drop-off leg starts. */
+  liveTracking: boolean;
+  window: { from: number; to: number; source: 'estimate' } | null;
 }
 
 export interface AppConfig {

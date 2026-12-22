@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { formatClock } from '../lib/format';
-import type { Alert, OrdersResponse } from '../lib/types';
+import type { Alert, LatLng, OrdersResponse } from '../lib/types';
 import { Button, cx, Select } from '../ui/base';
 import { useFeedback } from '../ui/overlay';
-import { alertText } from './alertText';
+import { alertOrderId, alertText } from './alertText';
 
 export function AlertsPanel({
   alerts,
@@ -13,6 +13,7 @@ export function AlertsPanel({
   readOnly,
   onOrder,
   onPlanner,
+  onShow,
   onChanged,
 }: {
   alerts: Alert[];
@@ -20,6 +21,7 @@ export function AlertsPanel({
   readOnly: boolean;
   onOrder: (id: string) => void;
   onPlanner: () => void;
+  onShow: (point: LatLng, name: string) => void;
   onChanged: () => void;
 }) {
   const { t, errorText } = useI18n();
@@ -65,9 +67,39 @@ export function AlertsPanel({
               {formatClock(alert.createdAt)}
               {alert.status === 'acknowledged' && ` · ${t('alerts.acked')}`}
             </p>
+            {alert.type === 'detour' && !!alert.data.note && (
+              <p className="mt-1 text-[13px]">“{String(alert.data.note)}”</p>
+            )}
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {alert.orderId && (
-                <Button onClick={() => onOrder(alert.orderId!)}>{t('alerts.openOrder')}</Button>
+              {alertOrderId(alert) && (
+                <Button onClick={() => onOrder(alertOrderId(alert)!)}>
+                  {t('alerts.openOrder')}
+                </Button>
+              )}
+              {alert.type === 'detour' && (
+                <Button
+                  onClick={() =>
+                    onShow(
+                      { lat: Number(alert.data.lat), lng: Number(alert.data.lng) },
+                      alertText(alert, data, t),
+                    )
+                  }
+                >
+                  {t('alerts.showOnMap')}
+                </Button>
+              )}
+              {!readOnly && !!alert.data.eventId && !alert.data.confirmed && (
+                <Button
+                  onClick={() =>
+                    run(() =>
+                      api(`/api/risk/events/${String(alert.data.eventId)}/confirm`, {
+                        method: 'POST',
+                      }),
+                    )
+                  }
+                >
+                  {t('risk.confirmEvent')}
+                </Button>
               )}
               {alert.type === 'infeasible_window' && (
                 <Button onClick={onPlanner}>{t('alerts.openPlanner')}</Button>

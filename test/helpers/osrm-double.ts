@@ -64,17 +64,27 @@ export function createOsrmDouble() {
           duration: Math.round(legDuration),
         });
       }
-      json({
-        code: 'Ok',
-        routes: [
-          {
-            distance,
-            duration,
-            geometry: { type: 'LineString', coordinates },
-            legs: [{ steps }],
+      const routes = [
+        { distance, duration, geometry: { type: 'LineString', coordinates }, legs: [{ steps }] },
+      ];
+      // A second, longer path that bows north, as OSRM alternatives would for a single leg.
+      if (url.searchParams.has('alternatives') && points.length === 2) {
+        const [from, to] = points as [{ lat: number; lng: number }, { lat: number; lng: number }];
+        routes.push({
+          distance: distance * 1.3,
+          duration: duration * 1.3,
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [from.lng, from.lat],
+              [(from.lng + to.lng) / 2, (from.lat + to.lat) / 2 + 0.008],
+              [to.lng, to.lat],
+            ],
           },
-        ],
-      });
+          legs: [{ steps }],
+        });
+      }
+      json({ code: 'Ok', routes });
       return;
     }
     if (url.pathname.startsWith('/table/v1/driving/')) {

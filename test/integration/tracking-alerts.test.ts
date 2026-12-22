@@ -106,13 +106,30 @@ describe('public tracking and privacy', () => {
     const token = detail.order.publicToken;
     expect(token).toMatch(/^[a-f0-9]{24,}$/);
 
+    // Collected but not yet on the way to this customer: a time window, and no driver position.
+    const early = await call(t, 'GET', `/api/track/${token}`);
+    expect(early.json).toMatchObject({
+      liveTracking: false,
+      position: null,
+      etaAt: null,
+      etaMin: null,
+      window: { source: 'estimate' },
+    });
+    expect(early.text).not.toContain('-43.176,');
+    expect((await call(t, 'GET', `/api/track/${token}/route`)).json).toMatchObject({ route: null });
+    expect((await courierPost(courier.token, `/orders/${order.id}/en-route-dropoff`)).status).toBe(
+      200,
+    );
+
     const publicRes = await call(t, 'GET', `/api/track/${token}`);
     expect(publicRes.status).toBe(200);
     const snapshot = publicRes.json as unknown as Record<string, unknown>;
     expect(snapshot).toMatchObject({
       orderId: order.id,
       customer: 'Sofia',
-      status: 'picked_up',
+      status: 'en_route_dropoff',
+      liveTracking: true,
+      window: null,
       courier: { name: 'Marco Vieira', vehicle: 'moto' },
       position: { lat: -22.906, lng: -43.176 },
       stopsAway: 1,
