@@ -327,7 +327,7 @@ class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateM
                     width: 44,
                     height: 44,
                     child: Semantics(
-                      label: 'Courier position',
+                      label: 'Driver position',
                       child: Container(
                         alignment: Alignment.center,
                         decoration: BoxDecoration(

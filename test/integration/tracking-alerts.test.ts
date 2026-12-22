@@ -240,7 +240,7 @@ describe('global search', () => {
     for (const [q, group] of [
       ['Zilda', 'orders'],
       ['Zeca', 'couriers'],
-      ['Padaria', 'stores'],
+      ['CD', 'stores'],
     ] as const) {
       const res = await call(t, 'GET', `/api/search?q=${encodeURIComponent(q)}`, {
         cookie: account.cookie,

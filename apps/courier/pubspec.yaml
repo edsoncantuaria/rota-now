@@ -1,5 +1,5 @@
 name: rotanow_courier
-description: "RotaNow Courier: pairing, real map, offline queue, POD, chat and route planner."
+description: "RotaNow Driver: fleet pairing, real map, offline queue, POD, chat and route planner."
 publish_to: 'none'
 
 version: 1.0.0+1

@@ -4,7 +4,7 @@
 
 # RotaNow
 
-**Every courier, every stop, on one live map.**
+**Drivers, hubs and loads on one live map.**
 
 [English](README.md) · [Português](README.pt-BR.md) · [Español](README.es.md)
 
@@ -14,15 +14,15 @@
 
 ![Command Center](docs/prints/02-dispatch-map-light.png)
 
-Last-mile delivery management: dispatch on a live vector map, street-level routes, pickup and delivery planning with time windows, public tracking, proof of delivery and a courier app.
+Logistics and distribution management: fleet dispatch on a live vector map, street-level routes, hub and driver fittings, manifests with pickup and delivery windows, public tracking, proof of delivery and a driver app.
 
 ## What it does
 
-- **Command Center.** Full-screen MapLibre map with live courier positions over WebSocket, clustered stops, routes along real streets, geofence rings, SLA exceptions, command palette (Ctrl/Cmd+K) and on-demand drawers.
-- **Route Planner.** Pickup → delivery pairs and single stops, return to A or end at B, ready times, deadlines and stop duration, infeasible windows named, saved plans sent to the courier app.
+- **Command Center.** Full-screen MapLibre map with live driver positions over WebSocket, clustered stops, routes along real streets, geofence rings, SLA exceptions, command palette (Ctrl/Cmd+K) and on-demand drawers.
+- **Route Planner.** Pickup → delivery pairs and single stops, return to A or end at B, ready times, deadlines and stop duration, infeasible windows named, saved plans sent to the driver app.
 - **Public tracking.** One link per order: live position, ETA, stops away, timeline and the delivery code. No sign-in.
-- **Proof of delivery.** Photo, signature, 4-digit PIN, recipient, GPS and time; locked after three wrong codes.
-- **Operation.** Stores and delivery windows, team roles (admin, dispatcher, viewer), CSV/JSON import and export, history, Pix and card charges (Mercado Pago or Stripe).
+- **Proof of delivery.** Real camera or gallery photo, signature, 4-digit PIN, recipient, GPS and time; locked after three wrong codes.
+- **Operation.** Hubs and pickup windows, team roles (admin, dispatcher, viewer), CSV/JSON import and export, history, Pix and card charges (Mercado Pago or Stripe).
 - **Languages and themes.** English, Português (Brasil), Español; light and dark, with the map in sync.
 
 ## Quickstart

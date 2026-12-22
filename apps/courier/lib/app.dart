@@ -51,7 +51,7 @@ class _RotaNowAppState extends State<RotaNowApp> {
           enableMapTiles: widget.enableMapTiles,
           scannerEnabled: widget.scannerEnabled,
           child: MaterialApp(
-            title: 'RotaNow Courier',
+            title: 'RotaNow Driver',
             debugShowCheckedModeBanner: false,
             theme: buildAppTheme(dark: false),
             darkTheme: buildAppTheme(dark: true),
@@ -83,7 +83,7 @@ class _RotaNowAppState extends State<RotaNowApp> {
               Text('RotaNow', style: AppText.displayStyle(context, size: 28)),
               const SizedBox(height: 4),
               Text(
-                'Courier',
+                'Driver',
                 style: AppText.monoStyle(context, size: 12, color: palette.soft),
               ),
               const SizedBox(height: 18),

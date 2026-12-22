@@ -4,7 +4,7 @@
 
 # RotaNow
 
-**Cada entregador, cada parada, em um mapa ao vivo.**
+**Motoristas, hubs e cargas em um mapa ao vivo.**
 
 [English](README.md) · [Português](README.pt-BR.md) · [Español](README.es.md)
 
@@ -14,15 +14,15 @@
 
 ![Command Center](docs/prints/02-dispatch-map-light.png)
 
-Gestão de entregas last-mile: despacho em mapa vetorial ao vivo, rotas por ruas, planejamento de coletas e entregas com janelas de horário, rastreio público, comprovante de entrega e app do entregador.
+Gestão de logística e distribuição: despacho de frota em mapa vetorial ao vivo, rotas por ruas, hubs e motoristas, manifestos com janelas de coleta e entrega, rastreio público, comprovante de entrega e app do motorista.
 
 ## O que faz
 
 - **Command Center.** Mapa MapLibre em tela cheia com posições ao vivo por WebSocket, paradas agrupadas, rotas por ruas reais, anéis de geofence, exceções de SLA, paleta de comandos (Ctrl/Cmd+K) e gavetas sob demanda.
 - **Route Planner.** Pares coleta → entrega e paradas avulsas, voltar para A ou terminar em B, horário de liberação, prazo e tempo de parada, janelas inviáveis apontadas, planos salvos e enviados ao app.
 - **Rastreio público.** Um link por pedido: posição ao vivo, ETA, paradas restantes, linha do tempo e código de entrega. Sem login.
-- **Comprovante de entrega.** Foto, assinatura, PIN de 4 dígitos, recebedor, GPS e horário; bloqueia após três códigos errados.
-- **Operação.** Lojas e janelas, papéis (admin, despachante, leitor), importação e exportação CSV/JSON, histórico, cobrança por Pix e cartão (Mercado Pago ou Stripe).
+- **Comprovante de entrega.** Foto real da câmera ou da galeria, assinatura, PIN de 4 dígitos, recebedor, GPS e horário; bloqueia após três códigos errados.
+- **Operação.** Hubs e janelas de coleta, papéis (admin, despachante, leitor), importação e exportação CSV/JSON, histórico, cobrança por Pix e cartão (Mercado Pago ou Stripe).
 - **Idiomas e temas.** English, Português (Brasil), Español; claro e escuro, com o mapa sincronizado.
 
 ## Início rápido

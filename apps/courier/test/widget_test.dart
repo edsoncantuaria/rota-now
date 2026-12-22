@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:rotanow_courier/app.dart';
 import 'package:rotanow_courier/data/photo_source.dart';
 import 'package:rotanow_courier/models/models.dart';
@@ -82,6 +85,61 @@ Future<void> waitFor(WidgetTester tester, Finder finder, {int attempts = 60}) as
   expect(finder, findsOneWidget);
 }
 
+
+PickedPhoto coloredPhoto(int r, int g, int b) {
+  final image = img.Image(width: 16, height: 16);
+  for (var y = 0; y < image.height; y += 1) {
+    for (var x = 0; x < image.width; x += 1) {
+      image.setPixelRgb(x, y, r, g, b);
+    }
+  }
+  return PickedPhoto(img.encodePng(image));
+}
+
+Future<Map<String, dynamic>> runPodWithPhoto(
+  WidgetTester tester,
+  Harness h, {
+  required Key photoKey,
+}) async {
+  h.backend.orders = [FakeBackend.sampleOrder(status: 'arrived')];
+  await h.controller.refresh();
+  await tester.pumpAndSettle();
+  h.location.emit(-22.9031, -43.2131, accuracy: 5, at: 1700000210000);
+  await tester.pumpAndSettle();
+  await tapKey(tester, const Key('nextAction'));
+  expect(find.text('Proof of delivery'), findsOneWidget);
+  await tester.enterText(find.byKey(const Key('podPin')), '4271');
+  await tester.enterText(find.byKey(const Key('podReceiver')), 'Maria Souza');
+  await tapKey(tester, photoKey);
+  expect(find.byType(Image), findsWidgets);
+  final pad = find.byKey(const Key('signaturePad'));
+  await tester.ensureVisible(pad);
+  await tester.pumpAndSettle();
+  final gesture = await tester.startGesture(tester.getCenter(pad));
+  await gesture.moveBy(const Offset(40, 10));
+  await gesture.moveBy(const Offset(50, -20));
+  await gesture.up();
+  await tester.pump();
+  final submit = find.byKey(const Key('podSubmit'));
+  await reveal(tester, submit);
+  await tester.tap(submit);
+  await tester.pump();
+  await waitFor(tester, find.text('Delivery complete'));
+  return h.backend.lastMutation('/pod')['body'] as Map<String, dynamic>;
+}
+
+img.Pixel decodePodPhoto(Map<String, dynamic> body) {
+  final photo = body['photo'] as String;
+  expect(photo.startsWith('data:image/jpeg;base64,'), isTrue);
+  final bytes = base64Decode(photo.split(',').last);
+  expect(bytes.length, lessThanOrEqualTo(photoMaxBytes));
+  expect(bytes[0], 0xFF);
+  expect(bytes[1], 0xD8);
+  final decoded = img.decodeJpg(bytes);
+  expect(decoded, isNotNull);
+  return decoded!.getPixel(8, 8);
+}
+
 void main() {
   testWidgets('pairing validates code, accepts consent and opens the route map', (tester) async {
     final h = await pumpApp(tester, token: null);
@@ -108,7 +166,7 @@ void main() {
     expect(find.text('RotaNow'), findsWidgets);
     expect(find.byKey(const Key('mapAttribution')), findsOneWidget);
     expect(find.text('© OpenStreetMap contributors · CARTO'), findsWidgets);
-    expect(find.text('Floricultura Jasmim'), findsOneWidget);
+    expect(find.text('CD Botafogo'), findsOneWidget);
     final enroll = h.backend.mutations.firstWhere((m) => m['path'] == '/api/courier/enroll');
     expect((enroll['body'] as Map<String, dynamic>)['invite'], 'ROTA2026');
     expect((enroll['body'] as Map<String, dynamic>)['consent'], isTrue);
@@ -157,7 +215,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('geofenceBanner')), findsOneWidget);
-    expect(find.text('At the pickup point'), findsOneWidget);
+    expect(find.text('At the origin hub'), findsOneWidget);
     expect(h.controller.events.any((e) => e.kind == 'geofence'), isTrue);
     expect(h.backend.positionBatches, isNotEmpty);
     expect(
@@ -249,6 +307,41 @@ void main() {
     expect(pod['mutationId'], isNotNull);
     await tapKey(tester, const Key('podBack'));
     expect(find.text('No active route'), findsOneWidget);
+  });
+
+
+  testWidgets('POD sends the real camera photo re-encoded as JPEG', (tester) async {
+    final h = await pumpApp(tester);
+    h.photos.cameraPhoto = coloredPhoto(220, 30, 30);
+    h.photos.galleryPhoto = coloredPhoto(30, 30, 220);
+    final body = await runPodWithPhoto(tester, h, photoKey: const Key('podPhoto'));
+    expect(h.photos.takeCalls, 1);
+    expect(h.photos.galleryCalls, 0);
+    final pixel = decodePodPhoto(body);
+    expect(pixel.r, greaterThan(170));
+    expect(pixel.b, lessThan(90));
+  });
+
+  testWidgets('POD sends the real gallery photo re-encoded as JPEG', (tester) async {
+    final h = await pumpApp(tester);
+    h.photos.cameraPhoto = coloredPhoto(220, 30, 30);
+    h.photos.galleryPhoto = coloredPhoto(30, 30, 220);
+    final body = await runPodWithPhoto(tester, h, photoKey: const Key('podGallery'));
+    expect(h.photos.takeCalls, 0);
+    expect(h.photos.galleryCalls, 1);
+    final pixel = decodePodPhoto(body);
+    expect(pixel.b, greaterThan(170));
+    expect(pixel.r, lessThan(90));
+  });
+
+  testWidgets('POD recovers a photo lost by the Android picker', (tester) async {
+    final h = await pumpApp(tester);
+    h.photos.lostPhoto = coloredPhoto(30, 200, 60);
+    final body = await runPodWithPhoto(tester, h, photoKey: const Key('podPhoto'));
+    expect(h.photos.recoverCalls, greaterThanOrEqualTo(1));
+    final pixel = decodePodPhoto(body);
+    expect(pixel.g, greaterThan(150));
+    expect(pixel.r, lessThan(100));
   });
 
   testWidgets('planner builds by address, computes on the map, shows timeline and starts navigation', (

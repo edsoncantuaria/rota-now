@@ -110,7 +110,7 @@ test('saves a plan, sends it to the courier and shows the app receipt', async ({
   await panel.getByRole('button', { name: 'Calculate best route' }).click();
   await panel.getByRole('button', { name: 'Save plan' }).click();
   await expect(panel.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled();
-  await panel.getByRole('button', { name: /^Send to courier/ }).click();
+  await panel.getByRole('button', { name: /^Send to driver/ }).click();
   await panel.getByRole('option', { name: courier.name }).click();
   await panel.getByRole('button', { name: 'Send route' }).click();
   await expect(panel.getByTestId('send-state')).toContainText('Waiting for the app');

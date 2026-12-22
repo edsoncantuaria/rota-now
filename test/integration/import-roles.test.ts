@@ -246,7 +246,7 @@ describe('order import and export', () => {
             customerPhone: '21977776666',
             address: 'R. da Carioca, 50',
             region: 'centro',
-            store: 'Padaria Vila Nova',
+            store: 'CD Centro',
           },
           {
             customer: 'Json Sem Loja',

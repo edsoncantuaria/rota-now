@@ -308,16 +308,30 @@ class FakeNavigationLauncher implements NavigationLauncher {
 
 class FakePhotoSource implements PhotoSource {
   PickedPhoto? photo;
+  PickedPhoto? cameraPhoto;
+  PickedPhoto? galleryPhoto;
+  PickedPhoto? lostPhoto;
   int takeCalls = 0;
+  int galleryCalls = 0;
+  int recoverCalls = 0;
 
   @override
   Future<PickedPhoto?> takePhoto() async {
     takeCalls += 1;
-    return photo;
+    return cameraPhoto ?? photo;
   }
 
   @override
-  Future<PickedPhoto?> pickFromGallery() async => photo;
+  Future<PickedPhoto?> pickFromGallery() async {
+    galleryCalls += 1;
+    return galleryPhoto ?? photo;
+  }
+
+  @override
+  Future<PickedPhoto?> retrieveLostPhoto() async {
+    recoverCalls += 1;
+    return lostPhoto;
+  }
 }
 
 http.Response jsonResponse(Object body, [int status = 200]) => http.Response.bytes(
@@ -357,8 +371,8 @@ class FakeBackend {
     'customer': 'Caio Resende',
     'customerPhone': '21988887777',
     'address': 'R. Beira-Rio, 310',
-    'note': 'Arranjo frágil',
-    'store': {'name': 'Floricultura Jasmim', 'lat': -22.901, 'lng': -43.218},
+    'note': 'Carga frágil: manter em pé',
+    'store': {'name': 'CD Botafogo', 'lat': -22.901, 'lng': -43.218},
     'dest': {'lat': -22.903, 'lng': -43.213},
     'route': [
       {'lat': -22.901, 'lng': -43.218},
@@ -411,7 +425,7 @@ class FakeBackend {
         'id': 's-pickup',
         'seq': 2,
         'type': 'pickup',
-        'label': 'Floricultura Jasmim',
+        'label': 'CD Botafogo',
         'lat': -22.901,
         'lng': -43.218,
         'orderId': 'o1',

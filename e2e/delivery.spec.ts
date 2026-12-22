@@ -30,9 +30,9 @@ async function openOrder(page: Page, customer: string) {
 
 test('creates a delivery from an address search and shows its code once', async ({ page }) => {
   await openBoard(page);
-  await page.getByRole('button', { name: 'New delivery' }).click();
-  const form = page.getByRole('dialog', { name: 'New delivery' });
-  await form.getByRole('button', { name: 'Create delivery' }).click();
+  await page.getByRole('button', { name: 'New load' }).click();
+  const form = page.getByRole('dialog', { name: 'New load' });
+  await form.getByRole('button', { name: 'Create load' }).click();
   await expect(form.getByText('Pick an address from the search results.')).toBeVisible();
   await form.getByLabel('Customer').fill('Nina Prado');
   await form.getByLabel('Phone').fill('21988887777');
@@ -40,7 +40,7 @@ test('creates a delivery from an address search and shows its code once', async 
   await form.getByLabel('Address', { exact: true }).press('Enter');
   await form.getByRole('button', { name: /Rua do Catete/ }).click();
   await expectAccessible(page);
-  await form.getByRole('button', { name: 'Create delivery' }).click();
+  await form.getByRole('button', { name: 'Create load' }).click();
   await expect(page.getByTestId('delivery-code')).toHaveText(/^\d{4}$/);
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).last().click();
   await expect(page.getByRole('button', { name: /^Unassigned/ })).toContainText('1');
@@ -59,7 +59,7 @@ test('public tracking on a phone follows the courier until delivery', async ({ p
   const phone = await context.newPage();
   const clean = watch(phone);
   await phone.goto(order.trackPath);
-  await expect(phone.getByTestId('track-headline')).toHaveText('Courier assigned');
+  await expect(phone.getByTestId('track-headline')).toHaveText('Driver assigned');
   await expect(phone.getByTestId('track-code')).toHaveText(order.code);
   await expect(phone.getByTestId('map-courier')).toBeVisible();
   await expect(phone.getByTestId('map-courier')).toHaveAttribute('data-lat', '-22.90680');
@@ -157,12 +157,12 @@ test('late orders raise an exception that opens, reassigns and is acknowledged',
 test('cancelling asks in an app dialog and frees nothing when kept', async ({ page }) => {
   await newOrder(page, 'Fabi Lins');
   const drawer = await openOrder(page, 'Fabi Lins');
-  await drawer.getByRole('button', { name: 'Cancel order' }).click();
+  await drawer.getByRole('button', { name: 'Cancel load' }).click();
   const dialog = page.getByRole('alertdialog');
-  await dialog.getByRole('button', { name: 'Keep order' }).click();
-  await expect(drawer.getByRole('button', { name: 'Cancel order' })).toBeVisible();
-  await drawer.getByRole('button', { name: 'Cancel order' }).click();
-  await dialog.getByRole('button', { name: 'Cancel order' }).click();
+  await dialog.getByRole('button', { name: 'Keep load' }).click();
+  await expect(drawer.getByRole('button', { name: 'Cancel load' })).toBeVisible();
+  await drawer.getByRole('button', { name: 'Cancel load' }).click();
+  await dialog.getByRole('button', { name: 'Cancel load' }).click();
   await expect(drawer.getByText('Canceled', { exact: true })).toBeVisible();
 });
 

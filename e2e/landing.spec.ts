@@ -13,7 +13,7 @@ test('landing renders the live demo and re-sequences its route', async ({ page }
   await expect(page.getByTestId('demo-saved')).toHaveCount(0);
   await demo.getByRole('button', { name: 'Optimize route' }).click();
   await expect(page.getByTestId('demo-saved')).toContainText('4');
-  await expect(page.getByRole('link', { name: 'Download the courier app' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Download the driver app' })).toHaveAttribute(
     'href',
     APK_URL,
   );

@@ -5,4 +5,9 @@
             <solid android:color="#F6F6F3"/>
         </shape>
     </item>
+    <item
+        android:width="96dp"
+        android:height="96dp"
+        android:gravity="center"
+        android:drawable="@drawable/splash_mark"/>
 </layer-list>

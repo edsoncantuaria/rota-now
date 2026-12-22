@@ -110,7 +110,7 @@ class CourierController extends ChangeNotifier {
   GeofenceEvent? geofenceNotice;
   String consentVersion = '';
   int? consentedAt;
-  String notificationTitle = 'RotaNow Courier';
+  String notificationTitle = 'RotaNow Driver';
   String notificationText = 'Location is shared while a route is active.';
 
   int pendingCount = 0;

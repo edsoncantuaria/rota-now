@@ -258,7 +258,7 @@ async function insertOwner(db: AppDb, now: number): Promise<string> {
   const businessId = newId();
   await db.insert(businesses).values({
     id: businessId,
-    name: 'Rota Horizonte Entregas',
+    name: 'Rota Horizonte Logística e Distribuição',
     nextOrderNumber: 2048,
     createdAt: now - 20 * DAY,
   });
@@ -377,7 +377,7 @@ async function insertDemoProofAndChat(ctx: Ctx, delivered: InsertedOrder[]): Pro
         orderId: activeOrder.id,
         courierId: activeOrder.courierId,
         sender: 'dispatch',
-        body: 'Deixar com o porteiro, por favor.',
+        body: 'Manifesto liberado; descarga na doca 2.',
         at: now - 6 * MINUTE,
         readAt: now - 5 * MINUTE,
       },
@@ -387,7 +387,7 @@ async function insertDemoProofAndChat(ctx: Ctx, delivered: InsertedOrder[]): Pro
         orderId: activeOrder.id,
         courierId: activeOrder.courierId,
         sender: 'courier',
-        body: 'Chegando em 5 minutos.',
+        body: 'Carga coletada, a caminho da entrega.',
         at: now - 2 * MINUTE,
         readAt: null,
       },
@@ -400,7 +400,7 @@ async function insertDemoProofAndChat(ctx: Ctx, delivered: InsertedOrder[]): Pro
       orderId: null,
       courierId: martaId,
       sender: 'dispatch',
-      body: 'Não esqueça o capacete novo no depósito.',
+      body: 'Retirar o coletor de carga novo no depósito antes da janela.',
       at: now - 30 * MINUTE,
       readAt: null,
     });
@@ -413,7 +413,7 @@ async function insertDemoProofAndChat(ctx: Ctx, delivered: InsertedOrder[]): Pro
       orderId: failed.id,
       courierId: ctx.courierIds.get('iara') ?? null,
       reason: 'absent',
-      note: 'Cliente ausente no endereço; portaria não recebeu.',
+      note: 'Recebedor ausente; portaria não recebeu a carga.',
       at: now - 10 * MINUTE,
     });
   }

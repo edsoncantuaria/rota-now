@@ -20,12 +20,12 @@ test('adds a courier, pairs by QR code, revokes it and keeps a photo', async ({ 
   const clean = watch(page);
   await openBoard(page);
   if (!(await page.getByTestId('queue').isVisible())) await page.getByTestId('show-queue').click();
-  await page.getByRole('button', { name: /^Couriers/ }).click();
-  await page.getByRole('button', { name: 'Add courier' }).click();
-  const form = page.getByRole('dialog', { name: 'New courier' });
+  await page.getByRole('button', { name: /^Drivers/ }).click();
+  await page.getByRole('button', { name: 'Add driver' }).click();
+  const form = page.getByRole('dialog', { name: 'New driver' });
   await form.getByLabel('Name').fill('Rui Camargo');
   await form.getByLabel('Phone').fill('21977776666');
-  await form.getByRole('button', { name: 'Add courier' }).click();
+  await form.getByRole('button', { name: 'Add driver' }).click();
 
   const drawer = page.getByRole('dialog', { name: 'Rui Camargo' });
   await drawer.getByRole('button', { name: 'Generate pairing code' }).click();
@@ -55,8 +55,8 @@ test('adds a courier, pairs by QR code, revokes it and keeps a photo', async ({ 
   await drawer.getByRole('button', { name: 'Remove photo' }).click();
   await expect(photo).toHaveCount(0);
 
-  await drawer.getByRole('button', { name: 'Remove courier' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove courier' }).click();
+  await drawer.getByRole('button', { name: 'Remove driver' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove driver' }).click();
   await expect(page.getByTestId('queue-courier')).toHaveCount(0);
   clean();
 });

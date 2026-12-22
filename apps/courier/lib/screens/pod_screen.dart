@@ -35,11 +35,20 @@ class _PodScreenState extends State<PodScreen> {
   String? _errorKey;
   String? _pinError;
   String? _label;
+  bool _recoveryRequested = false;
 
   @override
   void initState() {
     super.initState();
     _timestamp = DateTime.now().millisecondsSinceEpoch;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_recoveryRequested) return;
+    _recoveryRequested = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _recoverLostPhoto());
   }
 
   @override
@@ -50,27 +59,27 @@ class _PodScreenState extends State<PodScreen> {
     super.dispose();
   }
 
-  Future<void> _takePhoto() async {
-    if (_photoBusy) return;
-    setState(() {
-      _photoBusy = true;
-      _errorKey = null;
-    });
-    final t = AppStrings.of(context);
-    final controller = AppScope.of(context).controller;
-    final picked = await controller.photoSource.takePhoto();
+  Future<void> _recoverLostPhoto() async {
     if (!mounted) return;
-    if (picked == null) {
-      setState(() => _photoBusy = false);
-      return;
-    }
+    final controller = AppScope.of(context).controller;
+    final picked = await controller.photoSource.retrieveLostPhoto();
+    if (!mounted || picked == null) return;
+    _applyPickedPhoto(picked);
+  }
+
+  void _applyPickedPhoto(PickedPhoto picked) {
+    final t = AppStrings.of(context);
     try {
       final dataUrl = processPhoto(picked.bytes);
+      if (!dataUrl.startsWith('data:image/jpeg;base64,')) {
+        throw const FormatException('not_jpeg');
+      }
       final encoded = dataUrl.split(',').last;
       setState(() {
         _photoDataUrl = dataUrl;
         _photoBytes = base64Decode(encoded);
         _photoBusy = false;
+        _errorKey = null;
       });
     } on PhotoTooLarge {
       setState(() {
@@ -83,6 +92,24 @@ class _PodScreenState extends State<PodScreen> {
         _errorKey = t('pod.photoError');
       });
     }
+  }
+
+  Future<void> _capturePhoto({required bool gallery}) async {
+    if (_photoBusy) return;
+    setState(() {
+      _photoBusy = true;
+      _errorKey = null;
+    });
+    final controller = AppScope.of(context).controller;
+    final picked = gallery
+        ? await controller.photoSource.pickFromGallery()
+        : await controller.photoSource.takePhoto();
+    if (!mounted) return;
+    if (picked == null) {
+      setState(() => _photoBusy = false);
+      return;
+    }
+    _applyPickedPhoto(picked);
   }
 
   Future<void> _submit(CourierOrder order) async {
@@ -103,7 +130,9 @@ class _PodScreenState extends State<PodScreen> {
       setState(() => _errorKey = t('pod.receiverMissing'));
       return;
     }
-    if (_photoDataUrl == null) {
+    if (_photoDataUrl == null ||
+        !_photoDataUrl!.startsWith('data:image/jpeg;base64,') ||
+        _photoBytes == null) {
       setState(() => _errorKey = t('pod.photoMissing'));
       return;
     }
@@ -325,11 +354,18 @@ class _PodScreenState extends State<PodScreen> {
                   const SizedBox(height: 6),
                   OutlinedButton.icon(
                     key: const Key('podPhoto'),
-                    onPressed: _photoBusy ? null : _takePhoto,
+                    onPressed: _photoBusy ? null : () => _capturePhoto(gallery: false),
                     icon: _photoBusy
                         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(Icons.photo_camera_outlined, size: 18),
                     label: Text(_photoDataUrl == null ? t('pod.takePhoto') : t('pod.retakePhoto')),
+                  ),
+                  const SizedBox(height: 6),
+                  OutlinedButton.icon(
+                    key: const Key('podGallery'),
+                    onPressed: _photoBusy ? null : () => _capturePhoto(gallery: true),
+                    icon: const Icon(Icons.photo_library_outlined, size: 18),
+                    label: Text(t('pod.galleryPhoto')),
                   ),
                   const SizedBox(height: 14),
                   Row(

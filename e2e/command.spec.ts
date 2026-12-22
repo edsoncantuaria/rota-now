@@ -33,8 +33,8 @@ test('queue filters orders and opens the drawers on demand', async ({ page }) =>
   await queue.getByTestId('queue-order').first().click();
   const drawer = page.getByRole('dialog');
   await expect(drawer.getByTestId('track-url')).toContainText('/track/');
-  await drawer.getByRole('button', { name: 'Assign courier' }).click();
-  await expect(drawer.getByText('Closest couriers first')).toBeVisible();
+  await drawer.getByRole('button', { name: 'Assign driver' }).click();
+  await expect(drawer.getByText('Closest drivers first')).toBeVisible();
   await expectAccessible(page);
   await drawer.getByRole('button', { name: 'Close' }).click();
   await queue.getByRole('button', { name: 'Hide queue' }).click();
@@ -49,7 +49,7 @@ test('command palette jumps to orders, couriers, stores and actions by keyboard'
   await openBoard(page);
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: 'Command palette' });
-  await expect(palette.getByRole('option', { name: 'New delivery' })).toBeVisible();
+  await expect(palette.getByRole('option', { name: 'New load' })).toBeVisible();
   await expectAccessible(page);
   await palette.getByRole('combobox').fill('Helena');
   await expect(palette.getByRole('option').first()).toContainText('Helena Moura');
@@ -63,9 +63,9 @@ test('command palette jumps to orders, couriers, stores and actions by keyboard'
   await expect(page.getByRole('dialog', { name: 'Marta Quintela' })).toBeVisible();
 
   await page.keyboard.press('Control+k');
-  await palette.getByRole('combobox').fill('Padaria');
+  await palette.getByRole('combobox').fill('CD');
   await palette
-    .getByRole('option', { name: /Padaria Vila Nova/ })
+    .getByRole('option', { name: /CD Centro/ })
     .last()
     .click();
   await expect(page.getByTestId('map-pin')).toBeVisible();
@@ -87,9 +87,9 @@ test('dark theme swaps the map style and languages switch in place', async ({ pa
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Português' }).click();
-  await expect(page.getByRole('button', { name: 'Nova entrega' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nova carga' })).toBeVisible();
   await page.getByRole('button', { name: 'Español' }).click();
-  await expect(page.getByRole('button', { name: 'Nueva entrega' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nueva carga' })).toBeVisible();
 });
 
 test('phone layout keeps the map and offers queue and planner', async ({ page }) => {

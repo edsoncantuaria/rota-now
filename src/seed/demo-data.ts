@@ -2,11 +2,7 @@ import { type RegionId } from '../domain/city';
 
 /** Demo people and places live in Rio de Janeiro; nobody here is a real customer. */
 export type StoreName =
-  | 'Padaria Vila Nova'
-  | 'Farmácia Beira-Rio'
-  | 'Mercado do Largo'
-  | 'Floricultura Jasmim'
-  | 'Ferragens Souza';
+  'CD Centro' | 'Hub Copacabana' | 'Hub Largo' | 'CD Botafogo' | 'Hub Ipanema';
 
 export interface DemoCourier {
   key: string;
@@ -53,12 +49,12 @@ export interface DemoOrder {
 export const OPEN_ORDERS: DemoOrder[] = [
   {
     customer: 'Helena Moura',
-    store: 'Padaria Vila Nova',
+    store: 'CD Centro',
     address: 'R. do Ouvidor, 120, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.905,
     lng: -43.1755,
-    note: 'Deixar com o porteiro.',
+    note: 'Enviar para a doca de recebimento do cliente.',
     courier: 'marta',
     state: 'en_route_dropoff',
     createdAgo: 18,
@@ -66,19 +62,19 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Otávio Brandão',
-    store: 'Farmácia Beira-Rio',
+    store: 'Hub Copacabana',
     address: 'Av. Atlântica, 1500, Copacabana, Rio de Janeiro',
     region: 'beira',
     lat: -22.967,
     lng: -43.184,
-    note: 'Medicamento refrigerado.',
+    note: 'Carga refrigerada: janela crítica.',
     courier: 'davi',
     state: 'en_route_pickup',
     createdAgo: 4,
   },
   {
     customer: 'Luciana Ferraz',
-    store: 'Mercado do Largo',
+    store: 'Hub Largo',
     address: 'R. do Catete, 200, Catete, Rio de Janeiro',
     region: 'largo',
     lat: -22.926,
@@ -91,31 +87,31 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Caio Resende',
-    store: 'Floricultura Jasmim',
+    store: 'CD Botafogo',
     address: 'R. São Clemente, 300, Botafogo, Rio de Janeiro',
     region: 'vila',
     lat: -22.949,
     lng: -43.186,
-    note: 'Arranjo frágil, levar em pé.',
+    note: 'Carga frágil: manter em pé no baú.',
     courier: null,
     state: 'pending',
     createdAgo: 2,
   },
   {
     customer: 'Maria Aparecida de Albuquerque Nascimento',
-    store: 'Ferragens Souza',
+    store: 'Hub Ipanema',
     address: 'R. Visconde de Pirajá, 550, Ipanema, Rio de Janeiro',
     region: 'beira',
     lat: -22.983,
     lng: -43.209,
-    note: 'Duas caixas pesadas.',
+    note: 'Duas caixas pesadas: usar carrinho.',
     courier: null,
     state: 'pending',
     createdAgo: 1,
   },
   {
     customer: 'Rafael Menezes',
-    store: 'Mercado do Largo',
+    store: 'Hub Largo',
     address: 'Av. Mem de Sá, 50, Lapa, Rio de Janeiro',
     region: 'largo',
     lat: -22.9125,
@@ -128,7 +124,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Beatriz Campos',
-    store: 'Padaria Vila Nova',
+    store: 'CD Centro',
     address: 'Praça XV de Novembro, 10, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.9035,
@@ -141,7 +137,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
   },
   {
     customer: 'Diego Farias',
-    store: 'Mercado do Largo',
+    store: 'Hub Largo',
     address: 'R. da Lapa, 80, Lapa, Rio de Janeiro',
     region: 'largo',
     lat: -22.911,
@@ -150,11 +146,11 @@ export const OPEN_ORDERS: DemoOrder[] = [
     courier: 'iara',
     state: 'failed',
     createdAgo: 55,
-    failureReason: 'Cliente ausente no endereço',
+    failureReason: 'Recebedor ausente na janela de entrega',
   },
   {
     customer: 'Patrícia Leal',
-    store: 'Farmácia Beira-Rio',
+    store: 'Hub Copacabana',
     address: 'R. Siqueira Campos, 120, Copacabana, Rio de Janeiro',
     region: 'beira',
     lat: -22.9675,
@@ -169,7 +165,7 @@ export const OPEN_ORDERS: DemoOrder[] = [
 export const DELIVERED_TODAY: DemoOrder[] = [
   {
     customer: 'Bruna Tavares',
-    store: 'Padaria Vila Nova',
+    store: 'CD Centro',
     address: 'R. da Assembleia, 77, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.9043,
@@ -182,7 +178,7 @@ export const DELIVERED_TODAY: DemoOrder[] = [
   },
   {
     customer: 'Samuel Pacheco',
-    store: 'Mercado do Largo',
+    store: 'Hub Largo',
     address: 'Av. Rio Branco, 12, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.907,
@@ -195,7 +191,7 @@ export const DELIVERED_TODAY: DemoOrder[] = [
   },
   {
     customer: 'Rafael Guedes',
-    store: 'Farmácia Beira-Rio',
+    store: 'Hub Copacabana',
     address: 'R. Barata Ribeiro, 590, Copacabana, Rio de Janeiro',
     region: 'beira',
     lat: -22.966,
@@ -208,7 +204,7 @@ export const DELIVERED_TODAY: DemoOrder[] = [
   },
   {
     customer: 'Antônia Prado',
-    store: 'Floricultura Jasmim',
+    store: 'CD Botafogo',
     address: 'R. Mena Barreto, 18, Botafogo, Rio de Janeiro',
     region: 'vila',
     lat: -22.9535,
@@ -221,7 +217,7 @@ export const DELIVERED_TODAY: DemoOrder[] = [
   },
   {
     customer: 'Vinícius Lopes',
-    store: 'Ferragens Souza',
+    store: 'Hub Ipanema',
     address: 'R. Teixeira de Melo, 301, Ipanema, Rio de Janeiro',
     region: 'beira',
     lat: -22.982,
@@ -251,7 +247,7 @@ export interface DemoPast {
 export const DELIVERED_PAST: DemoPast[] = [
   {
     customer: 'Tereza Lacerda',
-    store: 'Mercado do Largo',
+    store: 'Hub Largo',
     address: 'R. do Rezende, 77, Lapa, Rio de Janeiro',
     region: 'largo',
     lat: -22.913,
@@ -264,7 +260,7 @@ export const DELIVERED_PAST: DemoPast[] = [
   },
   {
     customer: 'Ivo Camargo',
-    store: 'Ferragens Souza',
+    store: 'Hub Ipanema',
     address: 'R. Garcia de Ávila, 530, Leblon, Rio de Janeiro',
     region: 'beira',
     lat: -22.9845,
@@ -277,7 +273,7 @@ export const DELIVERED_PAST: DemoPast[] = [
   },
   {
     customer: 'Nair Ribeiro',
-    store: 'Padaria Vila Nova',
+    store: 'CD Centro',
     address: 'R. Uruguaiana, 9, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.904,
@@ -290,7 +286,7 @@ export const DELIVERED_PAST: DemoPast[] = [
   },
   {
     customer: 'Cláudio Tavares',
-    store: 'Farmácia Beira-Rio',
+    store: 'Hub Copacabana',
     address: 'Av. Pasteur, 402, Botafogo, Rio de Janeiro',
     region: 'vila',
     lat: -22.951,
@@ -303,7 +299,7 @@ export const DELIVERED_PAST: DemoPast[] = [
   },
   {
     customer: 'Rita Bastos',
-    store: 'Floricultura Jasmim',
+    store: 'CD Botafogo',
     address: 'R. da Alfândega, 61, Centro, Rio de Janeiro',
     region: 'centro',
     lat: -22.9048,
@@ -316,7 +312,7 @@ export const DELIVERED_PAST: DemoPast[] = [
   },
   {
     customer: 'Orlando Meireles',
-    store: 'Mercado do Largo',
+    store: 'Hub Largo',
     address: 'Av. Rodrigues Alves, 18, Centro, Rio de Janeiro',
     region: 'estacao',
     lat: -22.901,

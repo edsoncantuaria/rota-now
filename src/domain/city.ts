@@ -71,31 +71,31 @@ export const STORE_CATALOG: readonly {
   lng: number;
 }[] = [
   {
-    name: 'Padaria Vila Nova',
+    name: 'CD Centro',
     address: 'R. da Carioca, 45, Centro, Rio de Janeiro',
     lat: -22.9062,
     lng: -43.1784,
   },
   {
-    name: 'Farmácia Beira-Rio',
+    name: 'Hub Copacabana',
     address: 'Av. Nossa Senhora de Copacabana, 680, Copacabana, Rio de Janeiro',
     lat: -22.9689,
     lng: -43.1865,
   },
   {
-    name: 'Mercado do Largo',
+    name: 'Hub Largo',
     address: 'R. do Lavradio, 120, Lapa, Rio de Janeiro',
     lat: -22.9132,
     lng: -43.1802,
   },
   {
-    name: 'Floricultura Jasmim',
+    name: 'CD Botafogo',
     address: 'R. Voluntários da Pátria, 180, Botafogo, Rio de Janeiro',
     lat: -22.9522,
     lng: -43.1831,
   },
   {
-    name: 'Ferragens Souza',
+    name: 'Hub Ipanema',
     address: 'R. Visconde de Pirajá, 320, Ipanema, Rio de Janeiro',
     lat: -22.9838,
     lng: -43.2096,

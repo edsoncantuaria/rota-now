@@ -18,7 +18,7 @@ void main() {
     }
     expect(languageNames.keys.toSet(), {'en', 'pt', 'es'});
     expect(supportedLocales.map((l) => l.languageCode).toSet(), {'en', 'pt', 'es'});
-    expect(en['appName'], 'RotaNow Courier');
+    expect(en['appName'], 'RotaNow Driver');
     expect(pt['tab.route'], isNotNull);
     expect(es['tab.route'], isNotNull);
   });

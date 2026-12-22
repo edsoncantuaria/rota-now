@@ -4,7 +4,7 @@
 
 # RotaNow
 
-**Cada repartidor, cada parada, en un mapa en vivo.**
+**Conductores, hubs y cargas en un mapa en vivo.**
 
 [English](README.md) · [Português](README.pt-BR.md) · [Español](README.es.md)
 
@@ -14,15 +14,15 @@
 
 ![Command Center](docs/prints/02-dispatch-map-light.png)
 
-Gestión de entregas de última milla: despacho sobre un mapa vectorial en vivo, rutas por calles, planificación de recogidas y entregas con franjas horarias, seguimiento público, comprobante de entrega y app del repartidor.
+Gestión de logística y distribución: despacho de flota sobre un mapa vectorial en vivo, rutas por calles, hubs y conductores, manifiestos con ventanas de recogida y entrega, seguimiento público, comprobante de entrega y app del conductor.
 
 ## Qué hace
 
 - **Command Center.** Mapa MapLibre a pantalla completa con posiciones en vivo por WebSocket, paradas agrupadas, rutas por calles reales, anillos de geofence, excepciones de SLA, paleta de comandos (Ctrl/Cmd+K) y paneles a demanda.
 - **Route Planner.** Pares recogida → entrega y paradas sueltas, volver a A o terminar en B, hora de disponibilidad, límite y tiempo de parada, franjas imposibles señaladas, planes guardados y enviados a la app.
 - **Seguimiento público.** Un enlace por pedido: posición en vivo, ETA, paradas restantes, cronología y código de entrega. Sin inicio de sesión.
-- **Comprobante de entrega.** Foto, firma, PIN de 4 dígitos, receptor, GPS y hora; se bloquea tras tres códigos erróneos.
-- **Operación.** Tiendas y franjas, roles (admin, despachador, lector), importación y exportación CSV/JSON, historial, cobros con Pix y tarjeta (Mercado Pago o Stripe).
+- **Comprobante de entrega.** Foto real de cámara o galería, firma, PIN de 4 dígitos, receptor, GPS y hora; se bloquea tras tres códigos erróneos.
+- **Operación.** Hubs y ventanas de recogida, roles (admin, despachador, lector), importación y exportación CSV/JSON, historial, cobros con Pix y tarjeta (Mercado Pago o Stripe).
 - **Idiomas y temas.** English, Português (Brasil), Español; claro y oscuro, con el mapa sincronizado.
 
 ## Inicio rápido

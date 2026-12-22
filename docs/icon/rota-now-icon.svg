@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title">
+  <title id="title">RotaNow</title>
+  <rect width="512" height="512" rx="112" fill="#0A7B5A"/>
+  <path d="M168 408V162H282A74 74 0 0 1 282 310H168M236 310L350 399" fill="none" stroke="#F6F6F3" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="168" cy="408" r="46" fill="#0A7B5A"/>
+  <circle cx="168" cy="408" r="32" fill="#1D4ED8"/>
+  <circle cx="168" cy="408" r="11" fill="#F6F6F3"/>
+  <path d="M408 454L338 440L394 378Z" fill="#F6F6F3"/>
+</svg>

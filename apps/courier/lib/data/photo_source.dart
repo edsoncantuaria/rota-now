@@ -21,6 +21,10 @@ abstract class PhotoSource {
   Future<PickedPhoto?> takePhoto();
 
   Future<PickedPhoto?> pickFromGallery();
+
+  /// Android may discard the activity while the camera is open; the picker keeps
+  /// the real captured file so it can be recovered on the next launch.
+  Future<PickedPhoto?> retrieveLostPhoto();
 }
 
 class DevicePhotoSource implements PhotoSource {
@@ -47,6 +51,20 @@ class DevicePhotoSource implements PhotoSource {
 
   @override
   Future<PickedPhoto?> pickFromGallery() => _pick(ImageSource.gallery);
+
+  @override
+  Future<PickedPhoto?> retrieveLostPhoto() async {
+    try {
+      final response = await _picker.retrieveLostData();
+      if (response.isEmpty) return null;
+      final files = response.files;
+      final file = files != null && files.isNotEmpty ? files.first : response.file;
+      if (file == null) return null;
+      return PickedPhoto(await file.readAsBytes());
+    } on Exception {
+      return null;
+    }
+  }
 }
 
 /// Downscales and re-encodes any accepted photo to JPEG within the server limit,

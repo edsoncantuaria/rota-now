@@ -13,8 +13,8 @@ async function openMenu(page: import('@playwright/test').Page, item: string) {
 
 test('imports a CSV file, reporting bad rows before creating anything', async ({ page }) => {
   await openBoard(page);
-  await openMenu(page, 'Import orders');
-  const modal = page.getByRole('dialog', { name: 'Import orders' });
+  await openMenu(page, 'Import loads');
+  const modal = page.getByRole('dialog', { name: 'Import loads' });
   const { stores } = (await (await page.request.get('/api/stores')).json()) as {
     stores: { name: string }[];
   };
@@ -42,8 +42,8 @@ test('imports a CSV file, reporting bad rows before creating anything', async ({
   await expect(modal.getByText('1 of 2 rows are ready.')).toBeVisible();
   await expect(modal.getByTestId('import-report')).toContainText('3');
   await expectAccessible(page);
-  await modal.getByRole('button', { name: 'Import 1 orders' }).click();
-  await expect(modal.getByText('1 orders imported.')).toBeVisible();
+  await modal.getByRole('button', { name: 'Import 1 loads' }).click();
+  await expect(modal.getByText('1 loads imported.')).toBeVisible();
 });
 
 test('exports orders as CSV and the whole account as JSON', async ({ page }) => {
@@ -76,19 +76,19 @@ test('a viewer sees everything and can change nothing', async ({ page }) => {
   await signIn(page, viewer);
   await openBoard(page);
   await expect(page.getByText('Read-only')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'New delivery' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New load' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Optimize routes' })).toHaveCount(0);
   if (!(await page.getByTestId('queue').isVisible())) await page.getByTestId('show-queue').click();
   await page.getByTestId('queue-order').first().click();
-  await expect(
-    page.getByRole('dialog').getByRole('button', { name: 'Assign courier' }),
-  ).toHaveCount(0);
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Assign driver' })).toHaveCount(
+    0,
+  );
 });
 
 test('stores, team, history and settings panels work', async ({ page }) => {
   await openBoard(page);
-  await openMenu(page, 'Stores');
-  const stores = page.getByRole('dialog', { name: 'Stores' });
+  await openMenu(page, 'Hubs & depots');
+  const stores = page.getByRole('dialog', { name: 'Hubs & depots' });
   await stores.getByLabel('Name').fill('Dock Nine');
   await stores.getByRole('textbox', { name: 'Address' }).fill('Botafogo');
   await stores.getByRole('textbox', { name: 'Address' }).press('Enter');

@@ -59,7 +59,7 @@ async function deliveredWithChat(page: Page): Promise<string> {
       address: 'R. do Catete, 310, Catete, Rio de Janeiro',
       region: 'largo',
       storeId: stores[0]!.id,
-      note: 'Ring apartment 302.',
+      note: 'Delivery at dock 2, gate on the left.',
       destLat: at.lat,
       destLng: at.lng,
     },
@@ -70,9 +70,9 @@ async function deliveredWithChat(page: Page): Promise<string> {
   for (const step of ['en-route-pickup', 'pickup', 'en-route-dropoff'])
     await send(page, `/api/courier/orders/${order.id}/${step}`, {}, token);
   await send(page, `/api/orders/${order.id}/messages`, {
-    body: 'Ring 302, the gate is on the left.',
+    body: 'Dock 2, the gate is on the left.',
   });
-  await send(page, chat, { body: 'At the gate now.' }, token);
+  await send(page, chat, { body: 'At the gate with the load.' }, token);
   await send(page, `/api/courier/orders/${order.id}/arrive`, {}, token);
   const signature = Buffer.from(
     '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="80"><path d="M10 58C30 10 46 76 66 40S96 14 104 46s28 26 40-4 24-20 30 6 22 8 34-14" fill="none" stroke="#11161c" stroke-width="2.6" stroke-linecap="round"/></svg>',

@@ -1,17 +1,17 @@
-# RotaNow Courier
+# RotaNow Driver
 
-App Flutter do entregador do RotaNow (`rotanow_courier`, nome exibido **RotaNow Courier**).
+App Flutter do motorista da frota RotaNow (`rotanow_courier`, nome exibido **RotaNow Driver**).
 
 ## Recursos
 
 - Pareamento por QR Code (`mobile_scanner`) ou código de 8 caracteres, com termo de consentimento de localização e token do aparelho no armazenamento seguro.
-- Mapa real vetorial/raster com `flutter_map` + tiles CARTO/OpenStreetMap (claro e escuro conforme o tema), polyline da rota por ruas, paradas numeradas, geofence e posição do entregador interpolada. Cache de tiles em disco do próprio `flutter_map` (cerca de 160 MB, validade de 30 dias).
+- Mapa real vetorial/raster com `flutter_map` + tiles CARTO/OpenStreetMap (claro e escuro conforme o tema), polyline da rota por ruas, paradas numeradas, geofence e posição do motorista interpolada. Cache de tiles em disco do próprio `flutter_map` (cerca de 160 MB, validade de 30 dias).
 - WebSocket no canal `courier` do LiveHub com reconexão por backoff exponencial (1 s → 30 s), ping periódico e fallback de polling a cada 8 s.
 - Fila offline em SQLite (`sqflite`) idempotente por `clientMutationId` para posições GPS e todas as ações (transições, POD, ocorrência, chat, ack de rota, compartilhamento), com sincronização automática e indicador de pendências.
 - Fluxo de entrega com paradas na ordem otimizada, mapa em tela cheia, navegação externa (Google Maps/Waze), geofence local com aviso e eventos, e regras de privacidade do GPS (só envia com rota ativa e compartilhamento ligado; pausar descarta posições na fila).
-- Rota enviada pelo despacho com cartão "Nova rota recebida", aceite e início.
+- Rota enviada pelo despacho com cartão "Novo manifesto recebido", aceite e início.
 - Route Planner integrado ao mapa (ponto A, retorno ao A ou ponto B, pares coleta → entrega e paradas avulsas por endereço ou no mapa, modo simples e janelas de horário) chamando `POST /api/courier/route/plan`, com timeline (ETA, espera, margem, inviabilidade) e navegação parada a parada.
-- POD completo: foto (`image_picker`, convertida para JPEG dentro do limite), assinatura com o dedo (`CustomPainter` → PNG), PIN de 4 dígitos, recebedor e carimbo de GPS/hora; falha de entrega com ocorrência.
+- POD completo: foto real da câmera ou da galeria (`image_picker`, convertida para JPEG dentro do limite, com recuperação de perda de estado no Android), assinatura com o dedo (`CustomPainter` → PNG), PIN de 4 dígitos, recebedor e carimbo de GPS/hora; falha de entrega com ocorrência.
 - Chat em tempo real com o despacho (turno e por pedido) e ocorrências com motivo, nota e foto.
 - Tema claro e escuro com os tokens do RotaNow Web; fontes Instrument Sans, Inter e JetBrains Mono empacotadas; EN (padrão), pt-BR e es com seletor.
 

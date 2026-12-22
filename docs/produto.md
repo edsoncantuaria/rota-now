@@ -2,17 +2,17 @@
 
 ## Who it is for
 
-Small delivery operations (a pharmacy, a bakery, a florist sharing a few couriers) where one person
-dispatches from a computer and couriers work from their phones. The demo data is a fictional company,
-"Rota Horizonte", in a fictional city.
+Logistics and distribution companies running a fleet across hubs and depots, where a dispatcher
+plans loads and manifests from a computer and drivers work from their phones. The demo data is a
+fictional company, "Rota Horizonte Logística e Distribuição", in a fictional city.
 
 ## Journey
 
 1. The owner creates an account; the business starts with the sample pickup stores.
-2. They invite couriers; each one enrols on the phone with the code and gives consent.
+2. They invite drivers; each one enrols on the phone with the code and gives consent.
 3. A new order is typed in. The system shows the customer's 4-digit delivery code once.
-4. Dispatch assigns the closest available courier.
-5. The courier confirms pickup, rides (positions appear live) and confirms delivery with the code.
+4. Dispatch assigns the closest available driver.
+5. The driver confirms pickup at the hub, drives along the route (positions appear live) and confirms delivery with the code and a real photo.
 6. The receipt is in the history, printable and exportable.
 
 ## Getting data in and out
