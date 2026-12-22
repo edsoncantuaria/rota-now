@@ -3,7 +3,7 @@ export interface Env {
   DB?: D1Database;
   /** SQLite Durable Object used as the database when DB is absent. */
   DEMO_DB?: DurableObjectNamespace;
-  /** "1" enables the public demo: automatic seed, demo sign-in, daily reset, no mail or charges. */
+  /** "1" enables the public demo: automatic seed, demo sign-in, lazy daily reset, no mail or charges. */
   SEED_DEMO?: string;
   ASSETS: Fetcher;
   LIVE: DurableObjectNamespace;

@@ -4,7 +4,7 @@ import { requireSession, requireWrite, sameOriginOnly, SESSION_COOKIE } from './
 import { sessionUser } from './auth/service';
 import { getDb } from './db/client';
 import { isDemo } from './demo';
-import { ensureDemoSeeded, refreshDemoDatabase } from './seed/runtime';
+import { ensureDemoSeeded } from './seed/runtime';
 import type { AppBindings, Env } from './env';
 import { purge, retentionDays } from './jobs/retention';
 import { syncProviders } from './risk/sync';
@@ -35,7 +35,7 @@ export const app = new Hono<AppBindings>();
 
 app.use('*', async (c, next) => {
   // D1 deployments with the demo flag seed through the database control row; the Durable Object
-  // variant serializes its own first-use seed before answering any query.
+  // variant serializes its own seed and daily reset inside the object before answering queries.
   if (isDemo(c.env) && c.env.DB) await ensureDemoSeeded(getDb(c.env), c.env, Date.now());
   return next();
 });
@@ -111,13 +111,11 @@ export default {
   fetch: app.fetch,
   async scheduled(event, env) {
     // Two triggers (wrangler.toml): the frequent one feeds the risk data, the daily one cleans up.
-    // The demo config uses one daily trigger, which also recreates the demo data for the day.
     const now = Date.now();
     if (event.cron === RISK_CRON) {
       await syncProviders(getDb(env), env, now);
       return;
     }
-    if (isDemo(env)) await refreshDemoDatabase(env, now);
     await purge(getDb(env), retentionDays(env.POSITION_RETENTION_DAYS), now);
   },
 } satisfies ExportedHandler<Env>;

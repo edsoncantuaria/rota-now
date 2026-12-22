@@ -1,11 +1,10 @@
-/* Demo seed lifecycle: one claim at a time, marker in demo_state, resets for the daily cron. */
+/* Demo seed lifecycle: one claim at a time, marker in demo_state, lazy reset on a new local day. */
 import { and, eq } from 'drizzle-orm';
 import type { BaselineEnv } from '../risk/baseline';
 import type { AppDb } from '../db/client';
-import { getDb } from '../db/client';
 import { demoState } from '../db/schema';
-import { DEMO_DB_NAME, isDemo } from '../demo';
-import type { Env } from '../env';
+import { isDemo } from '../demo';
+import { startOfLocalDay } from '../lib/time';
 import { randomToken } from '../lib/crypto';
 import { seedDemo } from './demo';
 
@@ -98,17 +97,10 @@ export async function ensureDemoSeeded(
   }
 }
 
-/** Daily cron entry: the Durable Object resets itself serialized; D1 resets through the adapter. */
-export async function refreshDemoDatabase(env: Env, now = Date.now()): Promise<void> {
-  if (!env.DB && env.DEMO_DB) {
-    const stub = env.DEMO_DB.get(env.DEMO_DB.idFromName(DEMO_DB_NAME));
-    const response = await stub.fetch('https://demo-db.internal/demo/refresh', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ now }),
-    });
-    if (!response.ok) throw new Error(`demo refresh failed: ${response.status}`);
-    return;
-  }
-  await refreshDemo(getDb(env), env, now);
+/** True when the marker is missing or was written on an earlier America/Sao_Paulo day. */
+export function demoSeedIsStale(marker: string | null, now: number): boolean {
+  if (!marker?.startsWith('done:')) return true;
+  const stamp = Number(marker.slice('done:'.length));
+  if (!Number.isFinite(stamp)) return true;
+  return startOfLocalDay(stamp) < startOfLocalDay(now);
 }

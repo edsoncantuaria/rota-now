@@ -3,8 +3,8 @@
 ## Public demo on a SQLite Durable Object — 2026-12-22
 
 - `DemoDatabase` Durable Object with a D1-compatible adapter (`prepare`, `bind`, `all`, `first`, `run`, `raw`, `batch` with `transactionSync`, `exec`), applying `migrations/*.sql` once each on first use.
-- `wrangler.demo.toml` for `rotanow.edsondev.com.br`: no D1 binding, one daily cron, `SEED_DEMO=1`, mobile app download URL.
-- Automatic demo seed with `demo_state` concurrency control, plus a daily reset; the bundled risk zones and demo events are part of the seed.
+- `wrangler.demo.toml` for `rotanow.edsondev.com.br`: no D1 binding, no cron trigger, `SEED_DEMO=1`, mobile app download URL.
+- Automatic demo seed with `demo_state` concurrency control, plus lazy reset on the first request of a new day (America/Sao_Paulo) without re-running migrations; the bundled risk zones and demo events are part of the seed.
 - Demo sign-in button on the login page (EN, PT-BR, ES) backed by `POST /api/auth/demo`; mail, charges and demo account password/email changes stay blocked.
 - READMEs with the live demo and Android APK links at the top, current Zebra label logo and RotaNow Driver screenshots.
 

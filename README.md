@@ -99,7 +99,7 @@ Copy `.dev.vars.example` to `.dev.vars` for local development. In production, pl
 | `DELIVERY_FEE_CENTS`, `SUBSCRIPTION_PRICE_CENTS`, `CURRENCY`            | Fees in cents; 0 disables                                                                                                                                            |
 | `GRAPHHOPPER_URL`, `VALHALLA_BASE_URL`, `FOGOCRUZADO_*`, `RISK_*`       | Risk routes; see [risk API](docs/risk-api.md)                                                                                                                        |
 | `POSITION_RETENTION_DAYS`, `AUTH_LIMITS_MAX`, `COURIER_STOPPED_MINUTES` | Route retention, login rate limit, minutes before a silent courier raises an exception                                                                               |
-| `SEED_DEMO`                                                             | `1` on the public demo: seeds an empty database, refreshes it daily, shows the demo sign-in and blocks mail, charges and demo account changes; leave unset elsewhere |
+| `SEED_DEMO`                                                             | `1` on the public demo: seeds an empty database, resets it on the first request of a new day (America/Sao_Paulo), shows the demo sign-in and blocks mail, charges and demo account changes; leave unset elsewhere |
 
 ## Deploying
 
@@ -114,7 +114,7 @@ npx wrangler d1 migrations apply rotanow-db --remote
 npm run build:web && npx wrangler deploy
 ```
 
-Public demo (no D1: the SQLite Durable Object applies `migrations/*.sql` on first use and the daily cron refreshes the seed):
+Public demo (no D1: the SQLite Durable Object applies `migrations/*.sql` on first use and resets the seed on the first request of each new day in America/Sao_Paulo):
 
 ```sh
 npm run build:web && npx wrangler deploy -c wrangler.demo.toml

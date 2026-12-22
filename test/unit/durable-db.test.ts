@@ -4,6 +4,7 @@ import { durableDatabase } from '../../src/db/durable';
 import { DemoDatabase } from '../../src/db/demo-database';
 import type { Env } from '../../src/env';
 import { isDemo } from '../../src/demo';
+import { demoSeedIsStale } from '../../src/seed/runtime';
 import { createSqliteStorage } from '../helpers/sqlite-storage';
 
 function mount(overrides: Partial<Env> = {}) {
@@ -182,12 +183,81 @@ describe('D1 adapter over the SQLite Durable Object', () => {
   });
 
   it('does not seed when SEED_DEMO is absent', async () => {
-    const { db } = mount();
+    const { db, storage } = mount();
     expect(await db.prepare('select count(*) as n from users').first<{ n: number }>()).toEqual({
       n: 0,
     });
     expect(
       await db.prepare('select count(*) as n from risk_events').first<{ n: number }>(),
     ).toEqual({ n: 0 });
+    const stale = Date.now() - 24 * 60 * 60 * 1000;
+    storage.sql.exec(
+      "insert into demo_state (key, value) values ('seed', ?)",
+      `done:${stale}`,
+    );
+    expect(await db.prepare('select count(*) as n from users').first<{ n: number }>()).toEqual({
+      n: 0,
+    });
+    expect(demoSeedIsStale(`done:${stale}`, Date.now())).toBe(true);
+  });
+
+  it('rebuilds the demo on the first request of a new Sao Paulo day without racing or re-migrating', async () => {
+    const { instance, db, storage } = mount({ SEED_DEMO: '1' });
+    const current = await db
+      .prepare('select business_id as businessId from users')
+      .first<{ businessId: string }>();
+    expect(current?.businessId).toBeTruthy();
+    const yesterday = Date.now() - 24 * 60 * 60 * 1000;
+    const refresh = await instance.fetch(
+      new Request('https://demo-db.internal/demo/refresh', {
+        method: 'POST',
+        body: JSON.stringify({ now: yesterday }),
+      }),
+    );
+    expect(refresh.status, await refresh.text()).toBe(200);
+    const stale = storage.sql
+      .exec<{ businessId: string }>('select business_id as businessId from users limit 1')
+      .one();
+    expect(stale.businessId).toBeTruthy();
+    expect(stale.businessId).not.toBe(current?.businessId);
+    const migrationsBefore = storage.sql
+      .exec('select name, applied_at from _rotanow_migrations order by name')
+      .toArray();
+    expect(migrationsBefore).toHaveLength(MIGRATIONS.length);
+
+    // Every simultaneous request sees the same refreshed day, with one business and one seed.
+    const replies = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        db.prepare('select business_id as businessId from users').first<{ businessId: string }>(),
+      ),
+    );
+    const ids = new Set(replies.map((row) => row?.businessId));
+    expect(ids.size).toBe(1);
+    expect(ids.has(stale.businessId)).toBe(false);
+    expect(replies[0]?.businessId).toBeTruthy();
+    expect(
+      await db.prepare('select count(*) as n from businesses').first<{ n: number }>(),
+    ).toEqual({ n: 1 });
+    expect(
+      await db.prepare('select count(*) as n from users').first<{ n: number }>(),
+    ).toEqual({ n: 1 });
+    const orders = await db.prepare('select count(*) as n from orders').first<{ n: number }>();
+    expect(orders?.n).toBeGreaterThanOrEqual(15);
+    const migrationsAfter = storage.sql
+      .exec('select name, applied_at from _rotanow_migrations order by name')
+      .toArray();
+    expect(migrationsAfter).toEqual(migrationsBefore);
+    const marker = await db
+      .prepare("select value from demo_state where key = 'seed'")
+      .first<{ value: string }>();
+    expect(marker && demoSeedIsStale(marker.value, Date.now())).toBe(false);
+  });
+
+  it('treats the Sao Paulo midnight as the day boundary', () => {
+    const beforeMidnight = Date.parse('2026-12-22T02:30:00Z'); // Dec 21, 23:30 in Sao Paulo
+    const afterMidnight = Date.parse('2026-12-22T03:30:00Z'); // Dec 22, 00:30 in Sao Paulo
+    expect(demoSeedIsStale(`done:${beforeMidnight}`, beforeMidnight + 60_000)).toBe(false);
+    expect(demoSeedIsStale(`done:${beforeMidnight}`, afterMidnight)).toBe(true);
+    expect(demoSeedIsStale(null, afterMidnight)).toBe(true);
   });
 });

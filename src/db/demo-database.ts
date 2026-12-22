@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
 import { DEMO_EMAIL, isDemo } from '../demo';
 import type { Env } from '../env';
-import { refreshDemo, demoSeedState } from '../seed/runtime';
+import { refreshDemo, demoSeedState, demoSeedIsStale } from '../seed/runtime';
 import { users } from './schema';
 import { getDb } from './client';
 import { MIGRATIONS } from './migrations';
@@ -48,6 +48,7 @@ function wireOutcome(outcome: SqlOutcome, withRaw = false): Record<string, unkno
 
 export class DemoDatabase extends DurableObject<Env> {
   private readyPromise: Promise<void> | null = null;
+  private migrated = false;
   private queue: Promise<unknown> = Promise.resolve();
 
   private get storage(): StorageLike {
@@ -60,6 +61,7 @@ export class DemoDatabase extends DurableObject<Env> {
 
   /** Applies each migration file once, inside a transaction together with its marker. */
   private migrate(): void {
+    if (this.migrated) return;
     const storage = this.storage;
     storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS `_rotanow_migrations` (`name` text PRIMARY KEY NOT NULL, `applied_at` integer NOT NULL)',
@@ -84,6 +86,7 @@ export class DemoDatabase extends DurableObject<Env> {
         );
       });
     }
+    this.migrated = true;
   }
 
   private ready(): Promise<void> {
@@ -112,6 +115,14 @@ export class DemoDatabase extends DurableObject<Env> {
     await refreshDemo(db, this.env, Date.now());
   }
 
+  /** First request of a new America/Sao_Paulo day rebuilds the demo data; serialized by the queue. */
+  private async refreshIfNewDay(now = Date.now()): Promise<void> {
+    if (!isDemo(this.env)) return;
+    const db = this.db;
+    const marker = await demoSeedState(db);
+    if (demoSeedIsStale(marker, now)) await refreshDemo(db, this.env, now);
+  }
+
   private runExclusive<T>(work: () => Promise<T>): Promise<T> {
     const next = this.queue.then(work, work);
     this.queue = next.then(
@@ -133,6 +144,7 @@ export class DemoDatabase extends DurableObject<Env> {
           return Response.json({ ok: true });
         }
         await this.ready();
+        await this.refreshIfNewDay();
         if (url.pathname === '/query') {
           const body = (await request.json()) as QueryBody;
           const outcome = runStatement(this.storage, body.sql, body.params ?? [], {

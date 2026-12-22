@@ -99,7 +99,7 @@ Copia `.dev.vars.example` a `.dev.vars` para desarrollo. En producción, los val
 | `DELIVERY_FEE_CENTS`, `SUBSCRIPTION_PRICE_CENTS`, `CURRENCY`            | Importes en céntimos; 0 desactiva                                                                                                                                                     |
 | `GRAPHHOPPER_URL`, `VALHALLA_BASE_URL`, `FOGOCRUZADO_*`, `RISK_*`       | Rutas con riesgo; ver [API de riesgo](docs/risk-api.md)                                                                                                                               |
 | `POSITION_RETENTION_DAYS`, `AUTH_LIMITS_MAX`, `COURIER_STOPPED_MINUTES` | Retención de rutas, límite de intentos de acceso, minutos sin señal para abrir excepción                                                                                              |
-| `SEED_DEMO`                                                             | `1` en la demo pública: siembra una base vacía, la renueva a diario, muestra el botón de demo y bloquea correo, cobros y cambios de la cuenta demo; déjalo vacío en otros despliegues |
+| `SEED_DEMO`                                                             | `1` en la demo pública: siembra una base vacía, la recrea en la primera petición de cada nuevo día (America/Sao_Paulo), muestra el botón de demo y bloquea correo, cobros y cambios de la cuenta demo; déjalo vacío en otros despliegues |
 
 ## Despliegue
 
@@ -114,7 +114,7 @@ npx wrangler d1 migrations apply rotanow-db --remote
 npm run build:web && npx wrangler deploy
 ```
 
-Demo pública (sin D1: el Durable Object SQLite aplica `migrations/*.sql` en el primer uso y el cron diario renueva el seed):
+Demo pública (sin D1: el Durable Object SQLite aplica `migrations/*.sql` en el primer uso y recrea el seed en la primera petición de cada nuevo día en America/Sao_Paulo):
 
 ```sh
 npm run build:web && npx wrangler deploy -c wrangler.demo.toml
