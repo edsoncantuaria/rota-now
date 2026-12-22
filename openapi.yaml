@@ -31,7 +31,7 @@ security:
 paths:
   /api/config:
     get:
-      summary: Public web settings (map styles, courier app download, subscription price)
+      summary: Public web settings (demo mode, map styles, courier app download, subscription price)
       security: []
       responses:
         '200': { description: Settings }
@@ -77,6 +77,15 @@ paths:
         '200': { description: Session cookie set }
         '401': { description: Wrong e-mail or password }
         '429': { $ref: '#/components/responses/TooMany' }
+  /api/auth/demo:
+    post:
+      tags: [auth]
+      summary: Sign in to the seeded public demo (only when SEED_DEMO is on)
+      security: []
+      responses:
+        '200': { description: Session cookie set }
+        '404': { description: Demo mode is off }
+        '503': { description: demo_unavailable }
   /api/auth/logout:
     post:
       tags: [auth]
@@ -102,6 +111,7 @@ paths:
       responses:
         '200': { description: Password changed }
         '400': { description: Invalid, used or expired link }
+        '403': { description: demo_forbidden (demo mode) }
   /api/auth/session:
     get:
       tags: [auth]

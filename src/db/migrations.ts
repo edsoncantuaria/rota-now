@@ -1,0 +1,26 @@
+/* Migrations compiled as text modules by Wrangler (rules in wrangler.toml); applied by the
+ * SQLite Durable Object on first use, each file once, recorded in _rotanow_migrations. */
+import m0000 from '../../migrations/0000_dear_phil_sheldon.sql';
+import m0001 from '../../migrations/0001_brief_satana.sql';
+import m0002 from '../../migrations/0002_courier_photo.sql';
+import m0003 from '../../migrations/0003_rotanow.sql';
+import m0004 from '../../migrations/0004_recipient_code.sql';
+import m0005 from '../../migrations/0005_risk.sql';
+import m0006 from '../../migrations/0006_company_logo.sql';
+import m0007 from '../../migrations/0007_demo_state.sql';
+
+export interface Migration {
+  name: string;
+  sql: string;
+}
+
+export const MIGRATIONS: Migration[] = [
+  { name: '0000_dear_phil_sheldon.sql', sql: m0000 },
+  { name: '0001_brief_satana.sql', sql: m0001 },
+  { name: '0002_courier_photo.sql', sql: m0002 },
+  { name: '0003_rotanow.sql', sql: m0003 },
+  { name: '0004_recipient_code.sql', sql: m0004 },
+  { name: '0005_risk.sql', sql: m0005 },
+  { name: '0006_company_logo.sql', sql: m0006 },
+  { name: '0007_demo_state.sql', sql: m0007 },
+];

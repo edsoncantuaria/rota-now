@@ -12,7 +12,7 @@ export const webhookRoutes = new Hono<AppBindings>();
 webhookRoutes.post('/mercadopago', async (c) => {
   const body = await readJson(c);
   const status = await handleMercadoPagoWebhook(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.env,
     {
       signature: c.req.header('x-signature'),
@@ -28,7 +28,7 @@ webhookRoutes.post('/mercadopago', async (c) => {
 webhookRoutes.post('/stripe', async (c) => {
   const rawBody = await c.req.text();
   const status = await handleStripeWebhook(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.env,
     { signature: c.req.header('stripe-signature'), rawBody, body: readJsonSync(rawBody) },
     Date.now(),

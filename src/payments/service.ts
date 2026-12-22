@@ -6,6 +6,7 @@ import { newId } from '../lib/crypto';
 import { DAY } from '../lib/time';
 import type { AppDb } from '../db/client';
 import { businesses, payments } from '../db/schema';
+import { isDemo } from '../demo';
 import type { Env } from '../env';
 import { notify } from '../live/notify';
 import { recordEvent } from '../services/orders';
@@ -25,6 +26,7 @@ export interface PaymentSettings {
 
 /** When payments are not configured this returns null and the routes answer 503. */
 export function paymentSettings(env: Env): PaymentSettings | null {
+  if (isDemo(env)) return null;
   const provider = env.PAYMENT_PROVIDER;
   if (provider !== 'mercadopago' && provider !== 'stripe') return null;
   if (provider === 'mercadopago' && !mp.mercadoPagoConfig(env)) return null;

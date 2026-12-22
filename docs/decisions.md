@@ -31,8 +31,9 @@
 
 ### Configuration, D1 and demo seed
 
-- **No placeholder `database_id` in `wrangler.toml`**: `database_id` is omitted from `wrangler.toml` and documented as a deploy step (`wrangler d1 create ronda-db`), while local dev and tests run cleanly against local D1.
-- **Optional demo seed**: `npm run seed:demo` is an explicit local command; no demo credentials are written in the READMEs, and `.env.example` / `.dev.vars.example` contain only variable names.
+- **No hard-coded `database_id` in `wrangler.toml`**: `database_id` is omitted from `wrangler.toml` and documented as a deploy step (`wrangler d1 create rotanow-db`), while local dev and tests run cleanly against local D1.
+- **SQLite Durable Object as the fallback database**: when `DB` (D1) is absent, `src/db/durable.ts` adapts the `DemoDatabase` object to the D1 API (`prepare`, `bind`, `all`, `first`, `run`, `raw`, `batch`, `exec`), with `batch` atomic through `transactionSync`. `DemoDatabase` applies `migrations/*.sql` once each, recorded in `_rotanow_migrations`. The public demo lives in `wrangler.demo.toml` with no D1 binding, one daily cron trigger and a custom domain.
+- **Demo seed behind `SEED_DEMO=1`**: the first use seeds an empty database through `demo_state` (concurrency-safe claim) and the daily cron rewrites the demo business and risk events with the current clock. The same flag exposes the public demo flag in `/api/config`, enables `POST /api/auth/demo`, and forces SMTP and payment providers off. Without the flag none of this runs.
 - **Test doubles only in tests**: SMTP, geocoding, tile, and payment provider doubles live exclusively under `test/helpers/` and `e2e/` and are never enabled by default in production code.
 
 ## Other

@@ -227,6 +227,7 @@ export interface Tracking {
 }
 
 export interface AppConfig {
+  demo: boolean;
   mapStyleUrl: string;
   mapStyleDarkUrl: string;
   courierAppUrl: string | null;

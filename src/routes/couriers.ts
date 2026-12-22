@@ -25,7 +25,7 @@ export const courierRoutes = new Hono<AppBindings>();
 
 courierRoutes.get('/', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const ctx = await loadContext(db, businessId);
   const list = [...ctx.couriers.values()].filter((x) => x.state !== 'removed');
@@ -44,14 +44,14 @@ courierRoutes.post('/', async (c) => {
   const { businessId } = c.get('user');
   const body = await readBody(c, courierInput);
   if ('response' in body) return body.response;
-  const created = await createCourier(getDb(c.env.DB), businessId, body.data, Date.now());
+  const created = await createCourier(getDb(c.env), businessId, body.data, Date.now());
   await notify(c.env, businessId, { type: 'courier', courierId: created.id });
   return c.json({ id: created.id, invite: created.invite }, 201);
 });
 
 courierRoutes.post('/:id/invite', async (c) => {
   const { businessId } = c.get('user');
-  const invite = await reissueInvite(getDb(c.env.DB), businessId, c.req.param('id'), Date.now());
+  const invite = await reissueInvite(getDb(c.env), businessId, c.req.param('id'), Date.now());
   if (!invite) return c.json({ error: 'not_found' }, 404);
   await notify(c.env, businessId, { type: 'courier', courierId: c.req.param('id') });
   return c.json({ invite });
@@ -60,7 +60,7 @@ courierRoutes.post('/:id/invite', async (c) => {
 courierRoutes.delete('/:id', async (c) => {
   const { businessId } = c.get('user');
   const id = c.req.param('id');
-  const released = await removeCourier(getDb(c.env.DB), businessId, id, Date.now());
+  const released = await removeCourier(getDb(c.env), businessId, id, Date.now());
   if (!released) return c.json({ error: 'not_found' }, 404);
   await notify(c.env, businessId, { type: 'courier', courierId: id });
   for (const orderId of released) await notify(c.env, businessId, { type: 'order', orderId });
@@ -70,7 +70,7 @@ courierRoutes.delete('/:id', async (c) => {
 courierRoutes.post('/:id/pairing', async (c) => {
   const { businessId } = c.get('user');
   const pairing = await issuePairing(
-    getDb(c.env.DB),
+    getDb(c.env),
     businessId,
     c.req.param('id'),
     c.env.APP_URL,
@@ -83,14 +83,14 @@ courierRoutes.post('/:id/pairing', async (c) => {
 
 courierRoutes.delete('/:id/pairing', async (c) => {
   const { businessId } = c.get('user');
-  const revoked = await revokePairing(getDb(c.env.DB), businessId, c.req.param('id'));
+  const revoked = await revokePairing(getDb(c.env), businessId, c.req.param('id'));
   if (!revoked) return c.json({ error: 'not_found' }, 404);
   return c.json({ ok: true });
 });
 
 courierRoutes.get('/:id/messages', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const id = c.req.param('id');
   if (!(await courierExists(db, businessId, id))) return c.json({ error: 'not_found' }, 404);
   const thread = { businessId, courierId: id, orderId: null };
@@ -104,7 +104,7 @@ courierRoutes.post('/:id/messages', async (c) => {
   const user = c.get('user');
   const body = await readBody(c, chatInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const id = c.req.param('id');
   if (!(await courierExists(db, user.businessId, id))) return c.json({ error: 'not_found' }, 404);
   const message = await sendMessage(
@@ -129,7 +129,7 @@ courierRoutes.post('/:id/messages', async (c) => {
 
 courierRoutes.post('/:id/messages/read', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const id = c.req.param('id');
   if (!(await courierExists(db, businessId, id))) return c.json({ error: 'not_found' }, 404);
   const marked = await markRead(
@@ -145,7 +145,7 @@ courierRoutes.get('/:id/replay', async (c) => {
   const { businessId } = c.get('user');
   const planId = c.req.query('planId');
   const replay = await courierReplay(
-    getDb(c.env.DB),
+    getDb(c.env),
     businessId,
     c.req.param('id'),
     planId || undefined,
@@ -167,7 +167,7 @@ courierRoutes.put('/:id/photo', async (c) => {
   if (!type) return c.json({ error: 'photo_invalid' }, 415);
   const now = Date.now();
   const saved = await setCourierPhoto(
-    getDb(c.env.DB),
+    getDb(c.env),
     businessId,
     id,
     { data: bytesToBase64(bytes), type },
@@ -181,7 +181,7 @@ courierRoutes.put('/:id/photo', async (c) => {
 courierRoutes.delete('/:id/photo', async (c) => {
   const { businessId } = c.get('user');
   const id = c.req.param('id');
-  if (!(await removeCourierPhoto(getDb(c.env.DB), businessId, id)))
+  if (!(await removeCourierPhoto(getDb(c.env), businessId, id)))
     return c.json({ error: 'not_found' }, 404);
   await notify(c.env, businessId, { type: 'courier', courierId: id });
   return c.json({ ok: true });
@@ -189,7 +189,7 @@ courierRoutes.delete('/:id/photo', async (c) => {
 
 courierRoutes.get('/:id/photo', async (c) => {
   const { businessId } = c.get('user');
-  const photo = await courierPhoto(getDb(c.env.DB), businessId, c.req.param('id'));
+  const photo = await courierPhoto(getDb(c.env), businessId, c.req.param('id'));
   if (!photo) return c.json({ error: 'not_found' }, 404);
   return new Response(base64ToBytes(photo.data), {
     headers: {

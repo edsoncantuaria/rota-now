@@ -1,3 +1,4 @@
+import { isDemo } from '../demo';
 import type { Env } from '../env';
 import { sendOverSmtp, type SmtpConfig } from '../lib/smtp';
 
@@ -9,6 +10,7 @@ export interface Mail {
 
 /** The SMTP settings from the environment; null when the e-mail is not configured. */
 export function smtpConfig(env: Env): SmtpConfig | null {
+  if (isDemo(env)) return null;
   if (!env.SMTP_HOST || !env.SMTP_FROM) return null;
   return {
     host: env.SMTP_HOST,

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import routes from '../demo/routes.json';
 import { useI18n } from '../i18n';
 import { api, ApiError } from '../lib/api';
+import { useConfig } from '../lib/config';
 import { navigate, onLink } from '../lib/router';
 import { RouteSheet } from '../landing/RouteSheet';
 import { Button, Field, Input, LanguagePicker, Logo, PasswordInput, ThemeToggle } from '../ui/base';
@@ -15,6 +16,7 @@ const nextPath = (): string => {
 
 export default function Auth({ mode }: { mode: AuthMode }) {
   const { t, errorText } = useI18n();
+  const config = useConfig();
   const [values, setValues] = useState({ business: '', name: '', email: '', password: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState('');
@@ -82,6 +84,20 @@ export default function Auth({ mode }: { mode: AuthMode }) {
     }
   };
 
+  const enterDemo = async () => {
+    setBusy(true);
+    setProblem('');
+    setNotice('');
+    try {
+      await api('/api/auth/demo', { method: 'POST' });
+      location.assign(nextPath());
+    } catch (error) {
+      setProblem(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const title = t(
     mode === 'login'
       ? 'auth.signInTitle'
@@ -134,6 +150,18 @@ export default function Auth({ mode }: { mode: AuthMode }) {
         <main className="anim-rise m-auto w-full max-w-sm px-5 py-8">
           <h1 className="text-[34px] leading-[1.08] font-bold tracking-tight">{title}</h1>
           <p className="mt-2 mb-6 text-soft">{lead}</p>
+          {mode === 'login' && config?.demo && (
+            <div className="mb-5">
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={enterDemo}
+                className="w-full !min-h-11"
+              >
+                {t('auth.demo')}
+              </Button>
+            </div>
+          )}
           {notice && (
             <p role="status" className="mb-4 rounded-[3px] border border-route p-3 text-route">
               {notice}

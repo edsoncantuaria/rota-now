@@ -9,7 +9,7 @@ import { readBody } from './http';
 export const brandingRoutes = new Hono<AppBindings>();
 
 brandingRoutes.get('/', async (c) =>
-  c.json({ branding: await labelBranding(getDb(c.env.DB), c.get('user').businessId) }, 200, {
+  c.json({ branding: await labelBranding(getDb(c.env), c.get('user').businessId) }, 200, {
     'cache-control': 'no-store',
   }),
 );
@@ -18,7 +18,7 @@ brandingRoutes.put('/', async (c) => {
   const body = await readBody(c, brandingInput);
   if ('response' in body) return body.response;
   const branding = await saveBranding(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.get('user').businessId,
     body.data,
     Date.now(),
@@ -27,5 +27,5 @@ brandingRoutes.put('/', async (c) => {
 });
 
 brandingRoutes.delete('/', async (c) =>
-  c.json({ branding: await removeBranding(getDb(c.env.DB), c.get('user').businessId) }),
+  c.json({ branding: await removeBranding(getDb(c.env), c.get('user').businessId) }),
 );

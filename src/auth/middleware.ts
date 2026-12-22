@@ -9,7 +9,7 @@ export const SESSION_COOKIE = 'rotanow_session';
 /** Requires a valid dispatcher session; puts the user (and so the business/tenant) in the context. */
 export const requireSession = createMiddleware<AppBindings>(async (c, next) => {
   const token = getCookie(c, SESSION_COOKIE);
-  const user = token ? await sessionUser(getDb(c.env.DB), token, Date.now()) : null;
+  const user = token ? await sessionUser(getDb(c.env), token, Date.now()) : null;
   if (!user) return c.json({ error: 'unauthenticated' }, 401);
   c.set('user', user);
   return next();

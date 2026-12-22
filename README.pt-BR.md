@@ -10,6 +10,8 @@
 
 ![License MIT](https://img.shields.io/badge/license-MIT-black)
 
+[Demonstração ao vivo](https://rotanow.edsondev.com.br) · [APK do RotaNow Driver](https://downloads.edsondev.com.br/rotanow.apk)
+
 </div>
 
 ![Command Center](docs/prints/02-dispatch-map-light.png)
@@ -54,8 +56,15 @@ Detalhes (em inglês): [API de risco](docs/risk-api.md), [etiquetas](docs/labels
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ![landing](docs/prints/01-landing.png)             | ![dispatch-map-dark](docs/prints/03-dispatch-map-dark.png)                                                                                               |
 | ![route-planner](docs/prints/07-route-planner.png) | ![order-pod-chat](docs/prints/04-order-pod-chat.png)                                                                                                     |
-| ![rotas com risco](docs/prints/risk-routes.png)    | ![etiqueta](docs/prints/zebra-label.png)                                                                                                                 |
+| ![rotas com risco](docs/prints/risk-routes.png)    | ![etiqueta com a logo da empresa](docs/prints/zebra-label-logo.png)                                                                                      |
 | ![qr-pairing](docs/prints/05-qr-pairing.png)       | <img src="docs/prints/06-public-tracking-mobile.png" alt="tracking" width="195"> <img src="docs/prints/08-dispatch-mobile.png" alt="mobile" width="195"> |
+
+### RotaNow Driver
+
+|                                                                     |                                                                                |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| ![RotaNow Driver: Leitura de etiqueta](docs/prints/app-bipar.png)   | ![RotaNow Driver: Rota ativa](docs/prints/app-route.png)                       |
+| ![RotaNow Driver: Rotas com risco](docs/prints/app-rotas-risco.png) | ![RotaNow Driver: Categorias de desvio](docs/prints/app-desvio-categorias.png) |
 
 ## Como testar
 
@@ -78,20 +87,23 @@ Com o servidor rodando sobre um banco recém-semeado, `npm run screenshots` regr
 
 Copie `.dev.vars.example` para `.dev.vars` no desenvolvimento. Em produção, valores comuns vão em `[vars]` do `wrangler.toml` e segredos via `npx wrangler secret put NOME`.
 
-| Variável                                                                | Para quê                                                                                                             |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `APP_URL`                                                               | Endereço público, usado nos links de redefinição e retornos dos provedores                                           |
-| `MAP_STYLE_URL`, `MAP_STYLE_URL_DARK`                                   | Estilo MapLibre claro e escuro (aceita `pmtiles://`); padrão OpenFreeMap                                             |
-| `COURIER_APP_URL`                                                       | Link de download do app do entregador exibido na landing                                                             |
-| `OSRM_BASE_URL`, `VROOM_BASE_URL`                                       | Serviço de rotas (padrão: servidor público de demonstração do OSRM, não dimensionado para produção) e VROOM opcional |
-| `GEOCODE_PROVIDER`, `GEOCODE_URL`, `GEOCODE_TOKEN`, `GEOCODE_CONTACT`   | Busca de endereço: `nominatim`, `photon` ou `mapbox`, e o contato exigido pelos provedores públicos                  |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`         | E-mail de redefinição de senha                                                                                       |
-| `PAYMENT_PROVIDER`                                                      | `mercadopago` ou `stripe` com as chaves; ver `.dev.vars.example`                                                     |
-| `DELIVERY_FEE_CENTS`, `SUBSCRIPTION_PRICE_CENTS`, `CURRENCY`            | Valores em centavos; 0 desativa                                                                                      |
-| `GRAPHHOPPER_URL`, `VALHALLA_BASE_URL`, `FOGOCRUZADO_*`, `RISK_*`       | Rotas com risco; ver [API de risco](docs/risk-api.md)                                                                |
-| `POSITION_RETENTION_DAYS`, `AUTH_LIMITS_MAX`, `COURIER_STOPPED_MINUTES` | Retenção das rotas, limite de tentativas de login, minutos sem sinal para abrir exceção                              |
+| Variável                                                                | Para quê                                                                                                                                                                            |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_URL`                                                               | Endereço público, usado nos links de redefinição e retornos dos provedores                                                                                                          |
+| `MAP_STYLE_URL`, `MAP_STYLE_URL_DARK`                                   | Estilo MapLibre claro e escuro (aceita `pmtiles://`); padrão OpenFreeMap                                                                                                            |
+| `COURIER_APP_URL`                                                       | Link de download do app do entregador exibido na landing                                                                                                                            |
+| `OSRM_BASE_URL`, `VROOM_BASE_URL`                                       | Serviço de rotas (padrão: servidor público de demonstração do OSRM, não dimensionado para produção) e VROOM opcional                                                                |
+| `GEOCODE_PROVIDER`, `GEOCODE_URL`, `GEOCODE_TOKEN`, `GEOCODE_CONTACT`   | Busca de endereço: `nominatim`, `photon` ou `mapbox`, e o contato exigido pelos provedores públicos                                                                                 |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`         | E-mail de redefinição de senha                                                                                                                                                      |
+| `PAYMENT_PROVIDER`                                                      | `mercadopago` ou `stripe` com as chaves; ver `.dev.vars.example`                                                                                                                    |
+| `DELIVERY_FEE_CENTS`, `SUBSCRIPTION_PRICE_CENTS`, `CURRENCY`            | Valores em centavos; 0 desativa                                                                                                                                                     |
+| `GRAPHHOPPER_URL`, `VALHALLA_BASE_URL`, `FOGOCRUZADO_*`, `RISK_*`       | Rotas com risco; ver [API de risco](docs/risk-api.md)                                                                                                                               |
+| `POSITION_RETENTION_DAYS`, `AUTH_LIMITS_MAX`, `COURIER_STOPPED_MINUTES` | Retenção das rotas, limite de tentativas de login, minutos sem sinal para abrir exceção                                                                                             |
+| `SEED_DEMO`                                                             | `1` na demo pública: semeia o banco vazio, renova os dados todo dia, mostra o botão de demonstração e bloqueia e-mail, cobranças e alterações da conta demo; deixe vazio nas demais |
 
 ## Publicação
+
+Implantação com D1:
 
 ```sh
 # 1. crie o banco e cole o id no wrangler.toml
@@ -100,6 +112,12 @@ npx wrangler d1 create rotanow-db
 npx wrangler d1 migrations apply rotanow-db --remote
 # 3. gere o front e publique
 npm run build:web && npx wrangler deploy
+```
+
+Demo pública (sem D1: o Durable Object SQLite aplica `migrations/*.sql` no primeiro uso e o cron diário renova o seed):
+
+```sh
+npm run build:web && npx wrangler deploy -c wrangler.demo.toml
 ```
 
 ## Estrutura

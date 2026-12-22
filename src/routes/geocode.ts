@@ -18,7 +18,7 @@ geocodeRoutes.get('/', async (c) => {
   if (!knownProvider(config.provider)) return c.json({ error: 'geocode_unconfigured' }, 503);
   const query = (c.req.query('q') ?? '').trim();
   if (query.length < 4 || query.length > 120) return c.json({ error: 'invalid_data' }, 400);
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const key = `geocode:${c.get('user').businessId}:${clientIp(c)}`;
   if (!(await allow(db, { key, ...SEARCH_LIMIT }, Date.now())))
     return c.json({ error: 'too_many_attempts' }, 429);

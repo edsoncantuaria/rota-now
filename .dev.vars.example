@@ -60,3 +60,5 @@ RISK_BASELINE=
 RISK_STRUCTURAL_FAVELA=
 TRAFFIC_PROVIDER=
 TRAFFIC_API_KEY=
+# Set to 1 only on the public demo: auto-seed, demo sign-in, daily reset, no mail/payments.
+SEED_DEMO=

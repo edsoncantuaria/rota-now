@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { isDemo } from '../demo';
 import type { AppBindings, Env } from '../env';
 import { paymentSettings } from '../payments/service';
 
@@ -9,6 +10,7 @@ export const DEFAULT_MAP_STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark
 export function publicConfig(env: Env) {
   const payments = paymentSettings(env);
   return {
+    demo: isDemo(env),
     mapStyleUrl: env.MAP_STYLE_URL || DEFAULT_MAP_STYLE,
     mapStyleDarkUrl: env.MAP_STYLE_URL_DARK || env.MAP_STYLE_URL || DEFAULT_MAP_STYLE_DARK,
     courierAppUrl: env.COURIER_APP_URL || null,

@@ -566,3 +566,9 @@ export const companySettings = sqliteTable('company_settings', {
   logoHeightDots100x50: integer('logo_height_dots_100x50'),
   updatedAt: integer('updated_at').notNull(),
 });
+
+/** Control row of the optional demo seed (src/seed/runtime.ts). */
+export const demoState = sqliteTable('demo_state', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});

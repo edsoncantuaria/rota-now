@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getDb } from '../db/client';
+import { database, getDb } from '../db/client';
 import { routePoints } from '../domain/routing';
 import type { AppBindings } from '../env';
 import { sha256Hex } from '../lib/crypto';
@@ -9,7 +9,7 @@ import { findOrderByPublicToken, pushTrackingOrder, trackingSnapshot } from '../
 export const trackingRoutes = new Hono<AppBindings>();
 
 trackingRoutes.get('/:publicToken', async (c) => {
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrderByPublicToken(db, c.req.param('publicToken'));
   if (!order) return c.json({ error: 'not_found' }, 404);
   const snapshot = await trackingSnapshot(db, order, Date.now());
@@ -18,7 +18,7 @@ trackingRoutes.get('/:publicToken', async (c) => {
 
 /** Street path still ahead of the order: courier, pickup (when pending) and destination. */
 trackingRoutes.get('/:publicToken/route', async (c) => {
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrderByPublicToken(db, c.req.param('publicToken'));
   if (!order) return c.json({ error: 'not_found' }, 404);
   const snapshot = await trackingSnapshot(db, order, Date.now());
@@ -44,7 +44,7 @@ trackingRoutes.get('/:publicToken/route', async (c) => {
 
 trackingRoutes.get('/:publicToken/live', async (c) => {
   if (c.req.header('upgrade') !== 'websocket') return c.json({ error: 'websocket_required' }, 426);
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrderByPublicToken(db, c.req.param('publicToken'));
   if (!order) return c.json({ error: 'not_found' }, 404);
   const response = await openSocket(c.env, order.businessId, c.req.raw, {
@@ -69,11 +69,12 @@ pairPublicRoutes.get('/:code', async (c) => {
   const code = c.req.param('code').trim().toUpperCase();
   if (!/^[A-Z0-9]{8}$/.test(code)) return c.json({ error: 'invalid_pairing' }, 404);
   const hash = await sha256Hex(code);
-  const row = await c.env.DB.prepare(
-    `select c.id, c.name, c.state, c.invite_expires_at, b.name as business_name
+  const row = await database(c.env)
+    .prepare(
+      `select c.id, c.name, c.state, c.invite_expires_at, b.name as business_name
        from couriers c inner join businesses b on b.id = c.business_id
       where c.invite_hash = ?`,
-  )
+    )
     .bind(hash)
     .first<PairingRow>();
   if (!row || row.state === 'removed' || (row.invite_expires_at ?? 0) < Date.now())

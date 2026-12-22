@@ -76,7 +76,7 @@ planningRoutes.post('/plan', async (c) => {
   const user = c.get('user');
   const body = await readBody(c, routePlanInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const computed = await buildPlan(c.env, body.data, now);
   if (!computed.ok) return c.json({ error: computed.error }, BUILD_STATUS[computed.error]);
@@ -98,14 +98,14 @@ planningRoutes.post('/plan', async (c) => {
 
 planningRoutes.get('/plans', async (c) => {
   const { businessId } = c.get('user');
-  return c.json({ plans: await listPlans(getDb(c.env.DB), businessId) });
+  return c.json({ plans: await listPlans(getDb(c.env), businessId) });
 });
 
 planningRoutes.post('/plans', async (c) => {
   const user = c.get('user');
   const body = await readBody(c, routePlanInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const computed = await buildPlan(c.env, body.data, now);
   if (!computed.ok) return c.json({ error: computed.error }, BUILD_STATUS[computed.error]);
@@ -122,7 +122,7 @@ planningRoutes.post('/plans', async (c) => {
 });
 
 planningRoutes.get('/plans/:id', async (c) => {
-  const plan = await getPlan(getDb(c.env.DB), c.get('user').businessId, c.req.param('id'));
+  const plan = await getPlan(getDb(c.env), c.get('user').businessId, c.req.param('id'));
   if (!plan) return c.json({ error: 'not_found' }, 404);
   return c.json({ plan });
 });
@@ -131,7 +131,7 @@ planningRoutes.post('/plans/:id/assign', async (c) => {
   const { businessId } = c.get('user');
   const body = await readBody(c, planAssignInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const result = await assignPlan(
     db,
     c.env,
@@ -149,7 +149,7 @@ planningRoutes.post('/plans/:id/reorder', async (c) => {
   const { businessId } = c.get('user');
   const body = await readBody(c, planReorderInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const planId = c.req.param('id');
   const plan = await db
     .select()

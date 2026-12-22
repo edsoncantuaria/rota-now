@@ -31,13 +31,13 @@ import { readBody } from './http';
 export const storeRoutes = new Hono<AppBindings>();
 
 storeRoutes.get('/', async (c) => {
-  return c.json({ stores: await listStores(getDb(c.env.DB), c.get('user').businessId) });
+  return c.json({ stores: await listStores(getDb(c.env), c.get('user').businessId) });
 });
 
 storeRoutes.post('/', async (c) => {
   const body = await readBody(c, storeInput);
   if ('response' in body) return body.response;
-  const store = await createStore(getDb(c.env.DB), c.get('user').businessId, body.data);
+  const store = await createStore(getDb(c.env), c.get('user').businessId, body.data);
   return c.json({ store }, 201);
 });
 
@@ -45,7 +45,7 @@ storeRoutes.patch('/:id', async (c) => {
   const body = await readBody(c, storePatchInput);
   if ('response' in body) return body.response;
   const updated = await updateStore(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.get('user').businessId,
     c.req.param('id'),
     body.data,
@@ -55,7 +55,7 @@ storeRoutes.patch('/:id', async (c) => {
 });
 
 storeRoutes.delete('/:id', async (c) => {
-  const result = await removeStore(getDb(c.env.DB), c.get('user').businessId, c.req.param('id'));
+  const result = await removeStore(getDb(c.env), c.get('user').businessId, c.req.param('id'));
   if (result !== 'ok') return c.json({ error: result }, result === 'not_found' ? 404 : 409);
   return c.json({ ok: true });
 });
@@ -64,7 +64,7 @@ storeRoutes.post('/:id/windows', async (c) => {
   const body = await readBody(c, deliveryWindowInput);
   if ('response' in body) return body.response;
   const saved = await addDeliveryWindow(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.get('user').businessId,
     c.req.param('id'),
     body.data,
@@ -76,7 +76,7 @@ storeRoutes.post('/:id/windows', async (c) => {
 
 storeRoutes.delete('/:id/windows/:windowId', async (c) => {
   const removed = await removeDeliveryWindow(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.get('user').businessId,
     c.req.param('id'),
     c.req.param('windowId'),
@@ -88,14 +88,14 @@ storeRoutes.delete('/:id/windows/:windowId', async (c) => {
 export const teamRoutes = new Hono<AppBindings>();
 
 teamRoutes.get('/', async (c) => {
-  return c.json({ members: await listTeam(getDb(c.env.DB), c.get('user').businessId) });
+  return c.json({ members: await listTeam(getDb(c.env), c.get('user').businessId) });
 });
 
 teamRoutes.post('/', requireAdmin, async (c) => {
   const body = await readBody(c, teamMemberInput);
   if ('response' in body) return body.response;
   const created = await createTeamMember(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.get('user').businessId,
     body.data,
     Date.now(),
@@ -108,7 +108,7 @@ teamRoutes.patch('/:id', requireAdmin, async (c) => {
   const body = await readBody(c, teamRoleInput);
   if ('response' in body) return body.response;
   const result = await updateTeamRole(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.get('user').businessId,
     c.req.param('id'),
     body.data,
@@ -120,7 +120,7 @@ teamRoutes.patch('/:id', requireAdmin, async (c) => {
 
 teamRoutes.delete('/:id', requireAdmin, async (c) => {
   const result = await removeTeamMember(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.get('user').businessId,
     c.req.param('id'),
     c.get('user').userId,
@@ -133,7 +133,7 @@ teamRoutes.delete('/:id', requireAdmin, async (c) => {
 export const settingsRoutes = new Hono<AppBindings>();
 
 settingsRoutes.get('/', async (c) => {
-  const settings = await businessSettings(getDb(c.env.DB), c.get('user').businessId);
+  const settings = await businessSettings(getDb(c.env), c.get('user').businessId);
   if (!settings) return c.json({ error: 'not_found' }, 404);
   return c.json({ settings });
 });
@@ -141,7 +141,7 @@ settingsRoutes.get('/', async (c) => {
 settingsRoutes.patch('/', requireAdmin, async (c) => {
   const body = await readBody(c, settingsInput);
   if ('response' in body) return body.response;
-  const settings = await updateSettings(getDb(c.env.DB), c.get('user').businessId, body.data);
+  const settings = await updateSettings(getDb(c.env), c.get('user').businessId, body.data);
   return c.json({ ok: true, settings });
 });
 
@@ -149,11 +149,11 @@ export const searchRoutes = new Hono<AppBindings>();
 
 searchRoutes.get('/', async (c) => {
   const q = c.req.query('q') ?? '';
-  return c.json(await globalSearch(getDb(c.env.DB), c.get('user').businessId, q));
+  return c.json(await globalSearch(getDb(c.env), c.get('user').businessId, q));
 });
 
 export const chatRoutes = new Hono<AppBindings>();
 
 chatRoutes.get('/unread', async (c) => {
-  return c.json(await unreadOverview(getDb(c.env.DB), c.get('user').businessId));
+  return c.json(await unreadOverview(getDb(c.env), c.get('user').businessId));
 });

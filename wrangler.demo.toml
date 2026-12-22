@@ -1,0 +1,48 @@
+name = "rota-now"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+account_id = "9e1ae171e9ea4e497431267d46fe8223"
+
+# Public demo: no D1 binding. The SQLite Durable Object holds the database and applies
+# migrations/*.sql on first use; SEED_DEMO seeds and refreshes it daily.
+routes = [
+  { pattern = "rotanow.edsondev.com.br", custom_domain = true }
+]
+
+# Migrations are imported as text by src/db/migrations.ts.
+[[rules]]
+type = "Text"
+globs = ["**/*.sql"]
+fallthrough = true
+
+[assets]
+directory = "./web/dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/health", "/robots.txt", "/sitemap.xml", "/app", "/app/*", "/painel", "/painel.html", "/historico.html", "/equipe.html", "/entrar.html"]
+not_found_handling = "single-page-application"
+
+# Free-plan friendly: one daily trigger; the handler decides what to run.
+[triggers]
+crons = ["17 6 * * *"]
+
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "LiveHub"
+
+[[durable_objects.bindings]]
+name = "DEMO_DB"
+class_name = "DemoDatabase"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveHub"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["DemoDatabase"]
+
+[vars]
+APP_URL = "https://rotanow.edsondev.com.br"
+COURIER_APP_URL = "https://downloads.edsondev.com.br/rotanow.apk"
+SEED_DEMO = "1"

@@ -3,6 +3,12 @@ main = "src/index.ts"
 compatibility_date = "2025-06-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Migrations are imported as text by the SQLite Durable Object (src/db/migrations.ts).
+[[rules]]
+type = "Text"
+globs = ["**/*.sql"]
+fallthrough = true
+
 # Web app built from web/ (npm run build:web). API routes and the Command Center go through the
 # Worker first; every other unknown path falls back to the single-page app.
 [assets]

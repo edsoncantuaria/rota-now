@@ -11,7 +11,7 @@ alertRoutes.get('/', async (c) => {
   const { businessId } = c.get('user');
   const status = c.req.query('status');
   const type = c.req.query('type');
-  const alerts = await listAlerts(getDb(c.env.DB), businessId, {
+  const alerts = await listAlerts(getDb(c.env), businessId, {
     ...(status ? { status } : {}),
     ...(type ? { type } : {}),
   });
@@ -20,14 +20,14 @@ alertRoutes.get('/', async (c) => {
 
 alertRoutes.post('/scan', async (c) => {
   const { businessId } = c.get('user');
-  const result = await scanAlerts(getDb(c.env.DB), c.env, businessId, Date.now());
+  const result = await scanAlerts(getDb(c.env), c.env, businessId, Date.now());
   return c.json(result);
 });
 
 alertRoutes.post('/:id/acknowledge', async (c) => {
   const user = c.get('user');
   const alert = await acknowledgeAlert(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.env,
     user.businessId,
     c.req.param('id'),
@@ -52,7 +52,7 @@ alertRoutes.post('/:id/reassign', async (c) => {
   const body = await readBody(c, alertReassignInput);
   if ('response' in body) return body.response;
   const result = await reassignAlert(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.env,
     businessId,
     c.req.param('id'),

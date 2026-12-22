@@ -38,6 +38,8 @@ export interface Baseline {
 
 export const baseline = snapshot as unknown as Baseline;
 
+export type BaselineEnv = Pick<Env, 'RISK_BASELINE' | 'RISK_STRUCTURAL_FAVELA'>;
+
 export function baselineZones(env: { RISK_STRUCTURAL_FAVELA?: string }): UpsertZone[] {
   const districtScore = new Map(baseline.districts.map((d) => [d.cisp, d.score]));
   const structural = structuralFavela(env);
@@ -75,7 +77,7 @@ export function baselineZones(env: { RISK_STRUCTURAL_FAVELA?: string }): UpsertZ
 }
 
 /** Loads the snapshot into an empty database. Safe to call on every risk request. */
-export async function ensureBaseline(db: AppDb, env: Env, now: number): Promise<void> {
+export async function ensureBaseline(db: AppDb, env: BaselineEnv, now: number): Promise<void> {
   if (env.RISK_BASELINE === 'off') return;
   const done = await db
     .select({ provider: riskSyncState.provider })

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { STORE_CATALOG } from '../domain/city';
 import type { AppDb } from '../db/client';
 import { businesses, passwordResets, sessions, stores, users } from '../db/schema';
+import { DEMO_EMAIL } from '../demo';
 import type { Env, SessionUser } from '../env';
 import { hashPassword, newId, randomToken, sha256Hex, verifyPassword } from '../lib/crypto';
 import { clearHits, isThrottled, recordHit, type Limit } from '../lib/rate-limit';
@@ -107,6 +108,16 @@ export async function login(
   return { token: await startSession(db, user.id, now) };
 }
 
+/** Opens a session for the seeded demo dispatcher; only exposed when SEED_DEMO is on. */
+export async function demoLogin(
+  db: AppDb,
+  now: number,
+): Promise<{ token: string } | { error: 'demo_unavailable' }> {
+  const user = await db.select().from(users).where(eq(users.email, DEMO_EMAIL)).get();
+  if (!user) return { error: 'demo_unavailable' };
+  return { token: await startSession(db, user.id, now) };
+}
+
 export async function logout(db: AppDb, token: string): Promise<void> {
   await db.delete(sessions).where(eq(sessions.tokenHash, await sha256Hex(token)));
 }
@@ -138,9 +149,9 @@ export async function requestReset(
   email: string,
   now: number,
 ): Promise<boolean> {
-  const configured = smtpConfig(env) !== null;
+  if (smtpConfig(env) === null) return false;
   const user = await db.select().from(users).where(eq(users.email, email)).get();
-  if (!user) return configured;
+  if (!user) return true;
   const token = randomToken();
   await db
     .insert(passwordResets)

@@ -49,7 +49,7 @@ const ASSIGN_STATUS = {
 
 orderRoutes.get('/', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const [rows, ctx] = await Promise.all([listOrders(db, businessId), loadContext(db, businessId)]);
   return c.json({
@@ -68,7 +68,7 @@ orderRoutes.post('/', async (c) => {
   const { businessId } = c.get('user');
   const body = await readBody(c, orderInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const created = await createOrder(db, businessId, body.data, Date.now());
   if ('error' in created) return c.json({ error: created.error }, 404);
   await notify(c.env, businessId, { type: 'order', orderId: created.order.id });
@@ -83,14 +83,14 @@ orderRoutes.get('/history', async (c) => {
   const { businessId } = c.get('user');
   const parsed = historyQuery.safeParse(c.req.query());
   if (!parsed.success) return c.json({ error: 'invalid_data' }, 400);
-  return c.json({ items: await historyFor(getDb(c.env.DB), businessId, parsed.data, Date.now()) });
+  return c.json({ items: await historyFor(getDb(c.env), businessId, parsed.data, Date.now()) });
 });
 
 orderRoutes.get('/history.csv', async (c) => {
   const { businessId } = c.get('user');
   const parsed = historyQuery.safeParse(c.req.query());
   if (!parsed.success) return c.json({ error: 'invalid_data' }, 400);
-  const csv = historyCsv(await historyFor(getDb(c.env.DB), businessId, parsed.data, Date.now()));
+  const csv = historyCsv(await historyFor(getDb(c.env), businessId, parsed.data, Date.now()));
   return c.body(csv, 200, {
     'content-type': 'text/csv; charset=utf-8',
     'content-disposition': 'attachment; filename="rotanow-history.csv"',
@@ -99,7 +99,7 @@ orderRoutes.get('/history.csv', async (c) => {
 
 orderRoutes.get('/export', async (c) => {
   const { businessId } = c.get('user');
-  const rows = await exportOrders(getDb(c.env.DB), businessId);
+  const rows = await exportOrders(getDb(c.env), businessId);
   const format = c.req.query('format') === 'csv' ? 'csv' : 'json';
   if (format === 'csv')
     return c.body(ordersCsv(rows), 200, {
@@ -116,7 +116,7 @@ orderRoutes.post('/import', async (c) => {
   const body = await readBody(c, importInput);
   if ('response' in body) return body.response;
   const report = await importOrders(
-    getDb(c.env.DB),
+    getDb(c.env),
     businessId,
     body.data.format,
     body.data.data,
@@ -128,7 +128,7 @@ orderRoutes.post('/import', async (c) => {
 
 orderRoutes.get('/:id', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrder(db, businessId, c.req.param('id'));
   if (!order) return c.json({ error: 'not_found' }, 404);
   const pod = await podOfOrder(db, businessId, order.id);
@@ -154,7 +154,7 @@ orderRoutes.get('/:id', async (c) => {
 
 orderRoutes.get('/:id/candidates', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrder(db, businessId, c.req.param('id'));
   if (!order) return c.json({ error: 'not_found' }, 404);
   return c.json({ candidates: await candidatesFor(db, businessId, order, Date.now()) });
@@ -165,7 +165,7 @@ orderRoutes.post('/:id/assign', async (c) => {
   const body = await readBody(c, assignInput);
   if ('response' in body) return body.response;
   const id = c.req.param('id');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const before = await findOrder(db, businessId, id);
   const result = await assignOrder(db, businessId, id, body.data, Date.now());
   if (result !== 'ok') return c.json({ error: result }, ASSIGN_STATUS[result]);
@@ -196,7 +196,7 @@ orderRoutes.post('/:id/assign', async (c) => {
 orderRoutes.post('/:id/cancel', async (c) => {
   const { businessId } = c.get('user');
   const id = c.req.param('id');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrder(db, businessId, id);
   const result = await cancelOrder(db, businessId, id, Date.now());
   if (result !== 'ok') return c.json({ error: result }, result === 'not_found' ? 404 : 409);
@@ -225,7 +225,7 @@ orderRoutes.post('/:id/transition', async (c) => {
   const body = await readBody(c, statusTransitionInput);
   if ('response' in body) return body.response;
   const id = c.req.param('id');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const result = await transitionOrder(db, businessId, id, body.data, now);
   if (result !== 'ok') return c.json({ error: result }, TRANSITION_STATUS[result]);
@@ -263,7 +263,7 @@ async function toOrderDtoWithContext(
 
 orderRoutes.get('/:id/pod', async (c) => {
   const { businessId } = c.get('user');
-  const pod = await podOfOrder(getDb(c.env.DB), businessId, c.req.param('id'));
+  const pod = await podOfOrder(getDb(c.env), businessId, c.req.param('id'));
   if (!pod) return c.json({ error: 'not_found' }, 404);
   return c.json({
     pod: {
@@ -282,7 +282,7 @@ orderRoutes.get('/:id/pod', async (c) => {
 
 orderRoutes.get('/:id/pod/photo', async (c) => {
   const { businessId } = c.get('user');
-  const pod = await podOfOrder(getDb(c.env.DB), businessId, c.req.param('id'));
+  const pod = await podOfOrder(getDb(c.env), businessId, c.req.param('id'));
   if (!pod) return c.json({ error: 'not_found' }, 404);
   const asset = await readPODAsset(c.env, {
     data: pod.photoData,
@@ -301,7 +301,7 @@ orderRoutes.get('/:id/pod/photo', async (c) => {
 
 orderRoutes.get('/:id/pod/signature', async (c) => {
   const { businessId } = c.get('user');
-  const pod = await podOfOrder(getDb(c.env.DB), businessId, c.req.param('id'));
+  const pod = await podOfOrder(getDb(c.env), businessId, c.req.param('id'));
   if (!pod) return c.json({ error: 'not_found' }, 404);
   const asset = await readPODAsset(c.env, {
     data: pod.signatureData,
@@ -320,7 +320,7 @@ orderRoutes.get('/:id/pod/signature', async (c) => {
 
 orderRoutes.get('/:id/occurrences', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrder(db, businessId, c.req.param('id'));
   if (!order) return c.json({ error: 'not_found' }, 404);
   return c.json({ occurrences: await listOccurrences(db, businessId, order.id) });
@@ -328,7 +328,7 @@ orderRoutes.get('/:id/occurrences', async (c) => {
 
 orderRoutes.get('/:id/occurrences/:occurrenceId/photo', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrder(db, businessId, c.req.param('id'));
   if (!order) return c.json({ error: 'not_found' }, 404);
   const occurrence = await occurrenceAsset(db, businessId, order.id, c.req.param('occurrenceId'));
@@ -350,7 +350,7 @@ orderRoutes.get('/:id/occurrences/:occurrenceId/photo', async (c) => {
 
 orderRoutes.get('/:id/messages', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrder(db, businessId, c.req.param('id'));
   if (!order) return c.json({ error: 'not_found' }, 404);
   if (!order.courierId) return c.json({ messages: [], unread: 0 });
@@ -365,7 +365,7 @@ orderRoutes.post('/:id/messages', async (c) => {
   const user = c.get('user');
   const body = await readBody(c, chatInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrder(db, user.businessId, c.req.param('id'));
   if (!order) return c.json({ error: 'not_found' }, 404);
   if (!order.courierId) return c.json({ error: 'unassigned' }, 409);
@@ -398,7 +398,7 @@ orderRoutes.post('/:id/messages', async (c) => {
 
 orderRoutes.post('/:id/messages/read', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const order = await findOrder(db, businessId, c.req.param('id'));
   if (!order) return c.json({ error: 'not_found' }, 404);
   if (!order.courierId) return c.json({ marked: 0 });

@@ -26,7 +26,7 @@ const batch = options
 export const labelRoutes = new Hono<AppBindings>();
 
 const labelsOf = (c: Context<AppBindings>, selection: LabelSelection, o: z.infer<typeof options>) =>
-  labelsFor(getDb(c.env.DB), c.get('user').businessId, selection, o);
+  labelsFor(getDb(c.env), c.get('user').businessId, selection, o);
 
 const zplFile = (c: Context<AppBindings>, zpl: string, name: string) =>
   c.body(zpl, 200, {

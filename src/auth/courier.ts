@@ -7,7 +7,7 @@ import { courierByToken } from '../services/couriers';
 export const requireCourier = createMiddleware<AppBindings>(async (c, next) => {
   const header = c.req.header('authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  const courier = token ? await courierByToken(getDb(c.env.DB), token) : null;
+  const courier = token ? await courierByToken(getDb(c.env), token) : null;
   if (!courier) return c.json({ error: 'unauthenticated' }, 401);
   c.set('courier', { courierId: courier.id, businessId: courier.businessId });
   return next();

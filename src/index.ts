@@ -3,6 +3,8 @@ import { getCookie } from 'hono/cookie';
 import { requireSession, requireWrite, sameOriginOnly, SESSION_COOKIE } from './auth/middleware';
 import { sessionUser } from './auth/service';
 import { getDb } from './db/client';
+import { isDemo } from './demo';
+import { ensureDemoSeeded, refreshDemoDatabase } from './seed/runtime';
 import type { AppBindings, Env } from './env';
 import { purge, retentionDays } from './jobs/retention';
 import { syncProviders } from './risk/sync';
@@ -27,8 +29,16 @@ import { pairPublicRoutes, trackingRoutes } from './routes/tracking';
 import { webhookRoutes } from './routes/webhooks';
 
 export { LiveHub } from './live/hub';
+export { DemoDatabase } from './db/demo-database';
 
 export const app = new Hono<AppBindings>();
+
+app.use('*', async (c, next) => {
+  // D1 deployments with the demo flag seed through the database control row; the Durable Object
+  // variant serializes its own first-use seed before answering any query.
+  if (isDemo(c.env) && c.env.DB) await ensureDemoSeeded(getDb(c.env), c.env, Date.now());
+  return next();
+});
 
 app.on('GET', ['/health', '/api/health'], (c) => c.json({ ok: true }));
 app.route('/', seoRoutes);
@@ -89,7 +99,7 @@ app.get('/*', async (c) => {
   if (legacy) return c.redirect(legacy, 302);
   if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
     const token = getCookie(c, SESSION_COOKIE);
-    const user = token ? await sessionUser(getDb(c.env.DB), token, Date.now()) : null;
+    const user = token ? await sessionUser(getDb(c.env), token, Date.now()) : null;
     if (!user)
       return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`, 302);
     return c.env.ASSETS.fetch(new Request(new URL('/', url), c.req.raw));
@@ -101,7 +111,13 @@ export default {
   fetch: app.fetch,
   async scheduled(event, env) {
     // Two triggers (wrangler.toml): the frequent one feeds the risk data, the daily one cleans up.
-    if (event.cron === RISK_CRON) await syncProviders(getDb(env.DB), env, Date.now());
-    else await purge(getDb(env.DB), retentionDays(env.POSITION_RETENTION_DAYS), Date.now());
+    // The demo config uses one daily trigger, which also recreates the demo data for the day.
+    const now = Date.now();
+    if (event.cron === RISK_CRON) {
+      await syncProviders(getDb(env), env, now);
+      return;
+    }
+    if (isDemo(env)) await refreshDemoDatabase(env, now);
+    await purge(getDb(env), retentionDays(env.POSITION_RETENTION_DAYS), now);
   },
 } satisfies ExportedHandler<Env>;

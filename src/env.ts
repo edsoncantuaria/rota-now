@@ -1,5 +1,10 @@
 export interface Env {
-  DB: D1Database;
+  /** D1 database for normal deployments; absent on the SQLite Durable Object demo. */
+  DB?: D1Database;
+  /** SQLite Durable Object used as the database when DB is absent. */
+  DEMO_DB?: DurableObjectNamespace;
+  /** "1" enables the public demo: automatic seed, demo sign-in, daily reset, no mail or charges. */
+  SEED_DEMO?: string;
   ASSETS: Fetcher;
   LIVE: DurableObjectNamespace;
   /** Optional object storage for POD photos and signatures; D1 base64 is used when absent. */

@@ -2,6 +2,12 @@ name = "rota-now-test"
 compatibility_date = "2025-06-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Migrations are imported as text by the SQLite Durable Object (src/db/migrations.ts).
+[[rules]]
+type = "Text"
+globs = ["**/*.sql"]
+fallthrough = true
+
 [[d1_databases]]
 binding = "DB"
 database_name = "rotanow-test"

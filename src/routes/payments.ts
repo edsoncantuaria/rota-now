@@ -39,12 +39,12 @@ export function paymentSummary(env: Env) {
 
 paymentRoutes.get('/orders/:id', async (c) => {
   const { businessId } = c.get('user');
-  const order = await findOrder(getDb(c.env.DB), businessId, c.req.param('id'));
+  const order = await findOrder(getDb(c.env), businessId, c.req.param('id'));
   if (!order) return c.json({ error: 'not_found' }, 404);
-  const rows = await paymentEventsOf(getDb(c.env.DB), order.id);
+  const rows = await paymentEventsOf(getDb(c.env), order.id);
   return c.json({
     feeCents: paymentSettings(c.env)?.feeCents ?? 0,
-    paidCents: await approvedCents(getDb(c.env.DB), order.id),
+    paidCents: await approvedCents(getDb(c.env), order.id),
     payments: rows.map(toPaymentDto),
   });
 });
@@ -53,7 +53,7 @@ paymentRoutes.post('/orders/:id', async (c) => {
   const { businessId, email } = c.get('user');
   const body = await readBody(c, paymentInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   if (!(await allow(db, { key: `pay:${businessId}`, ...PAY_LIMIT }, Date.now())))
     return c.json({ error: 'too_many_attempts' }, 429);
   const order = await findOrder(db, businessId, c.req.param('id'));
@@ -80,13 +80,13 @@ paymentRoutes.get('/subscription', async (c) => {
   return c.json({
     ...paymentSummary(c.env),
     subscriptionPriceCents: settings.subscriptionCents,
-    ...(await subscriptionOf(getDb(c.env.DB), businessId)),
+    ...(await subscriptionOf(getDb(c.env), businessId)),
   });
 });
 
 paymentRoutes.post('/subscription', async (c) => {
   const { businessId, email } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   if (!(await allow(db, { key: `sub:${businessId}`, ...SUB_LIMIT }, Date.now())))
     return c.json({ error: 'too_many_attempts' }, 429);
   const result = await startSubscription(db, c.env, businessId, email, Date.now());

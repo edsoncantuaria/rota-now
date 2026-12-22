@@ -55,7 +55,7 @@ const reply = (status: number, body: unknown): Response =>
 courierAppRoutes.post('/enroll', async (c) => {
   const body = await readBody(c, enrollInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   if (
     !(await allow(
@@ -79,7 +79,7 @@ courierAppRoutes.use('*', requireCourier);
 
 courierAppRoutes.get('/me', async (c) => {
   const { courierId, businessId } = c.get('courier');
-  const view = await courierView(getDb(c.env.DB), courierId, businessId, Date.now());
+  const view = await courierView(getDb(c.env), courierId, businessId, Date.now());
   return view ? c.json(view) : c.json({ error: 'not_found' }, 404);
 });
 
@@ -87,7 +87,7 @@ courierAppRoutes.post('/positions', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const body = await readBody(c, positionsInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const headerMutation = c.req.header('x-client-mutation-id');
   const mutationId = mutationIdFrom(headerMutation, body.data);
@@ -139,7 +139,7 @@ courierAppRoutes.post('/sharing', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const body = await readBody(c, sharingInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const result = await withIdempotency(
     db,
@@ -158,7 +158,7 @@ courierAppRoutes.post('/sharing', async (c) => {
 
 courierAppRoutes.post('/leave', async (c) => {
   const { courierId, businessId } = c.get('courier');
-  await leave(getDb(c.env.DB), courierId);
+  await leave(getDb(c.env), courierId);
   await notify(c.env, businessId, { type: 'courier', courierId });
   return c.json({ ok: true });
 });
@@ -168,7 +168,7 @@ const STATUS = { not_found: 404, invalid_state: 409, conflict: 409 } as const;
 courierAppRoutes.post('/orders/:id/pickup', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const id = c.req.param('id');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const result = await withIdempotency(
     db,
@@ -192,7 +192,7 @@ courierAppRoutes.post('/orders/:id/deliver', async (c) => {
   const body = await readBody(c, deliverInput);
   if ('response' in body) return body.response;
   const id = c.req.param('id');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const result = await withIdempotency(
     db,
@@ -228,7 +228,7 @@ courierAppRoutes.post('/orders/:id/pod', async (c) => {
   const body = await readBody(c, podInput);
   if ('response' in body) return body.response;
   const id = c.req.param('id');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const result = await withIdempotency(
     db,
@@ -272,7 +272,7 @@ for (const [slug, target] of Object.entries(TRANSITIONS)) {
   courierAppRoutes.post(`/orders/:id/${slug}`, async (c) => {
     const { courierId, businessId } = c.get('courier');
     const id = c.req.param('id');
-    const db = getDb(c.env.DB);
+    const db = getDb(c.env);
     const now = Date.now();
     const result = await withIdempotency(
       db,
@@ -299,7 +299,7 @@ courierAppRoutes.post('/orders/:id/fail', async (c) => {
   const body = await readBody(c, failInput);
   if ('response' in body) return body.response;
   const id = c.req.param('id');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const result = await withIdempotency(
     db,
@@ -331,7 +331,7 @@ courierAppRoutes.post('/orders/:id/issue', async (c) => {
   const body = await readBody(c, issueInput);
   if ('response' in body) return body.response;
   const id = c.req.param('id');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const result = await withIdempotency(
     db,
@@ -362,7 +362,7 @@ courierAppRoutes.post('/orders/:id/issue', async (c) => {
 
 courierAppRoutes.get('/orders/:id/messages', async (c) => {
   const { courierId, businessId } = c.get('courier');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const thread = await threadByOrderForCourier(db, courierId, c.req.param('id'), businessId);
   if (!thread) return c.json({ error: 'not_found' }, 404);
   return c.json({
@@ -375,7 +375,7 @@ courierAppRoutes.post('/orders/:id/messages', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const body = await readBody(c, chatInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const id = c.req.param('id');
   const thread = await threadByOrderForCourier(db, courierId, id, businessId);
   if (!thread) return c.json({ error: 'not_found' }, 404);
@@ -416,7 +416,7 @@ courierAppRoutes.post('/orders/:id/messages', async (c) => {
 
 courierAppRoutes.post('/orders/:id/messages/read', async (c) => {
   const { courierId, businessId } = c.get('courier');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const thread = await threadByOrderForCourier(db, courierId, c.req.param('id'), businessId);
   if (!thread) return c.json({ error: 'not_found' }, 404);
   const marked = await markRead(db, thread, 'courier', Date.now());
@@ -425,7 +425,7 @@ courierAppRoutes.post('/orders/:id/messages/read', async (c) => {
 
 courierAppRoutes.get('/messages', async (c) => {
   const { courierId, businessId } = c.get('courier');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const thread = { businessId, courierId, orderId: null };
   return c.json({
     messages: await listMessages(db, thread),
@@ -437,7 +437,7 @@ courierAppRoutes.post('/messages', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const body = await readBody(c, chatInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   const thread = { businessId, courierId, orderId: null };
   const result = await withIdempotency(
@@ -473,7 +473,7 @@ courierAppRoutes.post('/messages', async (c) => {
 courierAppRoutes.post('/messages/read', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const marked = await markRead(
-    getDb(c.env.DB),
+    getDb(c.env),
     { businessId, courierId, orderId: null },
     'courier',
     Date.now(),
@@ -483,7 +483,7 @@ courierAppRoutes.post('/messages/read', async (c) => {
 
 courierAppRoutes.get('/route', async (c) => {
   const { courierId, businessId } = c.get('courier');
-  const plan = await courierAssignedPlan(getDb(c.env.DB), businessId, courierId);
+  const plan = await courierAssignedPlan(getDb(c.env), businessId, courierId);
   return c.json({ plan });
 });
 
@@ -492,7 +492,7 @@ courierAppRoutes.post('/route/ack', async (c) => {
   const body = await readBody(c, planAckInput);
   if ('response' in body) return body.response;
   const result = await acknowledgePlan(
-    getDb(c.env.DB),
+    getDb(c.env),
     c.env,
     businessId,
     courierId,
@@ -514,7 +514,7 @@ courierAppRoutes.post('/route/plan', async (c) => {
   const { courierId } = c.get('courier');
   const body = await readBody(c, routePlanInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   if (!(await allow(db, { key: `courier-plan:${courierId}`, max: 20, windowMs: 60_000 }, now)))
     return c.json({ error: 'too_many_attempts' }, 429);
@@ -530,7 +530,7 @@ courierAppRoutes.get('/geocode', async (c) => {
   if (!knownProvider(config.provider)) return c.json({ error: 'geocode_unconfigured' }, 503);
   const query = (c.req.query('q') ?? '').trim();
   if (query.length < 4 || query.length > 120) return c.json({ error: 'invalid_data' }, 400);
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   if (
     !(await allow(
       db,
@@ -548,7 +548,7 @@ courierAppRoutes.post('/detours', async (c) => {
   const auth = c.get('courier');
   const body = await readBody(c, detourInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   if (!(await allow(db, { key: `detour:${auth.courierId}`, max: 30, windowMs: 600_000 }, now)))
     return c.json({ error: 'too_many_attempts' }, 429);
@@ -560,7 +560,7 @@ courierAppRoutes.post('/routes/risk', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const body = await readBody(c, riskRouteInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   if (!(await allow(db, { key: `courier-risk:${courierId}`, max: 20, windowMs: 60_000 }, now)))
     return c.json({ error: 'too_many_attempts' }, 429);
@@ -578,7 +578,7 @@ courierAppRoutes.get('/risk/zones', async (c) => {
   const { businessId } = c.get('courier');
   const box = parseBBox(c.req.query('bbox'));
   if (!box) return c.json({ error: 'invalid_data' }, 400);
-  const zones = await scoredArea(getDb(c.env.DB), c.env, businessId, box, Date.now());
+  const zones = await scoredArea(getDb(c.env), c.env, businessId, box, Date.now());
   return c.json({ generatedAt: Date.now(), zones: zones.filter((z) => z.band !== 'free') });
 });
 

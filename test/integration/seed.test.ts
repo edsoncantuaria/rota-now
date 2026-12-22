@@ -46,6 +46,8 @@ describe('demo seed', () => {
     expect(await counts('pods')).toBe(1);
     expect(await counts('chat_messages')).toBeGreaterThanOrEqual(2);
     expect(await counts('occurrences')).toBe(1);
+    expect(await counts('risk_zones')).toBeGreaterThan(0);
+    expect(await counts('risk_events')).toBeGreaterThanOrEqual(2);
     const stores = await call(t, 'GET', '/api/stores', { cookie: login.cookie });
     const storeRows = (stores.json as { stores: { lat: number; lng: number; address: string }[] })
       .stores;

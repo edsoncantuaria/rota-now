@@ -1,5 +1,8 @@
 import { eventStatement } from '../risk/store';
 import { eq } from 'drizzle-orm';
+import { ensureBaseline, type BaselineEnv } from '../risk/baseline';
+import { deleteBusinessData } from '../services/account';
+import { DEMO_EMAIL } from '../demo';
 import { STORE_CATALOG } from '../domain/city';
 import { planRoute, routeLengthM, type LatLng } from '../domain/geo';
 import { PROMISE_MS } from '../domain/orders';
@@ -13,6 +16,7 @@ import {
   orders,
   pods,
   positions,
+  riskEvents,
   stores,
   users,
 } from '../db/schema';
@@ -29,7 +33,7 @@ import {
 } from './demo-data';
 import { DEMO_POD_PHOTO } from './pod-photo';
 
-export const DEMO_EMAIL = 'demo@rotanow.test';
+export { DEMO_EMAIL };
 export const DEMO_PASSWORD = 'demo-rotanow-2026';
 /** Delivery code of every seeded order (the mockup's demo code). Never shown on screen. */
 export const DEMO_CODE = '4271';
@@ -448,17 +452,29 @@ async function insertDemoRisk(ctx: Ctx): Promise<void> {
     );
 }
 
-/** Creates the demo business (stores, couriers, queue, history, POD and chat). */
+export interface SeedDemoOptions {
+  /** Risk baseline settings (the bundled public zones are loaded with the seed). */
+  env?: BaselineEnv;
+  /** Erases the previous demo business first, so the data starts fresh for the current time. */
+  reset?: boolean;
+}
+
+/** Creates the demo business (stores, couriers, queue, history, POD, chat, risk zones and events). */
 export async function seedDemo(
   db: AppDb,
   now = Date.now(),
+  options: SeedDemoOptions = {},
 ): Promise<{ email: string; password: string }> {
   const existing = await db
-    .select({ id: users.id })
+    .select({ id: users.id, businessId: users.businessId })
     .from(users)
     .where(eq(users.email, DEMO_EMAIL))
     .get();
-  if (existing) return { email: DEMO_EMAIL, password: DEMO_PASSWORD };
+  if (existing) {
+    if (!options.reset) return { email: DEMO_EMAIL, password: DEMO_PASSWORD };
+    await deleteBusinessData(db, existing.businessId);
+    await db.delete(riskEvents).where(eq(riskEvents.provider, 'demo'));
+  }
   const businessId = await insertOwner(db, now);
   const ctx: Ctx = { db, businessId, now, storeIds: new Map(), courierIds: new Map() };
   await insertStores(ctx);
@@ -476,5 +492,6 @@ export async function seedDemo(
   await db.update(businesses).set({ nextOrderNumber: number }).where(eq(businesses.id, businessId));
   await insertDemoProofAndChat(ctx, delivered);
   await insertDemoRisk(ctx);
+  await ensureBaseline(db, options.env ?? {}, now);
   return { email: DEMO_EMAIL, password: DEMO_PASSWORD };
 }

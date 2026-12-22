@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { deleteCookie } from 'hono/cookie';
 import { SESSION_COOKIE } from '../auth/middleware';
+import { isDemoAccount } from '../demo';
 import { getDb } from '../db/client';
 import { deleteAccountInput } from '../domain/validation';
 import type { AppBindings } from '../env';
@@ -14,17 +15,18 @@ export const accountRoutes = new Hono<AppBindings>();
 const DELETE_LIMIT = { max: 5, windowMs: 15 * MINUTE };
 
 accountRoutes.get('/export', async (c) => {
-  const data = await exportAccount(getDb(c.env.DB), c.get('user').businessId, Date.now());
+  const data = await exportAccount(getDb(c.env), c.get('user').businessId, Date.now());
   return c.json(data, 200, {
     'content-disposition': 'attachment; filename="rotanow-export.json"',
   });
 });
 
 accountRoutes.post('/delete', async (c) => {
+  const user = c.get('user');
+  if (isDemoAccount(c.env, user.email)) return c.json({ error: 'demo_forbidden' }, 403);
   const body = await readBody(c, deleteAccountInput);
   if ('response' in body) return body.response;
-  const user = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   if (!(await allow(db, { key: `delete:${user.userId}`, ...DELETE_LIMIT }, Date.now())))
     return c.json({ error: 'too_many_attempts' }, 429);
   const result = await deleteAccount(db, user, body.data.password);

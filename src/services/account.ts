@@ -127,15 +127,8 @@ export async function exportAccount(db: AppDb, businessId: string, now: number) 
   };
 }
 
-/** Erases the business and all of its data. Needs the signed-in user's password again. */
-export async function deleteAccount(
-  db: AppDb,
-  user: { userId: string; businessId: string },
-  password: string,
-): Promise<'ok' | 'invalid_credentials'> {
-  const row = await db.select().from(users).where(eq(users.id, user.userId)).get();
-  if (!row || !(await verifyPassword(password, row.passwordHash))) return 'invalid_credentials';
-  const { businessId } = user;
+/** Erases one business and everything that belongs to it (children before parents). */
+export async function deleteBusinessData(db: AppDb, businessId: string): Promise<void> {
   const orderIds = db
     .select({ id: orders.id })
     .from(orders)
@@ -169,5 +162,16 @@ export async function deleteAccount(
     // Audit rows are immutable while the business exists, so they go after it.
     db.delete(riskAudit).where(eq(riskAudit.businessId, businessId)),
   ]);
+}
+
+/** Erases the business and all of its data. Needs the signed-in user's password again. */
+export async function deleteAccount(
+  db: AppDb,
+  user: { userId: string; businessId: string },
+  password: string,
+): Promise<'ok' | 'invalid_credentials'> {
+  const row = await db.select().from(users).where(eq(users.id, user.userId)).get();
+  if (!row || !(await verifyPassword(password, row.passwordHash))) return 'invalid_credentials';
+  await deleteBusinessData(db, user.businessId);
   return 'ok';
 }

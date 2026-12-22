@@ -34,7 +34,7 @@ riskPlanningRoutes.post('/risk', async (c) => {
   const user = c.get('user');
   const body = await readBody(c, riskRouteInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const now = Date.now();
   if (!(await allow(db, { key: `risk:${user.userId}`, ...RISK_LIMIT }, now)))
     return c.json({ error: 'too_many_attempts' }, 429);
@@ -50,7 +50,7 @@ riskPlanningRoutes.post('/risk', async (c) => {
 
 riskRoutes.get('/zones', async (c) => {
   const { businessId } = c.get('user');
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const raw = c.req.query('bbox');
   if (raw === undefined) return c.json({ manual: await listManualZones(db, businessId) });
   const box = parseBBox(raw);
@@ -65,7 +65,7 @@ riskRoutes.post('/zones', async (c) => {
   const { name, level, geometry, format, data } = body.data;
   const shapes = parseShapes(format ?? 'geojson', geometry ?? (data as string));
   if (shapes.length === 0) return c.json({ error: 'invalid_geometry' }, 400);
-  const ids = await createManualZones(getDb(c.env.DB), businessId, shapes, name, level, Date.now());
+  const ids = await createManualZones(getDb(c.env), businessId, shapes, name, level, Date.now());
   await notify(c.env, businessId, { type: 'risk' });
   return c.json({ ids }, 201);
 });
@@ -77,7 +77,7 @@ riskRoutes.patch('/zones/:id', async (c) => {
   const geometry = body.data.geometry ? toMultiPolygon(body.data.geometry) : undefined;
   if (geometry === null) return c.json({ error: 'invalid_geometry' }, 400);
   const updated = await updateManualZone(
-    getDb(c.env.DB),
+    getDb(c.env),
     businessId,
     c.req.param('id'),
     { name: body.data.name, level: body.data.level, geometry },
@@ -90,7 +90,7 @@ riskRoutes.patch('/zones/:id', async (c) => {
 
 riskRoutes.delete('/zones/:id', async (c) => {
   const { businessId } = c.get('user');
-  const removed = await removeManualZone(getDb(c.env.DB), businessId, c.req.param('id'));
+  const removed = await removeManualZone(getDb(c.env), businessId, c.req.param('id'));
   if (!removed) return c.json({ error: 'not_found' }, 404);
   await notify(c.env, businessId, { type: 'risk' });
   return c.json({ ok: true });
@@ -98,7 +98,7 @@ riskRoutes.delete('/zones/:id', async (c) => {
 
 riskRoutes.get('/events/active', async (c) => {
   const { businessId } = c.get('user');
-  const events = await activeEvents(getDb(c.env.DB), businessId, Date.now());
+  const events = await activeEvents(getDb(c.env), businessId, Date.now());
   return c.json({
     events: events.map((e) => ({
       id: e.id,
@@ -119,12 +119,12 @@ riskRoutes.get('/events/active', async (c) => {
 
 riskRoutes.post('/events/:id/confirm', async (c) => {
   const { businessId } = c.get('user');
-  const ok = await confirmEvent(getDb(c.env.DB), c.env, businessId, c.req.param('id'));
+  const ok = await confirmEvent(getDb(c.env), c.env, businessId, c.req.param('id'));
   return ok ? c.json({ ok: true }) : c.json({ error: 'not_found' }, 404);
 });
 
 riskRoutes.get('/providers', async (c) => {
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   await ensureBaseline(db, c.env, Date.now());
   const state = new Map(
     (await db.select().from(riskSyncState).all()).map((row) => [row.provider, row]),
@@ -152,14 +152,14 @@ riskRoutes.get('/providers', async (c) => {
 
 riskRoutes.get('/audit/:key', async (c) => {
   const { businessId } = c.get('user');
-  const audit = await readAudit(getDb(c.env.DB), businessId, c.req.param('key'));
+  const audit = await readAudit(getDb(c.env), businessId, c.req.param('key'));
   return audit ? c.json({ audit }) : c.json({ error: 'not_found' }, 404);
 });
 
 riskRoutes.post('/audit/:key/approve', async (c) => {
   const user = c.get('user');
   const result = await approveAudit(
-    getDb(c.env.DB),
+    getDb(c.env),
     user.businessId,
     c.req.param('key'),
     user.userId,
@@ -171,5 +171,5 @@ riskRoutes.post('/audit/:key/approve', async (c) => {
 
 detourRoutes.get('/', async (c) => {
   const { businessId } = c.get('user');
-  return c.json({ detours: await listDetours(getDb(c.env.DB), businessId, Date.now()) });
+  return c.json({ detours: await listDetours(getDb(c.env), businessId, Date.now()) });
 });
