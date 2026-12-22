@@ -452,7 +452,9 @@ export default function Command() {
         />
       )}
 
-      {labels && <LabelModal selection={labels} onClose={() => setLabels(null)} />}
+      {labels && (
+        <LabelModal selection={labels} canEdit={!viewer} onClose={() => setLabels(null)} />
+      )}
 
       {replay && (
         <ReplayBar

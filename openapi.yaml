@@ -787,6 +787,44 @@ paths:
       responses:
         '200': { description: '{ok, settings}' }
         '403': { description: forbidden }
+  /api/settings/label-branding:
+    get:
+      tags: [organization]
+      summary: Company logo and name printed on shipping labels (docs/labels.md)
+      responses:
+        '200': { description: '{branding: {companyName, includeLogo, logo}}' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    put:
+      tags: [organization]
+      summary: Change the label branding (admin and dispatcher); only the fields sent change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                companyName: { type: string, maxLength: 30 }
+                includeLogo: { type: boolean }
+                logoDataUrl:
+                  {
+                    type: string,
+                    maxLength: 153600,
+                    description: 'PNG, JPEG or WebP data URL; the three logo fields go together',
+                  }
+                logoZpl100x150: { type: string, description: '^GFA field, at most 184 x 64 dots' }
+                logoZpl100x50: { type: string, description: '^GFA field, at most 160 x 56 dots' }
+      responses:
+        '200': { description: '{branding}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { description: forbidden }
+    delete:
+      tags: [organization]
+      summary: Remove logo and name; labels return to the standard header
+      responses:
+        '200': { description: '{branding}' }
+        '403': { description: forbidden }
   /api/search:
     get:
       tags: [orders]
@@ -1209,6 +1247,12 @@ paths:
             schema: { type: string, enum: [100x150, 100x50], default: 100x150 },
           }
         - { name: lang, in: query, schema: { type: string, enum: [en, pt-BR, es], default: en } }
+        - {
+            name: includeLogo,
+            in: query,
+            schema: { type: boolean },
+            description: Overrides the saved logo preference,
+          }
       responses:
         '200': { description: '{labels}' }
         '400': { $ref: '#/components/responses/Invalid' }
@@ -1225,6 +1269,12 @@ paths:
             schema: { type: string, enum: [100x150, 100x50], default: 100x150 },
           }
         - { name: lang, in: query, schema: { type: string, enum: [en, pt-BR, es], default: en } }
+        - {
+            name: includeLogo,
+            in: query,
+            schema: { type: boolean },
+            description: Overrides the saved logo preference,
+          }
       responses:
         '200': { description: 'text/plain ZPL attachment' }
         '400': { $ref: '#/components/responses/Invalid' }
@@ -1249,6 +1299,7 @@ paths:
                   }
                 size: { type: string, enum: [100x150, 100x50], default: 100x150 }
                 lang: { type: string, enum: [en, pt-BR, es], default: en }
+                includeLogo: { type: boolean, description: Overrides the saved logo preference }
       responses:
         '200': { description: '{labels}' }
         '400': { $ref: '#/components/responses/Invalid' }
@@ -1273,6 +1324,7 @@ paths:
                   }
                 size: { type: string, enum: [100x150, 100x50], default: 100x150 }
                 lang: { type: string, enum: [en, pt-BR, es], default: en }
+                includeLogo: { type: boolean, description: Overrides the saved logo preference }
       responses:
         '200': { description: 'text/plain ZPL attachment' }
         '400': { $ref: '#/components/responses/Invalid' }

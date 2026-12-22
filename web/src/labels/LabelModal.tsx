@@ -6,6 +6,7 @@ import { api, ApiError } from '../lib/api';
 import { readStored, store } from '../lib/prefs';
 import { Button, CopyButton, Field, IconButton, Input, Segmented } from '../ui/base';
 import { Modal, useFeedback } from '../ui/overlay';
+import { LogoSection } from './LogoSection';
 import { LabelPreview } from './Preview';
 import type { Label, LabelSelection, LabelSize } from './types';
 
@@ -16,9 +17,12 @@ const MM = { '100x150': [100, 150], '100x50': [100, 50] } as const;
 /** Preview, download, copy and print of one label or of a batch. */
 export function LabelModal({
   selection,
+  canEdit,
   onClose,
 }: {
   selection: LabelSelection;
+  /** May change the company logo and name. */
+  canEdit: boolean;
   onClose: () => void;
 }) {
   const { t, locale, errorText } = useI18n();
@@ -29,6 +33,7 @@ export function LabelModal({
   const [problem, setProblem] = useState('');
   const [printer, setPrinter] = useState(() => readStored('rotanow.printer') ?? '');
   const [bridge, setBridge] = useState(() => readStored('rotanow.bridge') ?? BRIDGE);
+  const [revision, setRevision] = useState(0);
   const key = JSON.stringify(selection);
 
   useEffect(() => {
@@ -49,7 +54,7 @@ export function LabelModal({
     return () => {
       alive = false;
     };
-  }, [key, size, locale]);
+  }, [key, size, locale, revision]);
 
   const zpl = labels?.map((l) => l.zpl).join('') ?? '';
   const current = labels?.[index];
@@ -151,6 +156,7 @@ export function LabelModal({
             </Button>
             {labels && <CopyButton value={zpl} label={t('label.copy')} />}
           </div>
+          <LogoSection canEdit={canEdit} onChanged={() => setRevision((r) => r + 1)} />
           <form
             className="flex flex-col gap-2 border-t border-line pt-3"
             noValidate

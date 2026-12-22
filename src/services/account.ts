@@ -4,6 +4,7 @@ import {
   alerts,
   businesses,
   chatMessages,
+  companySettings,
   courierTrackPoints,
   couriers,
   deliveryWindows,
@@ -26,6 +27,7 @@ import {
   users,
 } from '../db/schema';
 import { verifyPassword } from '../lib/crypto';
+import { labelBranding } from './branding';
 
 /** Everything the business typed or generated, without any secret or hash. */
 export async function exportAccount(db: AppDb, businessId: string, now: number) {
@@ -103,7 +105,13 @@ export async function exportAccount(db: AppDb, businessId: string, now: number) 
     .from(riskZones)
     .where(eq(riskZones.businessId, businessId))
     .all();
+  const branding = await labelBranding(db, businessId);
   return {
+    labelBranding: {
+      companyName: branding.companyName,
+      includeLogo: branding.includeLogo,
+      logo: branding.logo?.dataUrl ?? null,
+    },
     detours,
     riskZones: riskZoneRows,
     exportedAt: new Date(now).toISOString(),
@@ -156,6 +164,7 @@ export async function deleteAccount(
     db.delete(driverDetours).where(eq(driverDetours.businessId, businessId)),
     db.delete(riskEvents).where(eq(riskEvents.businessId, businessId)),
     db.delete(riskZones).where(eq(riskZones.businessId, businessId)),
+    db.delete(companySettings).where(eq(companySettings.businessId, businessId)),
     db.delete(businesses).where(eq(businesses.id, businessId)),
     // Audit rows are immutable while the business exists, so they go after it.
     db.delete(riskAudit).where(eq(riskAudit.businessId, businessId)),

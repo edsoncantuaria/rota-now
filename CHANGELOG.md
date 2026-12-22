@@ -1,5 +1,11 @@
 # Changelog
 
+## Company logo on shipping labels — 2026-12-22
+
+- Logo and name of the company on both Zebra label sizes, converted in the browser to a 1-bit `^GFA` graphic (migration `0006_company_logo`).
+- Label window: upload, replace, remove and include toggle, with the same dots in preview, print and ZPL.
+- `GET`, `PUT` and `DELETE /api/settings/label-branding`, with strict validation of the graphic.
+
 ## RotaNow Driver: detours, safe route and label scan — 2026-12-22
 
 - One floating button reports a detour in two taps, with the current GPS position, through the offline queue.

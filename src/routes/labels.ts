@@ -9,6 +9,9 @@ import { readBody } from './http';
 const options = z.object({
   size: z.enum(['100x150', '100x50']).default('100x150'),
   lang: z.enum(LABEL_LANGS).default('en'),
+  includeLogo: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')])
+    .optional(),
 });
 
 const batch = options

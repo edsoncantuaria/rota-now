@@ -549,3 +549,20 @@ export const riskSyncState = sqliteTable('risk_sync_state', {
   items: integer('items').notNull().default(0),
   error: text('error').notNull().default(''),
 });
+
+/** Branding of the shipping labels. Graphics are validated `^GFA` fields (src/domain/gfa.ts). */
+export const companySettings = sqliteTable('company_settings', {
+  businessId: text('business_id')
+    .primaryKey()
+    .references(() => businesses.id),
+  companyName: text('company_name').notNull().default(''),
+  includeLogo: integer('include_logo', { mode: 'boolean' }).notNull().default(true),
+  logoDataUrl: text('logo_data_url'),
+  logoZpl100x150: text('logo_zpl_100x150'),
+  logoZpl100x50: text('logo_zpl_100x50'),
+  logoWidthDots100x150: integer('logo_width_dots_100x150'),
+  logoHeightDots100x150: integer('logo_height_dots_100x150'),
+  logoWidthDots100x50: integer('logo_width_dots_100x50'),
+  logoHeightDots100x50: integer('logo_height_dots_100x50'),
+  updatedAt: integer('updated_at').notNull(),
+});

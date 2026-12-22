@@ -10,6 +10,7 @@ import { openSocket } from './live/notify';
 import { accountRoutes } from './routes/account';
 import { alertRoutes } from './routes/alerts';
 import { authRoutes } from './routes/auth';
+import { brandingRoutes } from './routes/branding';
 import { cityRoutes } from './routes/city';
 import { configRoutes } from './routes/config';
 import { courierAppRoutes } from './routes/courier-app';
@@ -61,6 +62,7 @@ app.route('/api/detours', detourRoutes);
 app.route('/api/stores', storeRoutes);
 app.route('/api/team', teamRoutes);
 app.route('/api/settings', settingsRoutes);
+app.route('/api/settings/label-branding', brandingRoutes);
 app.route('/api/search', searchRoutes);
 app.route('/api/chat', chatRoutes);
 app.get('/api/live', (c) => {

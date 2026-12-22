@@ -1,5 +1,6 @@
 import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
+import { gfaPath } from '../lib/zplLogo';
 import type { Label, LabelElement } from './types';
 
 /** Module pattern of Code 128 subset B, the subset the ZPL asks the printer for. */
@@ -43,6 +44,15 @@ function Element({ element }: { element: LabelElement }) {
             ) : null,
           )}
         </g>
+      );
+    case 'graphic':
+      // The very dots of the `^GFA` field, so the screen and the paper print match the thermal one.
+      return (
+        <path
+          data-testid="label-logo"
+          transform={`translate(${element.x} ${element.y})`}
+          d={gfaPath(element.gfa)}
+        />
       );
     case 'qr': {
       const { modules } = QRCode.create(element.value, { errorCorrectionLevel: 'Q' });

@@ -3,6 +3,8 @@
  * the ZPL text and the on-screen preview, so the two cannot drift. Format notes: docs/labels.md.
  */
 
+import { LOGO_BOXES, parseGfa } from '../domain/gfa';
+
 export const LABEL_SIZES = {
   '100x150': { width: 799, height: 1199 },
   '100x50': { width: 799, height: 400 },
@@ -15,7 +17,8 @@ export type LabelElement =
   | { type: 'text'; x: number; y: number; h: number; width: number; text: string }
   | { type: 'line'; x: number; y: number; w: number; thickness: number }
   | { type: 'code128'; x: number; y: number; height: number; module: number; value: string }
-  | { type: 'qr'; x: number; y: number; magnification: number; value: string };
+  | { type: 'qr'; x: number; y: number; magnification: number; value: string }
+  | { type: 'graphic'; x: number; y: number; width: number; height: number; gfa: string };
 
 export interface LabelData {
   number: number;
@@ -25,6 +28,13 @@ export interface LabelData {
   pickup: string;
   note: string;
   dueAt: number;
+}
+
+/** Company branding of the header; absent fields keep the standard layout. */
+export interface LabelBrand {
+  name?: string;
+  /** `^GFA` field already sized for the label. */
+  logo?: string | null;
 }
 
 export interface Label {
@@ -121,11 +131,36 @@ const dueText = (at: number, lang: LabelLang): string =>
 
 const rule = (y: number): LabelElement => ({ type: 'line', x: 30, y, w: 739, thickness: 3 });
 
-function tall(data: LabelData, code: string, lang: LabelLang): LabelElement[] {
+/** The logo, centred vertically in its box; a field that does not validate is left out. */
+function graphic(x: number, y: number, size: LabelSize, gfa: string): LabelElement[] {
+  const parsed = parseGfa(gfa, size);
+  if (!parsed) return [];
+  const free = LOGO_BOXES[size].height - parsed.height;
+  return [{ type: 'graphic', x, y: y + Math.floor(free / 2), ...parsed, gfa }];
+}
+
+function tallHeader(brand: LabelBrand): LabelElement[] {
+  const name = sanitizeZpl(brand.name ?? '') || 'RotaNow';
+  const logo = brand.logo ? graphic(40, 28, '100x150', brand.logo) : [];
+  if (logo.length) return [...logo, ...text(40, 108, 26, name, 420)];
+  return name === 'RotaNow' ? text(40, 46, 44, name, 300) : text(40, 46, 44, name, 420, 2);
+}
+
+function shortBrand(brand: LabelBrand): LabelElement[] {
+  const name = sanitizeZpl(brand.name ?? '') || 'RotaNow';
+  const logo = brand.logo ? graphic(610, 200, '100x50', brand.logo) : [];
+  const lines = name === 'RotaNow' ? 1 : 2;
+  return [
+    ...logo,
+    ...text(610, logo.length ? 266 : 200, 22, name, name === 'RotaNow' ? 160 : 170, lines),
+  ];
+}
+
+function tall(data: LabelData, code: string, lang: LabelLang, brand: LabelBrand): LabelElement[] {
   const w = WORDS[lang];
   const barWidth = code128Width(code, 3);
   return [
-    ...text(40, 46, 44, 'RotaNow', 300),
+    ...tallHeader(brand),
     ...text(470, 34, 96, `R-${data.number}`, 300),
     rule(160),
     ...text(40, 190, 28, w.to, 700),
@@ -154,7 +189,7 @@ function tall(data: LabelData, code: string, lang: LabelLang): LabelElement[] {
   ];
 }
 
-function short(data: LabelData, code: string, lang: LabelLang): LabelElement[] {
+function short(data: LabelData, code: string, lang: LabelLang, brand: LabelBrand): LabelElement[] {
   return [
     ...text(30, 24, 60, `R-${data.number}`, 300),
     ...text(300, 40, 26, `${WORDS[lang].due} ${dueText(data.dueAt, lang)}`, 260),
@@ -163,14 +198,19 @@ function short(data: LabelData, code: string, lang: LabelLang): LabelElement[] {
     { type: 'code128', x: 30, y: 250, height: 100, module: 2, value: code },
     ...text(30, 362, 24, code, 500),
     { type: 'qr', x: 610, y: 30, magnification: 6, value: code },
-    ...text(610, 200, 22, 'RotaNow', 160),
+    ...shortBrand(brand),
   ];
 }
 
-export function buildLabel(data: LabelData, size: LabelSize, lang: LabelLang = 'en'): Label {
+export function buildLabel(
+  data: LabelData,
+  size: LabelSize,
+  lang: LabelLang = 'en',
+  brand: LabelBrand = {},
+): Label {
   const code = labelCode({ number: data.number, id: data.orderId });
   const layout = size === '100x150' ? tall : short;
-  return { code, size, ...LABEL_SIZES[size], elements: layout(data, code, lang) };
+  return { code, size, ...LABEL_SIZES[size], elements: layout(data, code, lang, brand) };
 }
 
 function field(element: LabelElement): string {
@@ -185,6 +225,8 @@ function field(element: LabelElement): string {
       return `${at}^BY${element.module}^BCN,${element.height},N,N,N^FD>:${element.value}^FS`;
     case 'qr':
       return `${at}^BQN,2,${element.magnification}^FDQA,${element.value}^FS`;
+    case 'graphic':
+      return `${at}${element.gfa}^FS`;
   }
 }
 
