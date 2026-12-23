@@ -1,4 +1,4 @@
-import { ListTodo, LocateFixed, Maximize } from 'lucide-react';
+import { ListTodo, LocateFixed, Maximize, Map as MapIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessPanel } from '../command/AccessPanel';
 import { AlertsPanel } from '../command/Alerts';
@@ -90,6 +90,8 @@ export default function Command() {
   const me = useMyLocation();
   const [follow, setFollow] = useState<{ id: string; paused: boolean } | null>(null);
   const [overview, setOverview] = useState(0);
+  /** The default view is the whole state; "Fit" narrows it to the operation. */
+  const [statewide, setStatewide] = useState(true);
   /** Focus: the one driver drawn on the map and listed in the queue. Null shows everyone. */
   const [solo, setSolo] = useState<string | null>(null);
   const now = useNow();
@@ -192,6 +194,12 @@ export default function Command() {
   };
   const fitView = () => {
     setFocus(null);
+    setStatewide(false);
+    setOverview((v) => v + 1);
+  };
+  const stateView = () => {
+    setFocus(null);
+    setStatewide(true);
     setOverview((v) => v + 1);
   };
   // Clearing the focus leaves a follow running; the camera stays on the followed driver.
@@ -301,6 +309,7 @@ export default function Command() {
         selectedCourier,
         soloCourier,
         routes: op.courierRoutes,
+        statewide,
       }),
     [
       data === null,
@@ -419,6 +428,16 @@ export default function Command() {
             >
               <Maximize size={16} />
               <span className="hidden sm:inline">{t('location.fit')}</span>
+            </Button>
+          )}
+          {(!follow || follow.paused) && !planning && (
+            <Button
+              className="sheet !bg-sheet max-md:!min-h-11"
+              aria-label={t('location.state')}
+              onClick={stateView}
+            >
+              <MapIcon size={16} />
+              <span className="hidden sm:inline">{t('location.state')}</span>
             </Button>
           )}
           <Button

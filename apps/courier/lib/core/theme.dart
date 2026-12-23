@@ -197,6 +197,19 @@ abstract final class AppText {
   );
 }
 
+/// Spacing scale: every gap and padding comes from here.
+abstract final class AppSpace {
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
+  static const double xxl = 32;
+
+  /// Smallest side of anything the driver taps.
+  static const double touch = 48;
+}
+
 abstract final class AppMotion {
   static bool reduced(BuildContext context) {
     final media = MediaQuery.maybeOf(context);
@@ -206,6 +219,36 @@ abstract final class AppMotion {
 
   static Duration scaled(BuildContext context, Duration base) =>
       reduced(context) ? Duration.zero : base;
+
+  /// Feedback to a touch.
+  static const quick = Duration(milliseconds: 160);
+
+  /// Screens, steps and sheets coming in.
+  static const enter = Duration(milliseconds: 280);
+}
+
+/// Screens slide in a short step and fade; reduced motion swaps them at once.
+class _PageMotion extends PageTransitionsBuilder {
+  const _PageMotion();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (AppMotion.reduced(context)) return child;
+    final curve = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: curve,
+      child: SlideTransition(
+        position: Tween(begin: const Offset(0.06, 0), end: Offset.zero).animate(curve),
+        child: child,
+      ),
+    );
+  }
 }
 
 ThemeData buildAppTheme({required bool dark}) {
@@ -226,6 +269,14 @@ ThemeData buildAppTheme({required bool dark}) {
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
     extensions: [p],
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: _PageMotion(),
+        TargetPlatform.iOS: _PageMotion(),
+        TargetPlatform.linux: _PageMotion(),
+      },
+    ),
+    materialTapTargetSize: MaterialTapTargetSize.padded,
     colorScheme: ColorScheme(
       brightness: brightness,
       primary: p.route,
@@ -333,7 +384,12 @@ ThemeData buildAppTheme({required bool dark}) {
         fontWeight: FontWeight.w700,
         color: p.ink,
       ),
-      contentTextStyle: TextStyle(fontFamily: AppText.body, fontSize: 14, color: p.soft, height: 1.45),
+      contentTextStyle: TextStyle(
+        fontFamily: AppText.body,
+        fontSize: 14,
+        color: p.soft,
+        height: 1.45,
+      ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: p.sheet,
@@ -343,6 +399,21 @@ ThemeData buildAppTheme({required bool dark}) {
       shape: RoundedRectangleBorder(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(AppText.radiusPanel)),
         side: BorderSide(color: p.line, width: AppText.hairline),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        shape: shape,
+        side: BorderSide(color: p.line, width: AppText.hairline),
+        minimumSize: const Size(AppSpace.touch, AppSpace.touch),
+        selectedBackgroundColor: p.ink,
+        selectedForegroundColor: p.paper,
+        foregroundColor: p.ink,
+        textStyle: const TextStyle(
+          fontFamily: AppText.body,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -364,7 +435,7 @@ ThemeData buildAppTheme({required bool dark}) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: p.ink,
-        minimumSize: const Size(48, 46),
+        minimumSize: const Size(48, AppSpace.touch),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         side: BorderSide(color: p.line, width: AppText.hairline),
         shape: shape,
@@ -378,7 +449,7 @@ ThemeData buildAppTheme({required bool dark}) {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: p.select,
-        minimumSize: const Size(40, 40),
+        minimumSize: const Size(AppSpace.touch, AppSpace.touch),
         shape: shape,
         textStyle: const TextStyle(
           fontFamily: AppText.body,
@@ -390,7 +461,7 @@ ThemeData buildAppTheme({required bool dark}) {
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         foregroundColor: p.ink,
-        minimumSize: const Size(40, 40),
+        minimumSize: const Size(AppSpace.touch, AppSpace.touch),
         shape: shape,
       ),
     ),
@@ -471,7 +542,11 @@ ThemeData buildAppTheme({required bool dark}) {
       unselectedItemColor: p.soft,
       type: BottomNavigationBarType.fixed,
       elevation: 0,
-      selectedLabelStyle: const TextStyle(fontFamily: AppText.body, fontSize: 11, fontWeight: FontWeight.w600),
+      selectedLabelStyle: const TextStyle(
+        fontFamily: AppText.body,
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+      ),
       unselectedLabelStyle: const TextStyle(fontFamily: AppText.body, fontSize: 11),
     ),
     navigationBarTheme: NavigationBarThemeData(

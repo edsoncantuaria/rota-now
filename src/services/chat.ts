@@ -1,7 +1,15 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import type { AppDb } from '../db/client';
-import { chatMessages, couriers, orders } from '../db/schema';
+import { chatMessages, couriers, orderEvents, orders } from '../db/schema';
 import { newId } from '../lib/crypto';
+import { parseAudioDataUrl, type AudioType } from '../lib/audio';
+import { base64ToBytes } from '../lib/photo';
+import { DAY } from '../lib/time';
+
+/** Conversations keep a sliding window: older messages are never returned and get deleted. */
+export const CHAT_RETENTION_MS = 7 * DAY;
+
+export const chatCutoff = (now: number): number => now - CHAT_RETENTION_MS;
 
 export interface ChatThread {
   businessId: string;
@@ -18,18 +26,87 @@ export interface ChatMessageDto {
   body: string;
   at: number;
   readAt: number | null;
+  kind: 'text' | 'audio';
+  durationMs: number | null;
+  audioType: string | null;
 }
 
-const toDto = (row: typeof chatMessages.$inferSelect): ChatMessageDto => ({
-  id: row.id,
-  orderId: row.orderId,
-  courierId: row.courierId,
+export type ChatContent =
+  | { kind: 'text'; body: string }
+  | { kind: 'audio'; data: string; type: AudioType; durationMs: number };
+
+/** Turns a validated request into what gets stored, or says why the recording is refused. */
+export function chatContent(input: {
+  body?: string;
+  audio?: string;
+  durationMs?: number;
+}): ChatContent | { error: 'invalid_audio' | 'audio_too_large' } {
+  if (input.audio === undefined) return { kind: 'text', body: input.body ?? '' };
+  const parsed = parseAudioDataUrl(input.audio);
+  if (!parsed.ok) return { error: parsed.error };
+  return { kind: 'audio', data: parsed.data, type: parsed.type, durationMs: input.durationMs ?? 0 };
+}
+
+/** Line kept on the order timeline. */
+export const chatEventDetail = (sender: 'dispatch' | 'courier', content: ChatContent): string =>
+  `${sender}: ${content.kind === 'text' ? content.body : 'audio'}`.slice(0, 200);
+
+/** The audio bytes are left out of listings; they are downloaded one by one. */
+const columns = {
+  id: chatMessages.id,
+  orderId: chatMessages.orderId,
+  courierId: chatMessages.courierId,
+  sender: chatMessages.sender,
+  senderUserId: chatMessages.senderUserId,
+  body: chatMessages.body,
+  at: chatMessages.at,
+  readAt: chatMessages.readAt,
+  kind: chatMessages.kind,
+  durationMs: chatMessages.durationMs,
+  audioType: chatMessages.audioType,
+};
+
+type Row = Pick<typeof chatMessages.$inferSelect, keyof typeof columns>;
+
+const toDto = (row: Row): ChatMessageDto => ({
+  ...row,
   sender: row.sender === 'courier' ? 'courier' : 'dispatch',
-  senderUserId: row.senderUserId,
-  body: row.body,
-  at: row.at,
-  readAt: row.readAt,
+  kind: row.kind === 'audio' ? 'audio' : 'text',
 });
+
+const inThread = (thread: ChatThread, now: number) =>
+  and(
+    eq(chatMessages.businessId, thread.businessId),
+    eq(chatMessages.courierId, thread.courierId),
+    thread.orderId === null
+      ? isNull(chatMessages.orderId)
+      : eq(chatMessages.orderId, thread.orderId),
+    gte(chatMessages.at, chatCutoff(now)),
+  );
+
+/**
+ * Deletes messages past the window, their recordings with them, and blanks the copy of their text
+ * on order timelines. Runs on the daily purge and whenever a conversation is read or written.
+ */
+export function expiredChat(db: AppDb, now: number) {
+  return [
+    db.delete(chatMessages).where(lt(chatMessages.at, chatCutoff(now))),
+    db
+      .update(orderEvents)
+      .set({ detail: '' })
+      .where(
+        and(
+          eq(orderEvents.type, 'chat'),
+          lt(orderEvents.at, chatCutoff(now)),
+          ne(orderEvents.detail, ''),
+        ),
+      ),
+  ] as const;
+}
+
+export async function expireChat(db: AppDb, now: number): Promise<void> {
+  await db.batch([...expiredChat(db, now)]);
+}
 
 export async function resolveOrderThread(
   db: AppDb,
@@ -49,20 +126,14 @@ export async function resolveOrderThread(
 export async function listMessages(
   db: AppDb,
   thread: ChatThread,
-  limit = 200,
+  now: number,
+  limit = 500,
 ): Promise<ChatMessageDto[]> {
+  await expireChat(db, now);
   const rows = await db
-    .select()
+    .select(columns)
     .from(chatMessages)
-    .where(
-      and(
-        eq(chatMessages.businessId, thread.businessId),
-        eq(chatMessages.courierId, thread.courierId),
-        thread.orderId === null
-          ? isNull(chatMessages.orderId)
-          : eq(chatMessages.orderId, thread.orderId),
-      ),
-    )
+    .where(inThread(thread, now))
     .orderBy(asc(chatMessages.at))
     .limit(limit)
     .all();
@@ -72,10 +143,12 @@ export async function listMessages(
 export async function sendMessage(
   db: AppDb,
   thread: ChatThread,
-  message: { sender: 'dispatch' | 'courier'; senderUserId?: string | null; body: string },
+  message: { sender: 'dispatch' | 'courier'; senderUserId?: string | null; content: ChatContent },
   now: number,
 ): Promise<ChatMessageDto> {
+  await expireChat(db, now);
   const id = newId();
+  const { content } = message;
   await db.insert(chatMessages).values({
     id,
     businessId: thread.businessId,
@@ -83,13 +156,50 @@ export async function sendMessage(
     courierId: thread.courierId,
     sender: message.sender,
     senderUserId: message.senderUserId ?? null,
-    body: message.body,
+    body: content.kind === 'text' ? content.body : '',
     at: now,
     readAt: null,
+    kind: content.kind,
+    audioData: content.kind === 'audio' ? content.data : null,
+    audioType: content.kind === 'audio' ? content.type : null,
+    durationMs: content.kind === 'audio' ? content.durationMs : null,
   });
-  const row = await db.select().from(chatMessages).where(eq(chatMessages.id, id)).get();
+  const row = await db.select(columns).from(chatMessages).where(eq(chatMessages.id, id)).get();
   if (!row) throw new Error('chat message vanished after insert');
   return toDto(row);
+}
+
+/**
+ * The recording of one message, only for who takes part in the conversation: the company, and for
+ * the driver app only that driver's own messages.
+ */
+export async function messageAudio(
+  db: AppDb,
+  who: { businessId: string; courierId?: string },
+  messageId: string,
+  now: number,
+): Promise<Response | null> {
+  const row = await db
+    .select({ data: chatMessages.audioData, type: chatMessages.audioType })
+    .from(chatMessages)
+    .where(
+      and(
+        eq(chatMessages.id, messageId),
+        eq(chatMessages.businessId, who.businessId),
+        who.courierId ? eq(chatMessages.courierId, who.courierId) : undefined,
+        inArray(chatMessages.kind, ['audio']),
+        gte(chatMessages.at, chatCutoff(now)),
+      ),
+    )
+    .get();
+  if (!row?.data || !row.type) return null;
+  return new Response(base64ToBytes(row.data), {
+    headers: {
+      'content-type': row.type,
+      'cache-control': 'private, max-age=3600',
+      'x-content-type-options': 'nosniff',
+    },
+  });
 }
 
 /** Marks the other side's messages as read; returns how many changed. */
@@ -103,17 +213,7 @@ export async function markRead(
   const updated = await db
     .update(chatMessages)
     .set({ readAt: now })
-    .where(
-      and(
-        eq(chatMessages.businessId, thread.businessId),
-        eq(chatMessages.courierId, thread.courierId),
-        thread.orderId === null
-          ? isNull(chatMessages.orderId)
-          : eq(chatMessages.orderId, thread.orderId),
-        eq(chatMessages.sender, other),
-        isNull(chatMessages.readAt),
-      ),
-    )
+    .where(and(inThread(thread, now), eq(chatMessages.sender, other), isNull(chatMessages.readAt)))
     .returning({ id: chatMessages.id })
     .all();
   return updated.length;
@@ -123,22 +223,13 @@ export async function unreadCount(
   db: AppDb,
   thread: ChatThread,
   reader: 'dispatch' | 'courier',
+  now: number,
 ): Promise<number> {
   const other = reader === 'dispatch' ? 'courier' : 'dispatch';
   const row = await db
     .select({ n: sql<number>`count(*)` })
     .from(chatMessages)
-    .where(
-      and(
-        eq(chatMessages.businessId, thread.businessId),
-        eq(chatMessages.courierId, thread.courierId),
-        thread.orderId === null
-          ? isNull(chatMessages.orderId)
-          : eq(chatMessages.orderId, thread.orderId),
-        eq(chatMessages.sender, other),
-        isNull(chatMessages.readAt),
-      ),
-    )
+    .where(and(inThread(thread, now), eq(chatMessages.sender, other), isNull(chatMessages.readAt)))
     .get();
   return row?.n ?? 0;
 }
@@ -166,7 +257,7 @@ export async function courierExists(db: AppDb, businessId: string, courierId: st
     .get());
 }
 
-export async function unreadOverview(db: AppDb, businessId: string) {
+export async function unreadOverview(db: AppDb, businessId: string, now: number) {
   const rows = await db
     .select({
       courierId: chatMessages.courierId,
@@ -179,6 +270,7 @@ export async function unreadOverview(db: AppDb, businessId: string) {
         eq(chatMessages.businessId, businessId),
         eq(chatMessages.sender, 'courier'),
         isNull(chatMessages.readAt),
+        gte(chatMessages.at, chatCutoff(now)),
       ),
     )
     .groupBy(chatMessages.courierId, chatMessages.orderId)

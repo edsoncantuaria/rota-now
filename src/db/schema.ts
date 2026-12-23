@@ -226,7 +226,11 @@ export const orderEvents = sqliteTable(
     courierId: text('courier_id'),
     detail: text('detail').notNull().default(''),
   },
-  (t) => [index('order_events_order_idx').on(t.orderId, t.at)],
+  (t) => [
+    index('order_events_order_idx').on(t.orderId, t.at),
+    index('order_events_courier_idx').on(t.courierId, t.at),
+    index('order_events_type_idx').on(t.type, t.at),
+  ],
 );
 
 export const positions = sqliteTable(
@@ -349,10 +353,17 @@ export const chatMessages = sqliteTable(
     body: text('body').notNull(),
     at: integer('at').notNull(),
     readAt: integer('read_at'),
+    /** text | audio; a voice message keeps an empty body. */
+    kind: text('kind').notNull().default('text'),
+    /** Base64 bytes, type sniffed at upload (src/lib/audio.ts). */
+    audioData: text('audio_data'),
+    audioType: text('audio_type'),
+    durationMs: integer('duration_ms'),
   },
   (t) => [
     index('chat_messages_order_idx').on(t.orderId, t.at),
     index('chat_messages_courier_idx').on(t.businessId, t.courierId, t.at),
+    index('chat_messages_at_idx').on(t.at),
   ],
 );
 
@@ -585,6 +596,21 @@ export const riskSyncState = sqliteTable('risk_sync_state', {
   lastOkAt: integer('last_ok_at'),
   items: integer('items').notNull().default(0),
   error: text('error').notNull().default(''),
+  /** JSON report of the last run: states read, page cap, rate limit. */
+  meta: text('meta').notNull().default('{}'),
+});
+
+/** Recent mentions found on the web, per area, so the paid search is not repeated. */
+export const riskBuzzCache = sqliteTable('risk_buzz_cache', {
+  key: text('key').primaryKey(),
+  payload: text('payload').notNull(),
+  checkedAt: integer('checked_at').notNull(),
+});
+
+/** Money spent on the paid search per Brasília day, in millionths of a dollar. */
+export const riskBuzzSpend = sqliteTable('risk_buzz_spend', {
+  day: text('day').primaryKey(),
+  microUsd: integer('micro_usd').notNull().default(0),
 });
 
 /** Branding of the shipping labels. Graphics are validated `^GFA` fields (src/domain/gfa.ts). */

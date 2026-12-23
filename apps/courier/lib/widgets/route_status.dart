@@ -50,7 +50,6 @@ class RouteStatus extends StatelessWidget {
       if (result.warnings.any((w) => w.startsWith('engine_failed_')))
         t('risk.info.fallback'),
       if (has('traffic_provider_unsupported')) t('risk.info.provider'),
-      t('risk.disclaimer'),
       if (result.engine.isNotEmpty)
         t('risk.info.engine', {'engine': result.engine}),
     ];

@@ -35,6 +35,8 @@ test('focuses one driver, switches the focus and returns to everyone', async ({ 
   const clean = watch(page);
   const { anaOrder, betoOrder } = await twoDrivers(page);
   await openBoard(page);
+  // The board opens on the whole state, where nearby stops share one marker.
+  await page.getByRole('button', { name: 'Fit view' }).click();
   const stopOf = (order: TestOrder) =>
     page.locator(`[data-testid="map-stop"][aria-label*="${order.label}"]`);
   await expect(stopOf(betoOrder).first()).toBeVisible();

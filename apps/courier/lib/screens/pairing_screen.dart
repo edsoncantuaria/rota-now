@@ -7,6 +7,7 @@ import '../core/i18n.dart';
 import '../core/theme.dart';
 import '../state/courier_controller.dart';
 import '../widgets/common.dart';
+import '../widgets/truck_loader.dart';
 
 class PairingScreen extends StatefulWidget {
   const PairingScreen({super.key, this.adding = false});
@@ -171,16 +172,12 @@ class _PairingScreenState extends State<PairingScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Eyebrow(t('pair.eyebrow')),
-                            Text(
-                              t('appName'),
-                              style: AppText.displayStyle(context, size: 22),
-                            ),
+                            Text(t('appName'), style: AppText.displayStyle(context, size: 22)),
                           ],
                         ),
                       ),
                       const SettingsButtons(compact: true),
-                      if (widget.adding)
-                        const CloseButton(key: Key('closePairing')),
+                      if (widget.adding) const CloseButton(key: Key('closePairing')),
                     ],
                   ),
                 ),
@@ -191,7 +188,7 @@ class _PairingScreenState extends State<PairingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Container(
-                          height: 172,
+                          height: 148,
                           decoration: BoxDecoration(
                             color: palette.sheet,
                             borderRadius: BorderRadius.circular(AppText.radius),
@@ -209,9 +206,7 @@ class _PairingScreenState extends State<PairingScreen> {
                                 onPressed: _resumeScan,
                                 icon: const Icon(Icons.qr_code_scanner, size: 18),
                                 label: Text(t('pair.scanHint')),
-                                style: OutlinedButton.styleFrom(
-                                  alignment: Alignment.centerLeft,
-                                ),
+                                style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
                               ),
                             ),
                           ],
@@ -261,11 +256,7 @@ class _PairingScreenState extends State<PairingScreen> {
                               key: const Key('validateCode'),
                               onPressed: controller.pairingBusy ? null : _validate,
                               child: controller.pairingBusy
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
+                                  ? const TruckLoader.inline()
                                   : Text(t('pair.validate')),
                             ),
                           ],
@@ -280,9 +271,7 @@ class _PairingScreenState extends State<PairingScreen> {
                               'business': info.business,
                               'name': info.courierName,
                             }),
-                            message: t('pair.expiresAt', {
-                              'time': formatDateTime(info.expiresAt),
-                            }),
+                            message: t('pair.expiresAt', {'time': formatDateTime(info.expiresAt)}),
                           ),
                         ],
                         const SizedBox(height: 10),
@@ -345,8 +334,16 @@ class _PairingScreenState extends State<PairingScreen> {
                               const SizedBox(height: 8),
                               for (final entry in [
                                 (Icons.route_outlined, 'pair.consent1Title', 'pair.consent1Body'),
-                                (Icons.visibility_outlined, 'pair.consent2Title', 'pair.consent2Body'),
-                                (Icons.pause_circle_outline, 'pair.consent3Title', 'pair.consent3Body'),
+                                (
+                                  Icons.visibility_outlined,
+                                  'pair.consent2Title',
+                                  'pair.consent2Body',
+                                ),
+                                (
+                                  Icons.pause_circle_outline,
+                                  'pair.consent3Title',
+                                  'pair.consent3Body',
+                                ),
                               ]) ...[
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -354,8 +351,8 @@ class _PairingScreenState extends State<PairingScreen> {
                                     Icon(entry.$1, size: 18, color: palette.route),
                                     const SizedBox(width: 8),
                                     Expanded(
-                                      child: RichText(
-                                        text: TextSpan(
+                                      child: Text.rich(
+                                        TextSpan(
                                           style: AppText.bodyStyle(context, size: 13),
                                           children: [
                                             TextSpan(
@@ -390,54 +387,65 @@ class _PairingScreenState extends State<PairingScreen> {
                                 }),
                                 title: Text(
                                   t('pair.consentCheck'),
-                                  style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w500),
+                                  style: AppText.bodyStyle(
+                                    context,
+                                    size: 13,
+                                    weight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        if (errorKey != null) ...[
-                          const SizedBox(height: 10),
-                          NoticeCard(
-                            key: const Key('pairError'),
-                            tone: NoticeTone.danger,
-                            message: switch (errorKey) {
-                              'consent_required' => t('pair.consentRequired'),
-                              'invalid_server' => t('pair.serverInvalid'),
-                              'pair.needCode' => t('pair.needCode'),
-                              'pair.consentRequired' => t('pair.consentRequired'),
-                              _ => t.errorText(errorKey),
-                            },
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-                        SizedBox(
-                          height: 50,
-                          child: FilledButton(
-                            key: const Key('pairButton'),
-                            onPressed: ready ? _enroll : null,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (controller.pairingEnrolling) ...[
-                                  const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                                Text(
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (errorKey != null) ...[
+                        const SizedBox(height: 10),
+                        NoticeCard(
+                          key: const Key('pairError'),
+                          tone: NoticeTone.danger,
+                          message: switch (errorKey) {
+                            'consent_required' => t('pair.consentRequired'),
+                            'invalid_server' => t('pair.serverInvalid'),
+                            'pair.needCode' => t('pair.needCode'),
+                            'pair.consentRequired' => t('pair.consentRequired'),
+                            _ => t.errorText(errorKey),
+                          },
+                        ),
+                      ],
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 52),
+                        child: FilledButton(
+                          key: const Key('pairButton'),
+                          onPressed: ready ? _enroll : null,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (controller.pairingEnrolling) ...[
+                                const TruckLoader.inline(),
+                                const SizedBox(width: 8),
+                              ],
+                              Flexible(
+                                child: Text(
                                   controller.pairingEnrolling
                                       ? t('pair.enrolling')
                                       : t('pair.enroll'),
+                                  textAlign: TextAlign.center,
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -502,17 +510,20 @@ class _PairingScreenState extends State<PairingScreen> {
     return Container(
       color: palette.wash,
       padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.qr_code_scanner, size: 30, color: palette.soft),
-          const SizedBox(height: 8),
-          Text(
-            text,
-            style: AppText.bodyStyle(context, size: 12.5, color: palette.soft),
-            textAlign: TextAlign.center,
-          ),
-        ],
+      alignment: Alignment.center,
+      // With very large text the explanation scrolls inside the frame.
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            Icon(Icons.qr_code_scanner, size: 30, color: palette.soft),
+            const SizedBox(height: 8),
+            Text(
+              text,
+              style: AppText.bodyStyle(context, size: 13, color: palette.soft),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -2,7 +2,7 @@ import { PencilLine, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
-import { formatClock } from '../lib/format';
+import { formatClock, formatDateTime } from '../lib/format';
 import type { LatLng } from '../lib/types';
 import { Button, Field, IconButton, Input, Segmented } from '../ui/base';
 import { InfoTip } from '../ui/InfoTip';
@@ -237,12 +237,20 @@ export function RiskPanel({
 
       {sources && (
         <Section title={t('risk.sources')}>
+          <p className="mb-1.5 text-xs text-soft" data-testid="source-reach">
+            {t('risk.sourceReach')}
+          </p>
           <ul className="text-[13px]">
             {sources.providers.map((p) => (
               <li key={p.id} className="flex justify-between gap-2 py-0.5">
                 <span>
                   {sourceText(p.id, t)}{' '}
                   <span className="text-soft">· {[p.uf].flat().join(', ')}</span>
+                  {p.enabled && p.lastSyncAt && (
+                    <span className="block text-xs text-soft">
+                      {t('risk.live.lastSync', { time: formatDateTime(p.lastSyncAt, locale) })}
+                    </span>
+                  )}
                 </span>
                 <span className="flex items-center gap-1 text-right text-soft">
                   {!p.enabled && admin && p.reason === 'missing_credentials' && (

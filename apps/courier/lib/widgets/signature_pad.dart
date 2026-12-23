@@ -143,9 +143,10 @@ class _SignaturePadState extends State<SignaturePad> {
             gestures: {
               if (widget.enabled)
                 EagerGestureRecognizer:
-                    GestureRecognizerFactoryWithHandlers<
-                      EagerGestureRecognizer
-                    >(EagerGestureRecognizer.new, (_) {}),
+                    GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+                      EagerGestureRecognizer.new,
+                      (_) {},
+                    ),
             },
             child: Listener(
               onPointerDown: _start,
@@ -159,10 +160,7 @@ class _SignaturePadState extends State<SignaturePad> {
                   // Paper stays white in both themes, matching the exported image.
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(AppText.radius),
-                  border: Border.all(
-                    color: palette.line,
-                    width: AppText.hairline,
-                  ),
+                  border: Border.all(color: palette.line, width: AppText.hairline),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: AnimatedBuilder(
@@ -176,8 +174,7 @@ class _SignaturePadState extends State<SignaturePad> {
                           color: const Color(0xFF11161C),
                         ),
                       ),
-                      if (widget.controller.isEmpty &&
-                          widget.placeholder.isNotEmpty)
+                      if (widget.controller.isEmpty && widget.placeholder.isNotEmpty)
                         Center(
                           child: Text(
                             widget.placeholder,
@@ -200,6 +197,28 @@ class _SignaturePadState extends State<SignaturePad> {
   }
 }
 
+/// The collected signature, read only.
+class SignaturePreview extends StatelessWidget {
+  const SignaturePreview({super.key, required this.controller, this.height = 96});
+
+  final SignatureController controller;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: height,
+    width: double.infinity,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(AppText.radius),
+      border: Border.all(color: context.palette.line),
+    ),
+    child: CustomPaint(
+      painter: _SignaturePainter(strokes: controller.strokes, color: AppPalette.light.ink),
+    ),
+  );
+}
+
 class _SignaturePainter extends CustomPainter {
   const _SignaturePainter({required this.strokes, required this.color});
 
@@ -218,10 +237,7 @@ class _SignaturePainter extends CustomPainter {
     for (final stroke in strokes) {
       if (stroke.isEmpty) continue;
       if (stroke.length == 1) {
-        final point = Offset(
-          stroke.first.dx * size.width,
-          stroke.first.dy * size.height,
-        );
+        final point = Offset(stroke.first.dx * size.width, stroke.first.dy * size.height);
         canvas.drawCircle(
           point,
           1.6,
@@ -240,12 +256,7 @@ class _SignaturePainter extends CustomPainter {
           (previous.dx + current.dx) / 2 * size.width,
           (previous.dy + current.dy) / 2 * size.height,
         );
-        path.quadraticBezierTo(
-          previous.dx * size.width,
-          previous.dy * size.height,
-          mid.dx,
-          mid.dy,
-        );
+        path.quadraticBezierTo(previous.dx * size.width, previous.dy * size.height, mid.dx, mid.dy);
       }
       final last = stroke.last;
       path.lineTo(last.dx * size.width, last.dy * size.height);

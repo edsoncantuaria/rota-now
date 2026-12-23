@@ -15,6 +15,7 @@ import '../models/address.dart';
 import '../models/models.dart';
 import '../models/planner_models.dart';
 import 'common.dart';
+import 'truck_loader.dart';
 
 const _suggestDelay = Duration(milliseconds: 600);
 
@@ -36,7 +37,10 @@ class _CepMask extends TextInputFormatter {
     var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
     if (digits.length > 8) digits = digits.substring(0, 8);
     final text = maskCep(digits);
-    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 }
 
@@ -245,9 +249,11 @@ class _AddressEditorState extends State<AddressEditor> {
 
   Future<void> _suggest() async {
     final parts = _place.parts;
-    final query = [parts.street, parts.houseNumber, parts.city]
-        .where((part) => part.trim().isNotEmpty)
-        .join(', ');
+    final query = [
+      parts.street,
+      parts.houseNumber,
+      parts.city,
+    ].where((part) => part.trim().isNotEmpty).join(', ');
     await _search(query, suggest: true);
   }
 
@@ -302,7 +308,7 @@ class _AddressEditorState extends State<AddressEditor> {
     padding: const EdgeInsets.only(top: 4),
     child: Row(
       children: [
-        const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2)),
+        const TruckLoader.inline(),
         const SizedBox(width: 6),
         Flexible(child: Text(text, style: style)),
       ],
@@ -411,11 +417,7 @@ class _AddressEditorState extends State<AddressEditor> {
                 Text('${t('address.reference')}: ${_place.parts.reference}', style: small),
               Text(t(_place.fromMap ? 'address.markedOnMap' : 'address.located'), style: small),
               if (_place.approximate)
-                Text(
-                  t('planner.approximate'),
-                  key: Key('approximate-${widget.id}'),
-                  style: small,
-                ),
+                Text(t('planner.approximate'), key: Key('approximate-${widget.id}'), style: small),
             ],
           ),
         ),
@@ -428,11 +430,7 @@ class _AddressEditorState extends State<AddressEditor> {
     final t = AppStrings.of(context);
     final palette = context.palette;
     final small = AppText.bodyStyle(context, size: 11.5, color: palette.soft);
-    final ways = [
-      'type',
-      if (widget.showMapPick) 'map',
-      if (widget.showLocation) 'mine',
-    ];
+    final ways = ['type', if (widget.showMapPick) 'map', if (widget.showLocation) 'mine'];
     final results = _results;
     const gap = SizedBox(height: 8);
     return Column(

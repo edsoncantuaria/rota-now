@@ -1,7 +1,8 @@
 /*
  * The public data shipped with the product: a reduced, simplified cut of Data.Rio favela limits
- * and ISP-RJ district statistics, built by scripts/risk/build-seed.ts (sources, licenses and
- * collection date are inside the file). Loaded once per database; the scheduled sync refreshes it.
+ * of the capital and ISP-RJ statistics of every police district of the state, built by
+ * scripts/risk/build-seed.ts (sources, licenses and collection date are inside the file). Loaded
+ * once per database and again when the shipped cut changes; the scheduled sync refreshes it.
  */
 import { eq } from 'drizzle-orm';
 import type { AppDb } from '../db/client';
@@ -22,6 +23,11 @@ export interface Baseline {
   periodTo: string;
   districts: {
     cisp: number;
+    /** IBGE code of the district's municipality, the first one when it serves several. */
+    municipality: string;
+    municipalityName: string;
+    /** IBGE codes of every municipality the district serves. */
+    covers: string[];
     areaKm2: number;
     score: number;
     counts: Record<string, number>;
@@ -38,19 +44,28 @@ export interface Baseline {
 
 export const baseline = snapshot as unknown as Baseline;
 
+/** The favela limits are published by the city of Rio only. */
+const CITY_CODE = '3304557';
+
+/** Changes whenever the shipped cut does, so a database that holds an older one loads the new. */
+const VERSION = JSON.stringify({
+  version: `${baseline.collectedAt}:${baseline.districts.length}:${baseline.favelas.length}`,
+});
+
 export type BaselineEnv = Pick<Env, 'RISK_BASELINE' | 'RISK_STRUCTURAL_FAVELA'>;
 
 export function baselineZones(env: { RISK_STRUCTURAL_FAVELA?: string }): UpsertZone[] {
   const districtScore = new Map(baseline.districts.map((d) => [d.cisp, d.score]));
   const structural = structuralFavela(env);
-  const shared = { businessId: null, uf: 'RJ', ibgeMunicipio: '3304557' };
+  const shared = { businessId: null, uf: 'RJ' };
   return [
     ...baseline.districts.map((d) => ({
       ...shared,
+      ibgeMunicipio: d.municipality,
       externalRef: String(d.cisp),
       provider: 'isp',
       kind: 'cisp' as const,
-      name: `CISP ${d.cisp}`,
+      name: `CISP ${d.cisp} · ${d.municipalityName}`,
       geometry: d.geometry as MultiPolygon,
       structural: 0,
       historical: d.score,
@@ -64,6 +79,7 @@ export function baselineZones(env: { RISK_STRUCTURAL_FAVELA?: string }): UpsertZ
     })),
     ...baseline.favelas.map((f) => ({
       ...shared,
+      ibgeMunicipio: CITY_CODE,
       externalRef: f.code,
       provider: 'datario',
       kind: 'favela' as const,
@@ -76,22 +92,23 @@ export function baselineZones(env: { RISK_STRUCTURAL_FAVELA?: string }): UpsertZ
   ];
 }
 
-/** Loads the snapshot into an empty database. Safe to call on every risk request. */
+/** Loads the snapshot, once per version. Safe to call on every risk request. */
 export async function ensureBaseline(db: AppDb, env: BaselineEnv, now: number): Promise<void> {
   if (env.RISK_BASELINE === 'off') return;
   const done = await db
-    .select({ provider: riskSyncState.provider })
+    .select({ meta: riskSyncState.meta })
     .from(riskSyncState)
     .where(eq(riskSyncState.provider, BASELINE_ID))
     .get();
-  if (done) return;
+  if (done?.meta === VERSION) return;
   const zones = baselineZones(env);
   await runBatched(
     db,
     zones.map((zone) => zoneStatement(db, zone, now)),
   );
+  const row = { lastAttemptAt: now, lastOkAt: now, items: zones.length, meta: VERSION };
   await db
     .insert(riskSyncState)
-    .values({ provider: BASELINE_ID, lastAttemptAt: now, lastOkAt: now, items: zones.length })
-    .onConflictDoNothing();
+    .values({ provider: BASELINE_ID, ...row })
+    .onConflictDoUpdate({ target: riskSyncState.provider, set: row });
 }

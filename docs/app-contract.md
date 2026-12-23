@@ -182,3 +182,11 @@ optional fields `cep`, `street`, `houseNumber`, `complement`, `district`, `city`
 - `GET /api/courier/cep?cep=21745680` → `{cep, street, district, city, uf}`; `404 cep_not_found`,
   `502 cep_unavailable`; 60 requests per minute.
 - `GET /api/courier/geocode/reverse?lat=&lng=` → `{results}`; 30 requests per minute.
+
+## Chat by day, voice messages and history
+
+- Chat keeps a sliding window of 7 days. Listings, unread counts and recordings older than that are never returned; they are deleted by the daily purge and whenever a conversation is read or written, together with their audio and the copy of their text on the order timeline.
+- `POST /api/courier/messages` and `POST /api/courier/orders/{id}/messages` take `{body}` or `{audio, durationMs}`. `audio` is a data URL (`audio/mp4`, `audio/aac`, `audio/webm` or `audio/ogg`), at most 1 MB and 181 s. The bytes decide the type. Errors: `invalid_audio` (415), `audio_too_large` (413).
+- Listed messages carry `kind` (`text` or `audio`), `durationMs` and `audioType`. `GET /api/courier/messages/{messageId}/audio` returns the bytes to the driver of that conversation; `GET /api/chat/messages/{id}/audio` to the company.
+- `POST /api/courier/orders/{id}/pickup` accepts `offSite` with `distanceM`, or `locationUnavailable`, when the driver confirmed away from the pickup point. It never blocks the collection; the order timeline gets a `pickup_offsite` event.
+- `GET /api/courier/history?from=&to=&status=all|pickup|delivered|failed&cursor=&limit=` returns `{business, items, nextCursor, totals, company}`. `items` are the driver's own pickups, deliveries and failures, newest first; `totals` counts the driver's and `company` the whole company's in the period.

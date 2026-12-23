@@ -481,7 +481,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
       tags: [courier-app]
-      summary: Confirm pickup; the tracking window opens
+      summary: Confirm pickup; the tracking window opens. offSite/distanceM/locationUnavailable record a confirmation away from the point
       security: [{ device: [] }]
       requestBody: { $ref: '#/components/requestBodies/Checkin' }
       responses:
@@ -620,7 +620,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
       tags: [chat]
-      summary: Dispatch <-> courier messages of an order with unread count
+      summary: Messages of an order from the last 7 days with unread count
       responses:
         '200': { description: '{messages, unread}' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -659,7 +659,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
       tags: [chat]
-      summary: Courier-level (shift) thread with unread count
+      summary: Courier-level thread of the last 7 days with unread count
       responses:
         '200': { description: '{messages, unread}' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1016,6 +1016,14 @@ paths:
         - { name: q, in: query, schema: { type: string, minLength: 1, maxLength: 80 } }
       responses:
         '200': { description: '{q, orders, couriers, stores}' }
+  /api/chat/messages/{id}/audio:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [chat]
+      summary: Recording of a voice message of this company (last 7 days)
+      responses:
+        '200': { description: audio bytes }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/chat/unread:
     get:
       tags: [chat]
@@ -1121,21 +1129,48 @@ paths:
   /api/courier/messages:
     get:
       tags: [courier-app]
-      summary: Courier-level (shift) chat thread and unread count
+      summary: Courier-level chat thread of the last 7 days and unread count
       security: [{ device: [] }]
       responses:
         '200': { description: '{messages, unread}' }
     post:
       tags: [courier-app]
-      summary: Send a courier message on the shift thread
+      summary: Send a courier text or voice message on the courier-level thread
       security: [{ device: [] }]
       requestBody: { $ref: '#/components/requestBodies/Chat' }
       responses:
         '201': { description: '{message}' }
+  /api/courier/messages/{messageId}/audio:
+    parameters: [{ name: messageId, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [courier-app]
+      summary: Recording of a voice message of this driver (last 7 days)
+      security: [{ device: [] }]
+      responses:
+        '200': { description: audio bytes }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/courier/history:
+    get:
+      tags: [courier-app]
+      summary: Pickups, deliveries and failures of the driver, with driver and company totals
+      security: [{ device: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: integer, description: epoch ms } }
+        - { name: to, in: query, schema: { type: integer, description: epoch ms } }
+        - {
+            name: status,
+            in: query,
+            schema: { type: string, enum: [all, pickup, delivered, failed] },
+          }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: '{business, items, nextCursor, totals, company}' }
+        '400': { description: invalid_data }
   /api/courier/messages/read:
     post:
       tags: [courier-app]
-      summary: Mark dispatch messages of the shift thread as read
+      summary: Mark dispatch messages of the courier-level thread as read
       security: [{ device: [] }]
       responses:
         '200': { description: '{marked}' }
@@ -1273,7 +1308,7 @@ paths:
       responses:
         '200':
           {
-            description: '{audit_key, engine, degraded, safe, fast, delta, traffic, zones, destino_em_zona_critica, requires_approval, safe_pickup_suggestion, stops_in_critical, warnings}; see docs/risk-api.md',
+            description: '{audit_key, engine, degraded, safe, fast, delta, traffic, zones, destino_em_zona_critica, requires_approval, safe_pickup_suggestion, stops_in_critical, coverage (full|partial|none), label (safe|lowest_estimated|no_data), sources, speed_cameras, warnings}; see docs/risk-api.md',
           }
         '400': { $ref: '#/components/responses/Invalid' }
         '429': { description: 'too_many_attempts' }
@@ -1287,7 +1322,7 @@ paths:
             name: bbox,
             in: query,
             schema: { type: string },
-            description: 'minLng,minLat,maxLng,maxLat (at most 2 degrees per side)',
+            description: 'minLng,minLat,maxLng,maxLat (at most 16 degrees per side; above 2, favelas are omitted and districts simplified)',
           }
       responses:
         '200': { description: '{manual} without bbox, {zones} with bbox' }
@@ -1360,6 +1395,21 @@ paths:
       summary: Data sources, routing engines and the baseline snapshot
       responses:
         '200': { description: '{providers, engines, baseline}' }
+  /api/risk/buzz:
+    get:
+      tags: [risk]
+      summary: Recent web mentions of an area (unverified); 10 requests per minute
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number } }
+        - { name: lng, in: query, required: true, schema: { type: number } }
+        - { name: label, in: query, required: false, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          {
+            description: '{enabled: false, reason: missing_api_key} or {enabled: true, status: ok|budget_exhausted|unavailable, place, checkedAt, items: [{summary, category, url, source, publishedAt}]}',
+          }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '429': { description: 'too_many_attempts' }
   /api/risk/audit/{key}:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string } }
@@ -1458,7 +1508,7 @@ paths:
       responses:
         '200':
           {
-            description: '{audit_key, engine, degraded, safe, fast, delta, traffic, zones, destino_em_zona_critica, requires_approval, safe_pickup_suggestion, stops_in_critical, warnings}; see docs/risk-api.md',
+            description: '{audit_key, engine, degraded, safe, fast, delta, traffic, zones, destino_em_zona_critica, requires_approval, safe_pickup_suggestion, stops_in_critical, coverage, label, sources, speed_cameras, warnings}; see docs/risk-api.md',
           }
         '400': { $ref: '#/components/responses/Invalid' }
         '429': { description: 'too_many_attempts' }
@@ -1473,7 +1523,7 @@ paths:
             name: bbox,
             in: query,
             schema: { type: string },
-            description: 'minLng,minLat,maxLng,maxLat (at most 2 degrees per side)',
+            description: 'minLng,minLat,maxLng,maxLat (at most 16 degrees per side; above 2, favelas are omitted and districts simplified)',
           }
       responses:
         '200': { description: '{generatedAt, zones}' }
@@ -1757,6 +1807,9 @@ components:
               isMocked: { type: boolean }
               accuracyM: { type: number }
               provider: { type: string, maxLength: 20 }
+              offSite: { type: boolean, description: pickup confirmed away from the point }
+              distanceM: { type: integer, description: metres from the pickup point }
+              locationUnavailable: { type: boolean }
     Register:
       required: true
       content:
@@ -2035,13 +2088,17 @@ components:
               clientMutationId: { type: string }
     Chat:
       required: true
+      description: Either body, or audio with durationMs.
       content:
         application/json:
           schema:
             type: object
-            required: [body]
             properties:
               body: { type: string, minLength: 1, maxLength: 1000 }
+              audio:
+                type: string
+                description: 'data:audio/{mp4,aac,webm,ogg};base64 — at most 1 MB of audio'
+              durationMs: { type: integer, minimum: 300, maximum: 181000 }
               clientMutationId: { type: string }
     Import:
       required: true

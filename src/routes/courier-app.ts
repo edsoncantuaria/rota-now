@@ -6,6 +6,8 @@ import { authMax } from '../auth/service';
 import {
   chatInput,
   checkinInput,
+  courierHistoryQuery,
+  offSiteInput,
   declineInput,
   deliverInput,
   enrollInput,
@@ -22,13 +24,17 @@ import type { AppBindings } from '../env';
 import { notify, openSocket } from '../live/notify';
 import { allow } from '../lib/rate-limit';
 import { reportDetour } from '../risk/detours';
+import { syncIfStale } from '../risk/on-demand';
 import { riskRoute } from '../risk/route';
 import { detourInput, parseBBox, riskRouteInput } from '../risk/validation';
 import { scoredArea } from '../risk/zones';
 import { resolveOrderAlerts } from '../services/alerts';
 import {
+  chatContent,
+  chatEventDetail,
   listMessages,
   markRead,
+  messageAudio,
   sendMessage,
   threadByOrderForCourier,
   unreadCount,
@@ -37,6 +43,7 @@ import { deliver, courierHome, pickUp, setSharing } from '../services/courier-fl
 import { deliveryBlocked, inspectCheckin, type GpsContext } from '../services/gps';
 import { ENROLL_LIMIT, enrollCourier, leave } from '../services/couriers';
 import { courierView } from '../services/courier-view';
+import { courierHistoryFor } from '../services/courier-history';
 import { mutationIdFrom, withIdempotency } from '../services/idempotency';
 import { createOccurrence } from '../services/occurrences';
 import { recordEvent, transitionOrder } from '../services/orders';
@@ -54,7 +61,7 @@ import { lookupCep } from '../services/cep';
 import { submitPod } from '../services/pod';
 import { POSITION_LIMIT, ingestPositions } from '../services/positions';
 import { pushTrackingOrder } from '../services/tracking';
-import { clientIp, readBody, readJson } from './http';
+import { clientIp, inBackground, readBody, readJson } from './http';
 import { ipGeo } from './ip-geo';
 import { routeFromQuery } from './planning';
 
@@ -183,6 +190,7 @@ courierAppRoutes.post('/leave', async (c) => {
   return c.json({ ok: true });
 });
 
+const AUDIO_STATUS = { invalid_audio: 415, audio_too_large: 413 } as const;
 const STATUS = { not_found: 404, invalid_state: 409, conflict: 409 } as const;
 
 /** Anti-fraud context of this courier request. */
@@ -211,6 +219,7 @@ courierAppRoutes.post('/orders/:id/pickup', async (c) => {
   const db = getDb(c.env);
   const now = Date.now();
   await recordCheckin(c, now);
+  const flags = offSiteInput.safeParse((await readJson(c)) ?? {});
   const result = await withIdempotency(
     db,
     businessId,
@@ -219,6 +228,12 @@ courierAppRoutes.post('/orders/:id/pickup', async (c) => {
     async () => {
       const outcome = await pickUp(db, courierId, id, now);
       if (outcome !== 'ok') return { status: STATUS[outcome], body: { error: outcome } };
+      const away = flags.success ? flags.data : {};
+      if (away.offSite || away.locationUnavailable)
+        await recordEvent(db, id, 'pickup_offsite', now, {
+          courierId,
+          detail: away.locationUnavailable ? 'location_unavailable' : `${away.distanceM ?? 0} m`,
+        });
       await notify(c.env, businessId, { type: 'order', orderId: id });
       await pushTrackingOrder(db, c.env, id, now);
       return { status: 200, body: { ok: true } };
@@ -412,9 +427,10 @@ courierAppRoutes.get('/orders/:id/messages', async (c) => {
   const db = getDb(c.env);
   const thread = await threadByOrderForCourier(db, courierId, c.req.param('id'), businessId);
   if (!thread) return c.json({ error: 'not_found' }, 404);
+  const now = Date.now();
   return c.json({
-    messages: await listMessages(db, thread),
-    unread: await unreadCount(db, thread, 'courier'),
+    messages: await listMessages(db, thread, now),
+    unread: await unreadCount(db, thread, 'courier', now),
   });
 });
 
@@ -426,6 +442,8 @@ courierAppRoutes.post('/orders/:id/messages', async (c) => {
   const id = c.req.param('id');
   const thread = await threadByOrderForCourier(db, courierId, id, businessId);
   if (!thread) return c.json({ error: 'not_found' }, 404);
+  const content = chatContent(body.data);
+  if ('error' in content) return c.json(content, AUDIO_STATUS[content.error]);
   const now = Date.now();
   const result = await withIdempotency(
     db,
@@ -433,15 +451,10 @@ courierAppRoutes.post('/orders/:id/messages', async (c) => {
     courierId,
     mutationIdFrom(c.req.header('x-client-mutation-id'), body.data),
     async () => {
-      const message = await sendMessage(
-        db,
-        thread,
-        { sender: 'courier', body: body.data.body },
-        now,
-      );
+      const message = await sendMessage(db, thread, { sender: 'courier', content }, now);
       await recordEvent(db, id, 'chat', now, {
         courierId,
-        detail: `courier: ${body.data.body}`.slice(0, 200),
+        detail: chatEventDetail('courier', content),
       });
       await notify(
         c.env,
@@ -474,10 +487,27 @@ courierAppRoutes.get('/messages', async (c) => {
   const { courierId, businessId } = c.get('courier');
   const db = getDb(c.env);
   const thread = { businessId, courierId, orderId: null };
+  const now = Date.now();
   return c.json({
-    messages: await listMessages(db, thread),
-    unread: await unreadCount(db, thread, 'courier'),
+    messages: await listMessages(db, thread, now),
+    unread: await unreadCount(db, thread, 'courier', now),
   });
+});
+
+courierAppRoutes.get('/messages/:messageId/audio', async (c) => {
+  const audio = await messageAudio(
+    getDb(c.env),
+    c.get('courier'),
+    c.req.param('messageId'),
+    Date.now(),
+  );
+  return audio ?? c.json({ error: 'not_found' }, 404);
+});
+
+courierAppRoutes.get('/history', async (c) => {
+  const parsed = courierHistoryQuery.safeParse(c.req.query());
+  if (!parsed.success) return c.json({ error: 'invalid_data' }, 400);
+  return c.json(await courierHistoryFor(getDb(c.env), c.get('courier'), parsed.data, Date.now()));
 });
 
 courierAppRoutes.post('/messages', async (c) => {
@@ -487,18 +517,15 @@ courierAppRoutes.post('/messages', async (c) => {
   const db = getDb(c.env);
   const now = Date.now();
   const thread = { businessId, courierId, orderId: null };
+  const content = chatContent(body.data);
+  if ('error' in content) return c.json(content, AUDIO_STATUS[content.error]);
   const result = await withIdempotency(
     db,
     businessId,
     courierId,
     mutationIdFrom(c.req.header('x-client-mutation-id'), body.data),
     async () => {
-      const message = await sendMessage(
-        db,
-        thread,
-        { sender: 'courier', body: body.data.body },
-        now,
-      );
+      const message = await sendMessage(db, thread, { sender: 'courier', content }, now);
       await notify(
         c.env,
         businessId,
@@ -677,6 +704,7 @@ courierAppRoutes.post('/routes/risk', async (c) => {
     body.data,
     now,
   );
+  inBackground(c, syncIfStale(db, c.env, now));
   return result ? c.json(result) : c.json({ error: 'routing_unavailable' }, 502);
 });
 

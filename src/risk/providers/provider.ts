@@ -8,6 +8,19 @@ export interface ProviderContext {
   now: number;
   /** Public zones already stored, so an adapter can refresh statistics over known geometry. */
   zones: () => Promise<ZoneRecord[]>;
+  /** What the run has to say beyond its records. */
+  report?: (report: SyncReport) => void;
+}
+
+export interface SyncReport {
+  /** State codes read in full or up to the page cap. */
+  states?: string[];
+  /** The page cap was reached: older records were left out. */
+  truncated?: boolean;
+  /** No call to this source before this moment. */
+  rateLimitedUntil?: number;
+  /** Part of the run failed although some records arrived. */
+  error?: string;
 }
 
 export interface ProviderStatus {

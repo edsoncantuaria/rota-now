@@ -6,6 +6,8 @@ import { fogoCruzado, forgetToken, parseOccurrences } from '../../src/risk/provi
 import { decodeLatin1, historicalScores, parseIspCsv } from '../../src/risk/providers/isp-dados';
 import { parseShapes } from '../../src/risk/providers/manual-draw';
 
+import { brasiliaStamp } from '../helpers/risk-doubles';
+
 const NOW = Date.parse('2026-12-23T16:00:00Z');
 
 /** Columns and quoting as published: ';' separated, text in quotes, latin-1. */
@@ -39,6 +41,20 @@ describe('ISP-RJ CSV', () => {
     );
     expect(scores.get(1)).toBe(1);
     expect(scores.get(4)).toBeCloseTo(6 / 53, 2);
+  });
+
+  it('keeps the columns in place when a district lists several municipalities', () => {
+    const summary = parseIspCsv(
+      [
+        '"cisp";"mes";"ano";"munic";"mcirc";"hom_doloso";"roubo_transeunte";"roubo_veiculo";"roubo_carga"',
+        '96;11;2026;"Miguel Pereira;Paty dos Alferes";9999999;1;10;5;2',
+      ].join('\n'),
+    );
+    expect(summary.byCisp.get(96)).toMatchObject({
+      municipality: '9999999',
+      municipalityNames: ['Miguel Pereira', 'Paty dos Alferes'],
+      counts: { hom_doloso: 1, roubo_transeunte: 10, roubo_veiculo: 5, roubo_carga: 2 },
+    });
   });
 
   it('decodes latin-1 bytes and refuses a file without the expected columns', () => {
@@ -80,7 +96,7 @@ describe('Fogo Cruzado v2', () => {
     id: 'oc-1',
     latitude: '-22.9012',
     longitude: '-43.2011',
-    date: new Date(NOW - 3_600_000).toISOString(),
+    date: brasiliaStamp(NOW - 3_600_000),
     policeAction: true,
     neighborhood: { name: 'Penha' },
     victims: [{ name: 'private' }],
@@ -91,7 +107,7 @@ describe('Fogo Cruzado v2', () => {
     const [event] = parseOccurrences({ data: [occurrence] }, NOW);
     expect(event).toMatchObject({ lat: -22.9012, severity: 0.95, radiusM: 400, confirmed: true });
     expect(JSON.stringify(event)).not.toContain('private');
-    const old = { ...occurrence, date: new Date(NOW - 5 * 3_600_000).toISOString() };
+    const old = { ...occurrence, date: brasiliaStamp(NOW - 5 * 3_600_000) };
     expect(parseOccurrences({ data: [old] }, NOW)).toEqual([]);
   });
 
@@ -102,7 +118,7 @@ describe('Fogo Cruzado v2', () => {
     });
   });
 
-  it('discovers the state id, and logs in again after a 401', async () => {
+  it('discovers the state id, and renews the session after a 401', async () => {
     forgetToken();
     let logins = 0;
     let rejected = false;
@@ -112,6 +128,7 @@ describe('Fogo Cruzado v2', () => {
       if (url.endsWith('/auth/login'))
         return json({ data: { accessToken: `t${++logins}`, expiresIn: 3600 } });
       if (url.endsWith('/states')) return json({ data: [{ id: 'rj', name: 'Rio de Janeiro' }] });
+      if (url.endsWith('/auth/refresh')) return json({}, 401);
       if (!rejected) {
         rejected = true;
         return json({}, 401);

@@ -102,6 +102,7 @@ export type EventType =
   | 'en_route_pickup'
   | 'arrived_pickup'
   | 'picked_up'
+  | 'pickup_offsite'
   | 'en_route_dropoff'
   | 'arrived_dropoff'
   | 'arrived'

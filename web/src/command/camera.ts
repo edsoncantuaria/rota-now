@@ -1,8 +1,14 @@
+import { inStateBox, RJ_BOUNDS } from '../../../src/domain/region';
 import type { Courier, LatLng, Order, OrdersResponse, Replay } from '../lib/types';
 import type { PlannerState } from '../planner/Planner';
 import { draftPlaces } from '../planner/model';
 import { isOpen } from './sequence';
 import type { CourierRoute } from './useOperation';
+
+const STATE_CORNERS: LatLng[] = [
+  { lat: RJ_BOUNDS.minLat, lng: RJ_BOUNDS.minLng },
+  { lat: RJ_BOUNDS.maxLat, lng: RJ_BOUNDS.maxLng },
+];
 
 interface FrameInput {
   data: OrdersResponse | null;
@@ -15,6 +21,8 @@ interface FrameInput {
   /** The focused driver, when the map shows only one. */
   soloCourier?: Courier;
   routes: CourierRoute[];
+  /** The overview frames the whole state, not just what is in operation. */
+  statewide: boolean;
 }
 
 /** What the camera should show; it only moves when the key changes. */
@@ -27,6 +35,7 @@ export function frameFor({
   selectedCourier,
   soloCourier,
   routes,
+  statewide,
 }: FrameInput): {
   key: string;
   points: LatLng[];
@@ -73,12 +82,13 @@ export function frameFor({
     };
   }
   const open = data.orders.filter(isOpen);
+  const operating = [
+    ...open.map((o) => o.dest),
+    ...open.map((o) => o.store),
+    ...data.couriers.flatMap((c) => (c.position ? [c.position] : [])),
+  ];
   return {
     key: planner ? 'planning' : 'overview',
-    points: [
-      ...open.map((o) => o.dest),
-      ...open.map((o) => o.store),
-      ...data.couriers.flatMap((c) => (c.position ? [c.position] : [])),
-    ],
+    points: statewide && operating.every(inStateBox) ? [...STATE_CORNERS, ...operating] : operating,
   };
 }

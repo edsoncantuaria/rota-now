@@ -3,6 +3,7 @@ import type { AppDb } from '../db/client';
 import type { Env } from '../env';
 import { newAuditKey, writeAudit } from './audit';
 import { ensureBaseline } from './baseline';
+import { keepDemoEventsLive } from './demo-events';
 import { recentDetourPoints } from './detours';
 import { engineChain } from './engines';
 import type {
@@ -17,6 +18,7 @@ import { exposureOf, type Exposure } from './exposure';
 import { bboxOfPoints, exitPoints, expandBBox, pathDistanceM, pointInGeometry } from './geo';
 import { activeEvents, zonesIn } from './store';
 import { trafficProvider, type TrafficEstimate } from './traffic';
+import { transparencyOf } from './transparency';
 import type { EventRecord, LngLat, ScoredZone } from './types';
 
 export interface RiskStop {
@@ -203,6 +205,7 @@ export async function riskRoute(
   now: number,
 ) {
   await ensureBaseline(db, env, now);
+  await keepDemoEventsLive(db, env, now);
   const departAt = Math.max(input.departAt ?? now, now);
   const points = input.stops.map((s) => [s.lng, s.lat] as LngLat);
   const planned = await plan(db, env, who.businessId, points, input.vehicle, departAt, now);
@@ -257,6 +260,14 @@ export async function riskRoute(
     .slice(0, MAX_ZONES_RETURNED);
   const safeOut = describe(safeRoute, safeExposure, traffic, departAt);
   const fastOut = describe(fast, fastExposure, traffic, departAt);
+  const facts = {
+    stops: points,
+    safe: { path: safeRoute.path, scoreMax: safeExposure.scoreMax },
+    fast: { path: fast.path, scoreMax: fastExposure.scoreMax },
+    zones,
+    degraded: engine.degraded,
+  };
+  const transparency = await transparencyOf(db, env, facts, now);
   const response = {
     audit_key: newAuditKey(),
     engine: engine.id,
@@ -275,7 +286,8 @@ export async function riskRoute(
     safe_pickup_suggestion:
       critical === undefined ? null : suggestOutside(points[critical]!, zones),
     stops_in_critical: stopsInCritical,
-    warnings,
+    ...transparency,
+    warnings: [...warnings, ...transparency.warnings],
   };
   // Geometries and zones are stored in their own columns, not repeated in the result.
   const summary = Object.fromEntries(

@@ -243,6 +243,27 @@ void main() {
     },
   );
 
+  testWidgets('a route without data is never titled safe', (tester) async {
+    final harness = await _pump(tester, language: 'pt');
+    harness.backend.riskJson = {
+      ...FakeBackend.sampleRisk(),
+      'coverage': 'none',
+      'label': 'no_data',
+    };
+    await _tap(tester, 'openRiskRoutes');
+    expect(find.byKey(const Key('riskAlert')), findsOneWidget);
+    expect(find.text('Sem dados de risco para esta região'), findsOneWidget);
+    expect(find.text('Rota segura'), findsNothing);
+    final heuristic = find.byKey(const Key('riskHeuristic'));
+    await tester.scrollUntilVisible(
+      heuristic,
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.textContaining('não é garantia de segurança'), findsOneWidget);
+    await _close(tester, harness);
+  });
+
   test('label check tells the right load from the wrong one', () {
     final mine = CourierOrder.fromJson(FakeBackend.sampleOrder());
     final other = CourierOrder.fromJson(

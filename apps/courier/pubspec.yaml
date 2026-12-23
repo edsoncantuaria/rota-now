@@ -32,6 +32,8 @@ dependencies:
   flutter_local_notifications: ^23.2.0
   pdf: ^3.14.0
   printing: ^6.0.0
+  record: ^7.2.0
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:
@@ -41,6 +43,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/geo/rj-state.json
   fonts:
     - family: PlusJakartaSans
       fonts:

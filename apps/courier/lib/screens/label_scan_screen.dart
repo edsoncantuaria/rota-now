@@ -7,14 +7,12 @@ import '../core/label_code.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
+import '../widgets/pickup_flow.dart';
 import 'pod_screen.dart';
 
 Future<void> openLabelScan(BuildContext context, String orderId) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => LabelScanScreen(orderId: orderId),
-      ),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => LabelScanScreen(orderId: orderId)));
 
 /// Confirms that the parcel in hand is the load being collected or delivered. Works offline.
 class LabelScanScreen extends StatefulWidget {
@@ -56,8 +54,12 @@ class _LabelScanScreenState extends State<LabelScanScreen> {
     setState(() => _busy = true);
     final controller = AppScope.of(context).controller;
     final t = AppStrings.of(context);
-    final result = await controller.confirmPickup(order);
+    final result = await confirmPickupFlow(context, controller, order);
     if (!mounted) return;
+    if (result == null) {
+      setState(() => _busy = false);
+      return;
+    }
     if (!result.ok) {
       setState(() => _busy = false);
       showSnack(context, t.errorText(result.error));
@@ -89,15 +91,9 @@ class _LabelScanScreenState extends State<LabelScanScreen> {
                       style: AppText.displayStyle(context, size: 24),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      order.customer,
-                      style: AppText.bodyStyle(context, color: palette.soft),
-                    ),
+                    Text(order.customer, style: AppText.bodyStyle(context, color: palette.soft)),
                     const SizedBox(height: 12),
-                    if (_check == null)
-                      ..._reader(context, t, palette)
-                    else
-                      ..._verdict(order),
+                    if (_check == null) ..._reader(context, t, palette) else ..._verdict(order),
                   ],
                 ),
               ),
@@ -140,11 +136,7 @@ class _LabelScanScreenState extends State<LabelScanScreen> {
           Expanded(
             child: Text(
               t('scan.hint'),
-              style: AppText.bodyStyle(
-                context,
-                size: 12.5,
-                color: palette.soft,
-              ),
+              style: AppText.bodyStyle(context, size: 12.5, color: palette.soft),
             ),
           ),
           if (camera)
@@ -162,10 +154,7 @@ class _LabelScanScreenState extends State<LabelScanScreen> {
         textCapitalization: TextCapitalization.characters,
         autocorrect: false,
         style: AppText.monoStyle(context, size: 16),
-        decoration: InputDecoration(
-          labelText: t('scan.manualLabel'),
-          hintText: 'RN1-',
-        ),
+        decoration: InputDecoration(labelText: t('scan.manualLabel'), hintText: 'RN1-'),
         onSubmitted: _handle,
       ),
       const SizedBox(height: 8),
@@ -211,10 +200,7 @@ class _LabelScanScreenState extends State<LabelScanScreen> {
             const SizedBox(height: 6),
             Text(t('scan.${kind}Body', vars), textAlign: TextAlign.center),
             const SizedBox(height: 10),
-            Text(
-              check.code,
-              style: AppText.monoStyle(context, size: 14, color: palette.soft),
-            ),
+            Text(check.code, style: AppText.monoStyle(context, size: 14, color: palette.soft)),
           ],
         ),
       ),
@@ -230,19 +216,14 @@ class _LabelScanScreenState extends State<LabelScanScreen> {
       else if (matched && order.status == 'arrived')
         FilledButton.icon(
           key: const Key('scanOpenPod'),
-          onPressed: () => Navigator.of(context).pushReplacement(
-            MaterialPageRoute<void>(
-              builder: (_) => PodScreen(orderId: order.id),
-            ),
-          ),
+          onPressed: () => Navigator.of(
+            context,
+          ).pushReplacement(MaterialPageRoute<void>(builder: (_) => PodScreen(orderId: order.id))),
           icon: const Icon(Icons.assignment_turned_in_outlined, size: 18),
           label: Text(t('route.deliver')),
         )
       else if (matched)
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(t('common.done')),
-        ),
+        FilledButton(onPressed: () => Navigator.pop(context), child: Text(t('common.done'))),
       const SizedBox(height: 8),
       OutlinedButton.icon(
         key: const Key('scanAgain'),

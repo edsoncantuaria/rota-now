@@ -12,3 +12,4 @@ package-lock.json
 apps
 src/risk/seed
 .rota
+web/src/map/rj-state.json

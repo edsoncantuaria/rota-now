@@ -285,7 +285,7 @@ export function CourierDrawer({
         )}
       </Section>
 
-      <Section title={t('chat.shift')}>
+      <Section title={t('chat.recent')}>
         <Chat base={`/api/couriers/${courier.id}`} tick={tick} readOnly={readOnly} />
       </Section>
 

@@ -15,6 +15,36 @@
 - Driver app: finds the printer on the Wi-Fi, prints a load's label and offers A4 through the system print dialog.
 - The local print bridge script was removed.
 
+## Courier app: clearer flows, voice chat and history
+
+- Confirming a pickup more than 150 m from the store, or without a reliable position, asks first; the order timeline records it (`pickup_offsite`), also through the offline queue.
+- Welcome screen with language choice on the first launch.
+- Changing company goes offline on the one left and online on the one entered, without signing out; a failed "offline" is sent when the network returns.
+- Street tiles come from OpenStreetMap, which needs no API key; the dark theme filters them.
+- Voice messages between driver and central (up to 3 minutes), chat grouped by day and kept for 7 days (migration `0014_chat_audio_history`).
+- History of pickups, deliveries and failures for the driver (app) and per driver for the central (web).
+- Delivery proof in four steps.
+- Redesigned screens with the main action within thumb reach, 48 dp targets and one animated truck as the loading indicator.
+- A GPS fix no longer rebuilds the whole app.
+
+## The whole state of Rio de Janeiro — 2026-12-23
+
+- Maps (web and courier app) open on the whole state, with its outline; "Fit" narrows the board to the operation.
+- ISP-RJ baseline for all 137 police districts and 92 municipalities (it covered 36 districts of the capital), each with its municipality; favela limits of the whole capital. Databases with the older cut reload it.
+- Fixed statistics of districts that serve several municipalities: the quoted municipality list shifted their columns.
+- Speed cameras of the whole state.
+- The zone layer works on a state-wide view.
+- The live area of Rio is the outline of the metro municipalities Fogo Cruzado reports on; routes elsewhere in the state say they have historical statistics only.
+- Fogo Cruzado: times marked `Z` are read as Brasília time, and the client identifies itself.
+
+## Honest route risk, live sources, cameras and mentions — 2026-12-23
+
+- Every risk route states its coverage (`full`, `partial`, `none`) and the only title the safer option may carry. Outside the area with data it is never called safe; web and app show the alert, the heuristic notice, the state of the live sources and the last reading.
+- Fogo Cruzado: several states (`FOGOCRUZADO_STATES`, default RJ, PE, BA, PA), Brasília time, session refresh, time limits on every source, HTTP 429 with `Retry-After`, and a warning when the page cap cuts the list.
+- Without a cron, live sources are read on demand (at most every 15 minutes); demonstration events stay alive in the demo (migration `0013_risk_transparency`).
+- Fixed speed cameras from OpenStreetMap (ODbL), downloaded beforehand by `scripts/risk/update-speed-cameras.ts`.
+- "What people are saying about the area": recent web mentions through OpenRouter, only with a cited link, source and date and time; 30 minute cache and daily spending ceiling. It never changes a score or a route.
+
 ## Structured addresses, CEP first — 2026-12-23
 
 - The address starts with the CEP: a ViaCEP lookup fills street, neighbourhood, city and state. A CEP that is not found leaves the fields open for typing.

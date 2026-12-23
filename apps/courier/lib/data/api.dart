@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -99,18 +100,14 @@ class CourierApi {
       throw ApiException(
         response.statusCode,
         data['error'] as String? ?? 'unexpected',
-        attemptsLeft: data['attemptsLeft'] is num
-            ? (data['attemptsLeft'] as num).toInt()
-            : null,
+        attemptsLeft: data['attemptsLeft'] is num ? (data['attemptsLeft'] as num).toInt() : null,
       );
     }
     return data;
   }
 
-  Future<Map<String, dynamic>> _get(
-    String path, {
-    bool auth = true,
-  }) => sendRaw('GET', path, null, auth: auth);
+  Future<Map<String, dynamic>> _get(String path, {bool auth = true}) =>
+      sendRaw('GET', path, null, auth: auth);
 
   Future<PairInfo> pairLookup(String code, {String? server}) async {
     final data = await sendRaw(
@@ -179,10 +176,7 @@ class CourierApi {
   }) => sendRaw(
     'POST',
     '/api/courier/route/proposals/${Uri.encodeComponent(id)}/${accept ? 'accept' : 'decline'}',
-    {
-      if (!accept && reason != null) 'reason': reason,
-      if (!accept && note.isNotEmpty) 'note': note,
-    },
+    {if (!accept && reason != null) 'reason': reason, if (!accept && note.isNotEmpty) 'note': note},
   );
 
   Future<AssignedPlan?> assignedRoute() async {
@@ -211,9 +205,8 @@ class CourierApi {
   }
 
   /// Street, district, city and state of a postal code.
-  Future<AddressParts> cep(String digits) async => AddressParts.fromJson(
-    await sendRaw('GET', '/api/courier/cep?cep=$digits', null),
-  );
+  Future<AddressParts> cep(String digits) async =>
+      AddressParts.fromJson(await sendRaw('GET', '/api/courier/cep?cep=$digits', null));
 
   /// Address of a map point; null when the provider knows nothing there.
   Future<PlaceSuggestion?> reverseGeocode(GeoPoint point) async {
@@ -227,18 +220,37 @@ class CourierApi {
   }
 
   /// Routing engines can take longer than the other calls.
-  Future<Map<String, dynamic>> riskRouteRaw(Map<String, dynamic> body) => sendRaw(
-    'POST',
-    '/api/courier/routes/risk',
-    body,
-    wait: const Duration(seconds: 40),
-  );
+  Future<Map<String, dynamic>> riskRouteRaw(Map<String, dynamic> body) =>
+      sendRaw('POST', '/api/courier/routes/risk', body, wait: const Duration(seconds: 40));
 
   Future<Map<String, dynamic>> messagesRaw({String? orderId}) {
     final path = orderId == null
         ? '/api/courier/messages'
         : '/api/courier/orders/${Uri.encodeComponent(orderId)}/messages';
     return _get(path);
+  }
+
+  /// Sound of one voice message of the selected company.
+  Future<Uint8List> audioBytes(String messageId) async {
+    final value = token;
+    if (value == null || value.isEmpty) throw const ApiException(401, 'unauthenticated');
+    final request = http.Request(
+      'GET',
+      Uri.parse('$_baseUrl/api/courier/messages/${Uri.encodeComponent(messageId)}/audio'),
+    );
+    request.headers['authorization'] = 'Bearer $value';
+    final device = deviceId;
+    if (device != null) request.headers['x-device-id'] = device;
+    final http.Response response;
+    try {
+      response = await http.Response.fromStream(
+        await _client.send(request).timeout(const Duration(seconds: 40)),
+      );
+    } on Exception {
+      throw const ApiException(0, 'network');
+    }
+    if (response.statusCode >= 400) throw ApiException(response.statusCode, 'unexpected');
+    return response.bodyBytes;
   }
 
   Future<ChatThread> messages({String? orderId}) async =>

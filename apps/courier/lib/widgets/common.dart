@@ -7,6 +7,7 @@ import '../data/local_store.dart';
 import '../models/models.dart';
 import '../state/courier_controller.dart';
 import 'appear.dart';
+import 'truck_loader.dart';
 
 class SheetPanel extends StatelessWidget {
   const SheetPanel({
@@ -32,13 +33,6 @@ class SheetPanel extends StatelessWidget {
         color: background ?? palette.sheet,
         borderRadius: BorderRadius.circular(AppText.radius),
         border: Border.all(color: palette.line, width: AppText.hairline),
-        boxShadow: [
-          BoxShadow(
-            color: palette.ink.withValues(alpha: 0.08),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
       ),
       child: Material(type: MaterialType.transparency, child: child),
     );
@@ -52,10 +46,8 @@ class Eyebrow extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text.toUpperCase(),
-    style: AppText.eyebrow(context).copyWith(color: color),
-  );
+  Widget build(BuildContext context) =>
+      Text(text.toUpperCase(), style: AppText.eyebrow(context).copyWith(color: color));
 }
 
 enum NoticeTone { info, warning, danger, success }
@@ -111,10 +103,7 @@ class NoticeCard extends StatelessWidget {
                       title!,
                       style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
                     ),
-                  Text(
-                    message,
-                    style: AppText.bodyStyle(context, size: 12.5, color: palette.soft),
-                  ),
+                  Text(message, style: AppText.bodyStyle(context, size: 12.5, color: palette.soft)),
                   if (actionLabel != null && onAction != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -123,8 +112,7 @@ class NoticeCard extends StatelessWidget {
                         style: TextButton.styleFrom(
                           foregroundColor: accent,
                           padding: EdgeInsets.zero,
-                          minimumSize: const Size(0, 32),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize: const Size(AppSpace.touch, AppSpace.touch),
                         ),
                         child: Text(actionLabel!),
                       ),
@@ -133,12 +121,7 @@ class NoticeCard extends StatelessWidget {
               ),
             ),
             if (onDismiss != null)
-              IconButton(
-                onPressed: onDismiss,
-                icon: const Icon(Icons.close, size: 16),
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              ),
+              IconButton(onPressed: onDismiss, icon: const Icon(Icons.close, size: 18)),
           ],
         ),
       ),
@@ -196,7 +179,10 @@ class StatusPill extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppText.radius),
-      child: content,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: AppSpace.touch, minHeight: AppSpace.touch),
+        child: Center(widthFactor: 1, heightFactor: 1, child: content),
+      ),
     );
   }
 }
@@ -216,13 +202,15 @@ Future<bool> confirmDialog(
       title: Text(title),
       content: Text(body),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(cancelLabel),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(cancelLabel)),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          style: destructive ? FilledButton.styleFrom(backgroundColor: palette.danger, foregroundColor: palette.dangerInk) : null,
+          style: destructive
+              ? FilledButton.styleFrom(
+                  backgroundColor: palette.danger,
+                  foregroundColor: palette.dangerInk,
+                )
+              : null,
           child: Text(confirmLabel),
         ),
       ],
@@ -242,9 +230,7 @@ void showSnack(BuildContext context, String message) {
 SnackBar stateSnackBar(IconData icon, String message) => SnackBar(
   content: Row(
     children: [
-      Builder(
-        builder: (context) => Icon(icon, size: 18, color: context.palette.paper),
-      ),
+      Builder(builder: (context) => Icon(icon, size: 18, color: context.palette.paper)),
       const SizedBox(width: 8),
       Expanded(child: Text(message)),
     ],
@@ -268,13 +254,13 @@ class SyncStatusChips extends StatelessWidget {
     final label = controller.offline
         ? t('live.offline')
         : live
-            ? t('live.connected')
-            : t('live.polling');
+        ? t('live.connected')
+        : t('live.polling');
     final color = controller.offline
         ? palette.danger
         : live
-            ? palette.route
-            : palette.warn;
+        ? palette.route
+        : palette.warn;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -285,8 +271,8 @@ class SyncStatusChips extends StatelessWidget {
           icon: controller.offline
               ? Icons.wifi_off
               : live
-                  ? Icons.sensors
-                  : Icons.sync,
+              ? Icons.sensors
+              : Icons.sync,
         ),
         if (pending > 0 || failed > 0 || syncing) ...[
           const SizedBox(width: 6),
@@ -295,8 +281,8 @@ class SyncStatusChips extends StatelessWidget {
             label: syncing
                 ? t('sync.syncing', {'n': pending})
                 : pending > 0
-                    ? t('sync.pending', {'n': pending})
-                    : t('sync.failed'),
+                ? t('sync.pending', {'n': pending})
+                : t('sync.failed'),
             color: failed > 0 ? palette.danger : palette.warn,
             icon: failed > 0 ? Icons.error_outline : Icons.cloud_upload_outlined,
             filled: false,
@@ -384,7 +370,11 @@ Future<void> showPendingQueue(BuildContext context, CourierController controller
                                     t(controller.actionLabelKey(action)),
                                     if (action.label.isNotEmpty) action.label,
                                   ].join(' · '),
-                                  style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
+                                  style: AppText.bodyStyle(
+                                    context,
+                                    size: 13,
+                                    weight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ],
@@ -406,7 +396,8 @@ Future<void> showPendingQueue(BuildContext context, CourierController controller
                               ),
                               const SizedBox(width: 8),
                               TextButton(
-                                onPressed: () => controller.dismissFailedAction(action.clientMutationId),
+                                onPressed: () =>
+                                    controller.dismissFailedAction(action.clientMutationId),
                                 child: Text(t('common.dismiss')),
                               ),
                             ],
@@ -488,7 +479,9 @@ Future<void> chooseLanguage(BuildContext context) async {
               ListTile(
                 key: Key('language-${entry.key}'),
                 leading: Icon(
-                  settings.language == entry.key ? Icons.radio_button_checked : Icons.radio_button_off,
+                  settings.language == entry.key
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
                   color: sheetContext.palette.route,
                 ),
                 title: Text(entry.value),
@@ -560,7 +553,11 @@ class SettingsButtons extends StatelessWidget {
           tooltip: t('account.language'),
           onPressed: () => chooseLanguage(context),
           icon: Text(
-            settings.language == 'pt' ? 'PT' : settings.language == 'es' ? 'ES' : 'EN',
+            settings.language == 'pt'
+                ? 'PT'
+                : settings.language == 'es'
+                ? 'ES'
+                : 'EN',
             style: AppText.monoStyle(context, size: 11, weight: FontWeight.w700),
           ),
         ),
@@ -602,7 +599,11 @@ class EmptyState extends StatelessWidget {
           children: [
             Icon(icon, size: 30, color: palette.soft),
             const SizedBox(height: 10),
-            Text(title, style: AppText.displayStyle(context, size: 18), textAlign: TextAlign.center),
+            Text(
+              title,
+              style: AppText.displayStyle(context, size: 18),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 4),
             Text(
               body,
@@ -642,16 +643,16 @@ class LoadingButton extends StatelessWidget {
         ? Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-              const SizedBox(width: 8),
-              Text(busyLabel ?? label),
+              TruckLoader.inline(color: context.palette.soft),
+              const SizedBox(width: AppSpace.sm),
+              Flexible(child: Text(busyLabel ?? label, overflow: TextOverflow.ellipsis)),
             ],
           )
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[Icon(icon, size: 18), const SizedBox(width: 6)],
-              Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+              Flexible(child: Text(label, maxLines: 2, textAlign: TextAlign.center)),
             ],
           );
     return FilledButton(onPressed: busy ? null : onPressed, child: child);

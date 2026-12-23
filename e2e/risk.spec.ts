@@ -276,6 +276,17 @@ test('says what is wrong with a record that cannot be validated, and lets it be 
 });
 
 test('explains a data source that still has no access', async ({ page }) => {
+  // The local run has credentials for the double of Fogo Cruzado; this answer is one without them.
+  await page.route('**/api/risk/providers', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { providers: { id: string }[] };
+    const providers = body.providers.map((p) =>
+      p.id === 'fogocruzado'
+        ? { ...p, enabled: false, reason: 'missing_credentials', lastSyncAt: null }
+        : p,
+    );
+    await route.fulfill({ response, json: { ...body, providers } });
+  });
   await openBoard(page);
   await page.getByRole('button', { name: 'Risk', exact: true }).click();
   const panel = page.getByRole('dialog', { name: 'Risk zones' });

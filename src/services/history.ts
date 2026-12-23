@@ -18,22 +18,23 @@ function periodRange(period: Query['period'], now: number): { from: number; to: 
 
 const norm = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-/** Delivered orders of the business, newest delivery first, filtered by period, courier and free text. */
+/** Delivered (or failed) orders of the business, newest first, filtered by period, courier and free text. */
 export async function historyFor(db: AppDb, businessId: string, query: Query, now: number) {
   const { from, to } = periodRange(query.period, now);
+  const closedAt = query.status === 'failed' ? orders.failedAt : orders.deliveredAt;
   const rows = await db
     .select()
     .from(orders)
     .where(
       and(
         eq(orders.businessId, businessId),
-        eq(orders.status, 'delivered'),
-        gte(orders.deliveredAt, from),
-        Number.isFinite(to) ? lt(orders.deliveredAt, to) : undefined,
+        eq(orders.status, query.status),
+        gte(closedAt, from),
+        Number.isFinite(to) ? lt(closedAt, to) : undefined,
         query.courierId ? eq(orders.courierId, query.courierId) : undefined,
       ),
     )
-    .orderBy(desc(orders.deliveredAt))
+    .orderBy(desc(closedAt))
     .limit(500)
     .all();
   const ctx = await loadContext(db, businessId);
@@ -42,8 +43,12 @@ export async function historyFor(db: AppDb, businessId: string, query: Query, no
     .map((o) => ({
       ...toOrderDto(o, ctx, now),
       receivedBy: o.receivedBy,
+      deliveredAt: o.deliveredAt ?? o.failedAt,
       distanceM: o.distanceM,
-      durationMin: Math.max(1, Math.round(((o.deliveredAt ?? now) - o.createdAt) / 60_000)),
+      durationMin: Math.max(
+        1,
+        Math.round(((o.deliveredAt ?? o.failedAt ?? now) - o.createdAt) / 60_000),
+      ),
     }))
     .filter(
       (o) =>

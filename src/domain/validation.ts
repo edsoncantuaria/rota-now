@@ -166,6 +166,13 @@ export const checkinInput = z
   })
   .refine((v) => (v.lat === undefined) === (v.lng === undefined), { message: 'invalid_data' });
 
+/** What the driver confirmed when collecting away from the pickup point (never blocks it). */
+export const offSiteInput = z.object({
+  offSite: z.boolean().optional(),
+  distanceM: z.number().int().min(0).max(40_000_000).optional(),
+  locationUnavailable: z.boolean().optional(),
+});
+
 export const positionsInput = z.object({
   points: z.array(pointInput).min(1).max(200),
   battery: z.number().int().min(0).max(100).optional(),
@@ -232,10 +239,21 @@ export const sharingInput = z.object({
   clientMutationId: z.string().trim().min(1).max(100).optional(),
 });
 
-export const chatInput = z.object({
-  body: text(1, 1000),
-  clientMutationId: z.string().trim().min(1).max(100).optional(),
-});
+/** A text or a voice recording (data URL plus its length), never both. */
+export const chatInput = z
+  .object({
+    body: text(1, 1000).optional(),
+    audio: z.string().max(1_500_000, 'audio_too_large').optional(),
+    durationMs: z.number().int().min(300).max(181_000).optional(),
+    clientMutationId: z.string().trim().min(1).max(100).optional(),
+  })
+  .refine(
+    (v) =>
+      v.audio === undefined
+        ? v.body !== undefined && v.durationMs === undefined
+        : v.body === undefined && v.durationMs !== undefined,
+    { message: 'invalid_data' },
+  );
 
 /** One charge attempt against the delivery fee. `amountCents` below the fee = partial payment. */
 export const paymentInput = z
@@ -249,8 +267,20 @@ export const paymentInput = z
   });
 
 export const PERIODS = ['today', 'yesterday', '7d', 'all'] as const;
+export const courierHistoryQuery = z.object({
+  from: z.coerce.number().int().min(0).default(0),
+  to: z.coerce.number().int().positive().optional(),
+  status: z.enum(['all', 'pickup', 'delivered', 'failed']).default('all'),
+  cursor: z
+    .string()
+    .regex(/^\d{1,15}:[\w-]{1,64}$/)
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
 export const historyQuery = z.object({
   period: z.enum(PERIODS).default('today'),
+  status: z.enum(['delivered', 'failed']).default('delivered'),
   courierId: z.string().uuid().optional(),
   q: z.string().trim().max(80).default(''),
 });

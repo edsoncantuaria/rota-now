@@ -25,4 +25,14 @@ export async function readBody<T>(
   return { response: c.json({ error: 'invalid_data', details }, 400) };
 }
 
+/** Work that outlives the response; its failure is logged, never shown to the caller. */
+export function inBackground(c: Ctx, work: Promise<unknown>): void {
+  const logged = work.catch((error: unknown) => console.error('background work failed', error));
+  try {
+    c.executionCtx.waitUntil(logged);
+  } catch {
+    // Direct calls in tests have no execution context; the promise still runs.
+  }
+}
+
 export const clientIp = (c: Ctx): string => c.req.header('cf-connecting-ip') ?? 'local';

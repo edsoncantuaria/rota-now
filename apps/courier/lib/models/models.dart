@@ -3,8 +3,7 @@ library;
 
 import 'address.dart';
 
-double _d(Object? value, [double fallback = 0]) =>
-    value is num ? value.toDouble() : fallback;
+double _d(Object? value, [double fallback = 0]) => value is num ? value.toDouble() : fallback;
 
 int _i(Object? value, [int fallback = 0]) => value is num ? value.toInt() : fallback;
 
@@ -52,15 +51,13 @@ class GeoLineString {
       final coordinates = _list(json['coordinates']);
       return GeoLineString([
         for (final pair in coordinates)
-          if (pair is List && pair.length >= 2)
-            GeoPoint(_d(pair[1]), _d(pair[0])),
+          if (pair is List && pair.length >= 2) GeoPoint(_d(pair[1]), _d(pair[0])),
       ]);
     }
     if (json is List) {
       return GeoLineString([
         for (final pair in json)
-          if (pair is List && pair.length >= 2)
-            GeoPoint(_d(pair[1]), _d(pair[0])),
+          if (pair is List && pair.length >= 2) GeoPoint(_d(pair[1]), _d(pair[0])),
       ]);
     }
     return const GeoLineString([]);
@@ -216,8 +213,7 @@ class CourierOrder {
     parts: parts,
   );
 
-  bool get pickedUp =>
-      status == 'picked_up' || status == 'en_route_dropoff' || status == 'arrived';
+  bool get pickedUp => status == 'picked_up' || status == 'en_route_dropoff' || status == 'arrived';
 
   bool get done => status == 'delivered' || status == 'failed' || status == 'canceled';
 
@@ -228,11 +224,7 @@ class CourierOrder {
 }
 
 class CourierStats {
-  const CourierStats({
-    required this.deliveries,
-    required this.avgMinutes,
-    required this.distanceM,
-  });
+  const CourierStats({required this.deliveries, required this.avgMinutes, required this.distanceM});
 
   factory CourierStats.fromJson(Object? json) {
     final map = _map(json);
@@ -644,6 +636,10 @@ class ChatMessage {
     required this.body,
     required this.at,
     this.pending = false,
+    this.kind = 'text',
+    this.durationMs = 0,
+    this.audioType = '',
+    this.localAudio,
   });
 
   factory ChatMessage.fromJson(Object? json) {
@@ -655,6 +651,9 @@ class ChatMessage {
       sender: _s(map['sender'], 'dispatch'),
       body: _s(map['body']),
       at: _i(map['at']),
+      kind: _s(map['kind'], 'text'),
+      durationMs: _i(map['durationMs']),
+      audioType: _s(map['audioType']),
     );
   }
 
@@ -665,6 +664,16 @@ class ChatMessage {
   final String body;
   final int at;
   final bool pending;
+
+  /// `text` or `audio`.
+  final String kind;
+  final int durationMs;
+  final String audioType;
+
+  /// Data URL of a voice message still waiting to be sent.
+  final String? localAudio;
+
+  bool get isAudio => kind == 'audio';
 
   bool get fromCourier => sender == 'courier';
 }
@@ -742,10 +751,7 @@ class RouteProposal {
       orderLabel: summary['orderLabel'] is String ? summary['orderLabel'] as String : null,
       stops: [
         for (final s in _list(summary['stops']))
-          (
-            label: _s(_map(s)['label']),
-            change: _s(_map(s)['change']),
-          ),
+          (label: _s(_map(s)['label']), change: _s(_map(s)['change'])),
       ],
       removed: [for (final s in _list(summary['removed'])) _s(_map(s)['label'])],
       distanceDeltaM: _in(summary['distanceDeltaM']),

@@ -7,15 +7,35 @@ import type { LatLng, Vehicle } from '../lib/types';
 import { Button, cx } from '../ui/base';
 import { useFeedback } from '../ui/overlay';
 import { AuditRecord } from './AuditRecord';
-import { FAST_COLOR, SAFE_COLOR, sourceText, zoneName } from './bands';
+import { FAST_COLOR, SAFE_COLOR } from './bands';
+import { BuzzCard } from './BuzzCard';
+import { CameraNotice, RouteAlert, SourceStatus } from './RouteNotices';
 import { RouteStatus } from './RouteStatus';
-import type { RiskRoute, RiskZone, RouteOption } from './types';
+import type { RiskRoute, RouteLabel, RouteOption } from './types';
+import { ZoneList } from './ZoneList';
 
 export interface CompareStop extends LatLng {
   label?: string | undefined;
 }
 
 const MAX_STOPS = 25;
+const SAFE_LABELS = {
+  safe: 'risk.safe',
+  lowest_estimated: 'risk.lowest',
+  no_data: 'risk.noData',
+} as const satisfies Record<RouteLabel, string>;
+/**
+ * Warnings that change the decision. Coverage and cameras have their own blocks, and how the
+ * route was computed belongs to RouteStatus.
+ */
+const NOTICES = new Set([
+  'zones_over_engine_limit',
+  'safe_route_crosses_critical',
+  'safe_route_crosses_high',
+  'no_safer_alternative',
+  'stop_access_through_risk',
+  'demo_data',
+]);
 const minutes = (seconds: number) => Math.round(seconds / 60);
 
 /** Fastest route against the safest one for the same stops, with the evidence behind it. */
@@ -82,6 +102,8 @@ export function RouteCompare({
   };
 
   const km = (m: number) => formatDistance(m, locale);
+  const destination = stops.at(-1);
+  const sameRoute = result?.delta.distance_m === 0 && result.delta.duration_s === 0;
 
   return (
     <div className="flex flex-col gap-2.5" data-testid="route-compare">
@@ -103,6 +125,7 @@ export function RouteCompare({
       )}
       {result && (
         <>
+          <RouteAlert result={result} />
           {result.destino_em_zona_critica && (
             <div
               role="alert"
@@ -136,7 +159,7 @@ export function RouteCompare({
                 <th className="w-[40%] py-1.5 font-normal text-soft" scope="col">
                   <span className="sr-only">{t('risk.measure')}</span>
                 </th>
-                <Head color={SAFE_COLOR} label={t('risk.safe')} />
+                <Head color={SAFE_COLOR} label={t(SAFE_LABELS[result.label])} />
                 <Head color={FAST_COLOR} label={t('risk.fast')} />
               </tr>
             </thead>
@@ -168,6 +191,7 @@ export function RouteCompare({
               />
             </tbody>
           </table>
+          {sameRoute && <p className="text-xs text-soft">{t('risk.same')}</p>}
           <ZoneList
             title={t('risk.avoided')}
             zones={result.zones.filter(
@@ -186,17 +210,31 @@ export function RouteCompare({
               ))}
             </ul>
           )}
+          <CameraNotice result={result} />
+          <SourceStatus result={result} />
+          <p className="text-xs font-semibold" data-testid="route-heuristic">
+            {t('risk.heuristic')}
+          </p>
           <RouteStatus result={result} />
           <AuditRecord key={`${result.audit_key}:${approved}`} auditKey={result.audit_key} />
+          {destination && (
+            <BuzzCard
+              lat={destination.lat}
+              lng={destination.lng}
+              label={destination.label?.slice(0, 200) ?? ''}
+            />
+          )}
         </>
       )}
     </div>
   );
 }
 
-/** Warnings that change the decision; how the route was computed belongs to RouteStatus. */
 const notices = (result: RiskRoute): Key[] =>
-  result.warnings.map((code) => `risk.warning.${code}`).filter(isKey);
+  result.warnings
+    .filter((code) => NOTICES.has(code))
+    .map((code) => `risk.warning.${code}`)
+    .filter(isKey);
 
 function Head({ color, label }: { color: string; label: string }) {
   return (
@@ -231,29 +269,5 @@ function Row({
         </td>
       ))}
     </tr>
-  );
-}
-
-function ZoneList({ title, zones, empty }: { title: string; zones: RiskZone[]; empty?: string }) {
-  const { t } = useI18n();
-  if (zones.length === 0 && !empty) return null;
-  return (
-    <div className="text-xs">
-      <p className="eyebrow">{title}</p>
-      {zones.length === 0 && <p className="text-soft">{empty}</p>}
-      <ul>
-        {zones.slice(0, 6).map((zone) => (
-          <li key={zone.id} className="flex justify-between gap-2">
-            <span className="min-w-0 truncate">
-              {zoneName(zone, t)}
-              <span className="text-soft"> · {sourceText(zone.source, t)}</span>
-              {zone.demo && <span className="text-warn-ink"> · {t('risk.demo')}</span>}
-            </span>
-            <span className="num shrink-0">{zone.score.toFixed(2)}</span>
-          </li>
-        ))}
-      </ul>
-      {zones.length > 6 && <p className="text-soft">{t('risk.more', { n: zones.length - 6 })}</p>}
-    </div>
   );
 }

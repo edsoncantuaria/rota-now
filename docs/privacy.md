@@ -18,6 +18,10 @@ and must publish their own notice, legal basis and contact.
 No analytics, no advertising identifiers, no third-party scripts. The maps are drawn from data served
 by the application itself, so no tile provider learns where anyone is.
 
+When `OPENROUTER_API_KEY` is set, comparing a route sends the neighbourhood or city name of the
+destination and coordinates rounded to about 2 km to OpenRouter and its search engine. Street, house
+number and customer name are not sent. Without the key nothing leaves the server.
+
 ## Consent
 
 - The app explains the rules before anything else and the start button stays disabled until the box

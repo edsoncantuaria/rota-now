@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/geo.dart';
+import '../core/pickup_check.dart';
 import '../data/api.dart';
 import '../data/credentials.dart';
 import '../data/device_platform.dart';
@@ -15,9 +15,12 @@ import '../data/location.dart';
 import '../data/photo_source.dart';
 import '../data/prefs.dart';
 import '../data/secure_store.dart';
+import '../data/voice.dart';
+import '../models/history.dart';
 import '../models/models.dart';
 import '../realtime/live_channel.dart';
 import '../data/queue.dart';
+import 'voice_playback.dart';
 
 class ActionResult {
   const ActionResult({
@@ -51,6 +54,32 @@ class PairingState {
   final PairInfo? info;
 }
 
+/// What happened when the driver moved from one company to another.
+class SwitchNotice {
+  const SwitchNotice({
+    required this.from,
+    required this.to,
+    required this.offlineFailed,
+    required this.onlineFailed,
+  });
+
+  final String from;
+  final String to;
+
+  /// The company left has not been told yet; it is retried when the network returns.
+  final bool offlineFailed;
+
+  /// The company entered still shows the driver offline; the driver can try again.
+  final bool onlineFailed;
+
+  SwitchNotice copyWith({bool? onlineFailed, bool? offlineFailed}) => SwitchNotice(
+    from: from,
+    to: to,
+    offlineFailed: offlineFailed ?? this.offlineFailed,
+    onlineFailed: onlineFailed ?? this.onlineFailed,
+  );
+}
+
 /// Orchestrates pairing, live updates, offline queue, GPS sharing, geofence and order actions.
 class CourierController extends ChangeNotifier {
   CourierController({
@@ -62,6 +91,9 @@ class CourierController extends ChangeNotifier {
     required this.location,
     required this.live,
     PhotoSource? photoSource,
+    VoiceRecorder? recorder,
+    VoicePlayer? player,
+    Future<String> Function(Uint8List bytes)? photoProcessor,
     OfflineQueue? queue,
     this.launcher = const UrlNavigationLauncher(),
     int Function()? clock,
@@ -74,14 +106,11 @@ class CourierController extends ChangeNotifier {
        geofenceRadiusM = geofenceRadiusM,
        geofence = GeofenceDetector(radiusM: geofenceRadiusM),
        vault = CredentialVault(secrets),
-       queue = queue ??
-           OfflineQueue(
-             store: store,
-             api: api,
-             now: clock,
-             newId: newId,
-           ),
-       photoSource = photoSource ?? DevicePhotoSource();
+       queue = queue ?? OfflineQueue(store: store, api: api, now: clock, newId: newId),
+       photoSource = photoSource ?? DevicePhotoSource(),
+       recorder = recorder ?? DeviceVoiceRecorder(),
+       photoProcessor = photoProcessor ?? ((bytes) => compute(processPhoto, bytes)),
+       playback = VoicePlayback(player ?? DeviceVoicePlayer());
 
   final CourierApi api;
   final LocalStore store;
@@ -91,6 +120,11 @@ class CourierController extends ChangeNotifier {
   final LocationSource location;
   final LiveChannel live;
   final PhotoSource photoSource;
+  final VoiceRecorder recorder;
+
+  /// Resizes and compresses a photo away from the UI thread.
+  final Future<String> Function(Uint8List bytes) photoProcessor;
+  final VoicePlayback playback;
   final NavigationLauncher launcher;
   final OfflineQueue queue;
   final double geofenceRadiusM;
@@ -101,6 +135,11 @@ class CourierController extends ChangeNotifier {
   final bool pollingEnabled;
 
   bool booted = false;
+
+  /// True while moving between companies.
+  bool switching = false;
+  SwitchNotice? switchNotice;
+  bool _flushingOffline = false;
   bool loading = true;
   bool refreshing = false;
   bool syncing = false;
@@ -194,10 +233,17 @@ class CourierController extends ChangeNotifier {
 
   bool get sharing => _sharingOverride ?? home?.courier.sharing ?? false;
 
+  /// The welcome screen shows once, and never to who already uses the app.
+  bool get onboarded => prefs.onboarded || credentials.isNotEmpty;
+
+  Future<void> completeOnboarding() async {
+    await prefs.setOnboarded();
+    notifyListeners();
+  }
+
   bool get consentAccepted => consentVersion.isNotEmpty;
 
-  bool get hasActiveOrders =>
-      home?.orders.any((order) => !statusView(order).done) ?? false;
+  bool get hasActiveOrders => home?.orders.any((order) => !statusView(order).done) ?? false;
 
   bool get trackingActive => _trackingSubscription != null;
 
@@ -296,22 +342,166 @@ class CourierController extends ChangeNotifier {
     _localStatus.clear();
     _completedStops.clear();
     _sharingOverride = null;
+    unawaited(playback.stop());
     _seenPlanSignature = null;
     _ackedPlanId = null;
     _ackedPlanAssignedAt = null;
     geofence.reset();
   }
 
+  /// Moves to another company: offline in the one left, online in the one entered.
+  /// Nothing is signed out and nothing of the other company is erased.
   Future<void> switchCredential(String id) async {
-    if (id == credentialId) return;
-    await _deactivate();
-    await vault.select(id);
-    loading = true;
+    final from = vault.selected;
+    final to = _credential(id);
+    if (to == null || id == credentialId || switching) return;
+    switching = true;
+    switchNotice = null;
     notifyListeners();
-    await _activate(vault.selected);
-    loading = false;
+    try {
+      final offlineOk = from == null || await _leaveOnline(from);
+      await prefs.setPendingOffline(id, pending: false);
+      await _deactivate();
+      await vault.select(id);
+      loading = true;
+      notifyListeners();
+      final onlineOk = await _sendSharing(to, true);
+      await _activate(vault.selected);
+      if (onlineOk && credentialId == id) {
+        _sharingOverride = home?.courier.sharing == true ? null : true;
+        await _syncTracking();
+      }
+      if (from != null) {
+        switchNotice = SwitchNotice(
+          from: from.business,
+          to: to.business,
+          offlineFailed: !offlineOk,
+          onlineFailed: !onlineOk,
+        );
+      }
+    } finally {
+      switching = false;
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Credential? _credential(String id) {
+    for (final item in vault.items) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
+
+  /// Tells [company] the driver is gone, before another token takes over.
+  Future<bool> _leaveOnline(Credential company) async {
+    // A queued "go online" or unsent points must not revive this company later.
+    for (final action in await queue.pendingActions()) {
+      if (action.kind == 'sharing') await queue.dismissFailed(action.clientMutationId);
+    }
+    await queue.discardPositions();
+    await _stopTracking();
+    final ok = await _sendSharing(company, false);
+    await prefs.setPendingOffline(company.id, pending: !ok);
+    return ok;
+  }
+
+  /// False only when the company could not be told; a refusal leaves nothing to retry.
+  Future<bool> _sendSharing(Credential company, bool on) async {
+    try {
+      await api.sendRaw(
+        'POST',
+        '/api/courier/sharing',
+        {'sharing': on},
+        server: company.serverUrl,
+        bearer: company.token,
+      );
+      return true;
+    } on ApiException catch (failure) {
+      final temporary = failure.offline || failure.status == 429 || failure.status >= 500;
+      return !temporary && !on;
+    }
+  }
+
+  /// Sends the "offline" still owed to companies left without a network.
+  Future<void> flushPendingOffline() async {
+    if (_flushingOffline || prefs.pendingOffline.isEmpty) return;
+    _flushingOffline = true;
+    try {
+      for (final id in prefs.pendingOffline) {
+        final company = _credential(id);
+        if (company != null && id != credentialId && !await _sendSharing(company, false)) continue;
+        await prefs.setPendingOffline(id, pending: false);
+        if (company != null && switchNotice?.from == company.business) {
+          switchNotice = switchNotice?.copyWith(offlineFailed: false);
+          notifyListeners();
+        }
+      }
+    } finally {
+      _flushingOffline = false;
+    }
+  }
+
+  Future<void> retrySwitchOnline() async {
+    final current = vault.selected;
+    if (current == null) return;
+    if (!await _sendSharing(current, true)) return;
+    _sharingOverride = true;
+    switchNotice = switchNotice?.copyWith(onlineFailed: false);
+    notifyListeners();
+    await _syncTracking();
+    await refresh(silent: true);
+  }
+
+  void dismissSwitchNotice() {
+    switchNotice = null;
     notifyListeners();
   }
+
+  /// Online state of each company, asked with its own token; null when it cannot be known.
+  Future<Map<String, bool?>> companyStatuses() async {
+    final entries = await Future.wait([for (final company in vault.items) _companyStatus(company)]);
+    return Map.fromEntries(entries);
+  }
+
+  Future<MapEntry<String, bool?>> _companyStatus(Credential company) async {
+    if (company.id == credentialId) return MapEntry(company.id, sharing);
+    try {
+      final data = await api.sendRaw(
+        'GET',
+        '/api/courier/me',
+        null,
+        server: company.serverUrl,
+        bearer: company.token,
+      );
+      return MapEntry(company.id, CourierHome.fromJson(data).courier.sharing);
+    } on ApiException {
+      return MapEntry(company.id, null);
+    }
+  }
+
+  /// One page of what was done for [company] since [from].
+  Future<HistoryPage> historyPage(
+    Credential company, {
+    required int from,
+    String status = 'all',
+    String? cursor,
+    int limit = 30,
+  }) async {
+    final query = Uri(
+      queryParameters: {'from': '$from', 'status': status, 'limit': '$limit', 'cursor': ?cursor},
+    ).query;
+    final data = await api.sendRaw(
+      'GET',
+      '/api/courier/history?$query',
+      null,
+      server: company.serverUrl,
+      bearer: company.token,
+    );
+    return HistoryPage.fromJson(data, company.business);
+  }
+
+  int get now => _clock();
 
   /// Leaves one company and erases its data; the others are untouched.
   Future<void> removeCredential(String id, {bool tellServer = true}) async {
@@ -374,6 +564,7 @@ class CourierController extends ChangeNotifier {
       if (pendingCount > 0 || pendingPositionCount > 0) {
         unawaited(_syncNow());
       }
+      unawaited(flushPendingOffline());
     });
   }
 
@@ -472,6 +663,8 @@ class CourierController extends ChangeNotifier {
       await prefs.recordConsent(consentVersion, consentedAt!);
       pairingInfo = null;
       accessEnded = null;
+      final previous = vault.selected;
+      if (previous != null && previous.id != enrolment.courierId) await _leaveOnline(previous);
       await _deactivate();
       await vault.put(
         Credential(
@@ -546,6 +739,7 @@ class CourierController extends ChangeNotifier {
         live.connect();
         unawaited(_syncNow());
       }
+      unawaited(flushPendingOffline());
     } on ApiException catch (failure) {
       if (epoch != _epoch) return;
       if (failure.status == 401) {
@@ -575,13 +769,13 @@ class CourierController extends ChangeNotifier {
           server.status == 'failed' ||
           server.status == 'canceled';
     });
-    final activeIds = {for (final order in orders) if (!statusView(order).done) order.id};
+    final activeIds = {
+      for (final order in orders)
+        if (!statusView(order).done) order.id,
+    };
     final activeKeys = {
       for (final order in orders)
-        if (activeIds.contains(order.id)) ...[
-          '${order.id}:pickup',
-          '${order.id}:dropoff',
-        ],
+        if (activeIds.contains(order.id)) ...['${order.id}:pickup', '${order.id}:dropoff'],
     };
     _completedStops.removeWhere((key) => key.startsWith('order:') && !activeKeys.contains(key));
     for (final order in orders) {
@@ -639,11 +833,7 @@ class CourierController extends ChangeNotifier {
   }
 
   /// Returns null when the answer was recorded, otherwise the error code.
-  Future<String?> answerProposal({
-    required bool accept,
-    String? reason,
-    String note = '',
-  }) async {
+  Future<String?> answerProposal({required bool accept, String? reason, String note = ''}) async {
     final current = proposal;
     if (current == null) return 'proposal_closed';
     String? failure;
@@ -691,6 +881,7 @@ class CourierController extends ChangeNotifier {
     if (connected) {
       unawaited(refresh(silent: true));
       unawaited(_syncNow());
+      unawaited(flushPendingOffline());
     }
     notifyListeners();
   }
@@ -728,10 +919,7 @@ class CourierController extends ChangeNotifier {
     final thread = threads[key];
     if (thread != null) {
       if (thread.messages.any((m) => m.id == message.id)) return;
-      threads[key] = ChatThread(
-        messages: [...thread.messages, message],
-        unread: thread.unread,
-      );
+      threads[key] = ChatThread(messages: [...thread.messages, message], unread: thread.unread);
     }
     if (!message.fromCourier) {
       unread[key] = (unread[key] ?? 0) + 1;
@@ -836,7 +1024,9 @@ class CourierController extends ChangeNotifier {
         unawaited(
           _addLocalEvent(
             'geofence',
-            event.kind == 'arrived_pickup' ? 'arrived_pickup:${event.label}' : 'arrived_dropoff:${event.label}',
+            event.kind == 'arrived_pickup'
+                ? 'arrived_pickup:${event.label}'
+                : 'arrived_dropoff:${event.label}',
             orderId: event.orderId,
           ),
         );
@@ -894,11 +1084,7 @@ class CourierController extends ChangeNotifier {
     if (stored == null) {
       result = ActionResult(actionId: id, sent: true);
     } else if (stored.status == 'failed') {
-      result = ActionResult(
-        actionId: id,
-        error: stored.error,
-        attemptsLeft: stored.attemptsLeft,
-      );
+      result = ActionResult(actionId: id, error: stored.error, attemptsLeft: stored.attemptsLeft);
     } else {
       result = ActionResult(actionId: id, queued: true);
     }
@@ -910,12 +1096,7 @@ class CourierController extends ChangeNotifier {
   Map<String, dynamic> _checkinBody() {
     final fix = _lastFix;
     if (fix == null || _clock() - fix.at > _fixFreshMs) return const <String, dynamic>{};
-    return {
-      'lat': fix.point.lat,
-      'lng': fix.point.lng,
-      'capturedAt': fix.at,
-      ...fix.evidence,
-    };
+    return {'lat': fix.point.lat, 'lng': fix.point.lng, 'capturedAt': fix.at, ...fix.evidence};
   }
 
   /// After a mocked fix the server waits for a real position before accepting a delivery.
@@ -957,12 +1138,26 @@ class CourierController extends ChangeNotifier {
     }
   }
 
-  Future<ActionResult> confirmPickup(CourierOrder order) async {
+  /// Where the phone is compared with the store of [order].
+  Future<PickupCheck> checkPickup(CourierOrder order) async =>
+      PickupCheck.of(await currentFix(), order.store, _clock());
+
+  Future<ActionResult> confirmPickup(CourierOrder order, {PickupCheck? check}) async {
+    final fix = check?.fix;
     final result = await _submitAction(
       kind: 'pickup',
       method: 'POST',
       path: '/api/courier/orders/${order.id}/pickup',
-      body: _checkinBody(),
+      body: {
+        ..._checkinBody(),
+        if (fix != null) ...{
+          'lat': fix.point.lat,
+          'lng': fix.point.lng,
+          'capturedAt': fix.at,
+          ...fix.evidence,
+        },
+        ...?check?.fields,
+      },
       orderId: order.id,
       label: order.label,
     );
@@ -1140,7 +1335,11 @@ class CourierController extends ChangeNotifier {
       _completedStops.add('order:${order.id}:dropoff');
       _markPlanStops(order.id, type: 'dropoff');
       geofence.clearOrder(order.id);
-      outcome = ActionResult(actionId: failId, sent: failStored == null, queued: failStored != null);
+      outcome = ActionResult(
+        actionId: failId,
+        sent: failStored == null,
+        queued: failStored != null,
+      );
       await _syncTracking();
     }
     notifyListeners();
@@ -1178,6 +1377,7 @@ class CourierController extends ChangeNotifier {
   // ----------------------------------------------------------------- detour
 
   static const _fixFreshMs = 2 * 60 * 1000;
+  static const chatRetentionMs = 7 * 24 * 60 * 60 * 1000;
   static final _uuidPattern = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     caseSensitive: false,
@@ -1229,20 +1429,26 @@ class CourierController extends ChangeNotifier {
       final isShiftChat = action.kind == 'chat_shift' && orderId == null;
       if (!isOrderChat && !isShiftChat) continue;
       final body = action.body?['body'];
-      if (body is! String) continue;
+      final audio = action.body?['audio'];
+      if (body is! String && audio is! String) continue;
       pending.add(
         ChatMessage(
           id: action.clientMutationId,
           orderId: orderId,
           courierId: '',
           sender: 'courier',
-          body: body,
+          body: body is String ? body : '',
           at: action.createdAt,
           pending: true,
+          kind: audio is String ? 'audio' : 'text',
+          durationMs: (action.body?['durationMs'] as num?)?.toInt() ?? 0,
+          localAudio: audio is String ? audio : null,
         ),
       );
     }
-    return [...server, ...pending];
+    // Cached threads may still hold days the server has already erased.
+    final cutoff = _clock() - chatRetentionMs;
+    return [...server.where((message) => message.at >= cutoff), ...pending];
   }
 
   bool isThreadLoading(String? orderId) => threadLoading[orderId ?? ''] ?? false;
@@ -1304,14 +1510,23 @@ class CourierController extends ChangeNotifier {
     if (text.isEmpty) {
       return const ActionResult(actionId: '', error: 'invalid_data');
     }
+    return _sendMessage(orderId, {'body': text});
+  }
+
+  /// Sends a recorded message; without a network it waits in the offline queue.
+  Future<ActionResult> sendVoice({String? orderId, required VoiceClip clip}) =>
+      _sendMessage(orderId, {
+        'audio': 'data:${clip.mime};base64,${base64Encode(clip.bytes)}',
+        'durationMs': clip.durationMs.clamp(voiceMinMs, voiceMaxMs),
+      });
+
+  Future<ActionResult> _sendMessage(String? orderId, Map<String, dynamic> content) async {
     final isOrder = orderId != null;
     final result = await _submitAction(
       kind: isOrder ? 'chat_order' : 'chat_shift',
       method: 'POST',
-      path: isOrder
-          ? '/api/courier/orders/$orderId/messages'
-          : '/api/courier/messages',
-      body: {'body': text},
+      path: isOrder ? '/api/courier/orders/$orderId/messages' : '/api/courier/messages',
+      body: content,
       orderId: orderId,
       label: '',
     );
@@ -1319,6 +1534,17 @@ class CourierController extends ChangeNotifier {
       await loadThread(orderId, silent: true);
     }
     return result;
+  }
+
+  /// Sound of a message: from the queue while pending, from the server afterwards.
+  Future<Uint8List?> voiceBytes(ChatMessage message) async {
+    final local = message.localAudio;
+    if (local != null) return base64Decode(local.substring(local.indexOf(',') + 1));
+    try {
+      return await api.audioBytes(message.id);
+    } on ApiException {
+      return null;
+    }
   }
 
   // ------------------------------------------------------------------ events
@@ -1600,6 +1826,8 @@ class CourierController extends ChangeNotifier {
     _liveSub?.cancel();
     _connSub?.cancel();
     unawaited(live.dispose());
+    unawaited(recorder.dispose());
+    playback.dispose();
     super.dispose();
   }
 }

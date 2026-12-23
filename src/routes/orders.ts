@@ -20,6 +20,8 @@ import {
   resolveOrderThread,
   sendMessage,
   unreadCount,
+  chatContent,
+  chatEventDetail,
 } from '../services/chat';
 import { historyCsv, historyFor } from '../services/history';
 import { geocodeConfig, searchAddress } from '../services/geocode';
@@ -351,8 +353,8 @@ orderRoutes.get('/:id/messages', async (c) => {
   if (!order.courierId) return c.json({ messages: [], unread: 0 });
   const thread = { businessId, courierId: order.courierId, orderId: order.id };
   return c.json({
-    messages: await listMessages(db, thread),
-    unread: await unreadCount(db, thread, 'dispatch'),
+    messages: await listMessages(db, thread, Date.now()),
+    unread: await unreadCount(db, thread, 'dispatch', Date.now()),
   });
 });
 
@@ -366,16 +368,18 @@ orderRoutes.post('/:id/messages', async (c) => {
   if (!order.courierId) return c.json({ error: 'unassigned' }, 409);
   const thread = await resolveOrderThread(db, user.businessId, order.id);
   if (!thread) return c.json({ error: 'unassigned' }, 409);
+  const content = chatContent(body.data);
+  if ('error' in content) return c.json(content, content.error === 'audio_too_large' ? 413 : 415);
   const now = Date.now();
   const message = await sendMessage(
     db,
     thread,
-    { sender: 'dispatch', senderUserId: user.userId, body: body.data.body },
+    { sender: 'dispatch', senderUserId: user.userId, content },
     now,
   );
   await recordEvent(db, order.id, 'chat', now, {
     courierId: order.courierId,
-    detail: `dispatch: ${body.data.body}`.slice(0, 200),
+    detail: chatEventDetail('dispatch', content),
   });
   await notify(
     c.env,

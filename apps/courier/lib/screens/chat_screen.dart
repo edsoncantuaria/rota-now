@@ -5,7 +5,12 @@ import '../core/geo.dart';
 import '../core/i18n.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../state/courier_controller.dart';
+import '../widgets/chat_composer.dart';
+import '../widgets/chat_days.dart';
 import '../widgets/common.dart';
+import '../widgets/truck_loader.dart';
+import '../widgets/voice_message.dart';
 
 class ChatThreadView extends StatefulWidget {
   const ChatThreadView({super.key, this.orderId});
@@ -17,15 +22,20 @@ class ChatThreadView extends StatefulWidget {
 }
 
 class _ChatThreadViewState extends State<ChatThreadView> {
-  final _input = TextEditingController();
   final _scroll = ScrollController();
-  bool _sending = false;
+  CourierController? _controller;
   int _lastCount = -1;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _prepare());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller = AppScope.of(context).controller;
   }
 
   @override
@@ -39,7 +49,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
 
   Future<void> _prepare() async {
     if (!mounted) return;
-    final controller = AppScope.of(context).controller;
+    final controller = _controller!;
     await controller.loadThread(widget.orderId);
     if (!mounted) return;
     await controller.markThreadRead(widget.orderId);
@@ -47,26 +57,11 @@ class _ChatThreadViewState extends State<ChatThreadView> {
 
   @override
   void dispose() {
-    _input.dispose();
+    // A voice message stops with the conversation it belongs to.
+    final playback = _controller?.playback;
+    if (playback != null) WidgetsBinding.instance.addPostFrameCallback((_) => playback.stop());
     _scroll.dispose();
     super.dispose();
-  }
-
-  Future<void> _send() async {
-    if (_sending) return;
-    final text = _input.text.trim();
-    if (text.isEmpty) return;
-    final controller = AppScope.of(context).controller;
-    setState(() => _sending = true);
-    final result = await controller.sendChat(orderId: widget.orderId, body: text);
-    if (!mounted) return;
-    setState(() => _sending = false);
-    if (result.ok) {
-      _input.clear();
-      if (result.queued) showSnack(context, AppStrings.of(context)('offline.body'));
-    } else {
-      showSnack(context, AppStrings.of(context).errorText(result.error));
-    }
   }
 
   void _scrollToBottomSoon() {
@@ -81,83 +76,66 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     final controller = AppScope.of(context).controller;
     final t = AppStrings.of(context);
     final palette = context.palette;
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final messages = controller.messagesFor(widget.orderId);
-        final loading = controller.isThreadLoading(widget.orderId) && messages.isEmpty;
-        if (messages.length != _lastCount) {
-          _lastCount = messages.length;
-          _scrollToBottomSoon();
-        }
-        return Column(
-          children: [
-            Expanded(
-              child: loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : messages.isEmpty
-                      ? Center(
-                          child: Text(
-                            t('chat.empty'),
-                            style: AppText.bodyStyle(context, color: palette.soft),
-                          ),
-                        )
-                      : ListView.builder(
-                          key: const Key('chatList'),
-                          controller: _scroll,
-                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                          itemCount: messages.length,
-                          itemBuilder: (context, index) => _ChatBubble(message: messages[index]),
-                        ),
-            ),
-            Container(
-              decoration: BoxDecoration(
-                color: palette.sheet,
-                border: Border(top: BorderSide(color: palette.line, width: AppText.hairline)),
-              ),
-              padding: EdgeInsets.fromLTRB(
-                12,
-                8,
-                8,
-                8 + MediaQuery.paddingOf(context).bottom * 0.4,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('chatInput'),
-                      controller: _input,
-                      minLines: 1,
-                      maxLines: 4,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        hintText: t('chat.placeholder'),
-                        isDense: true,
+    return Column(
+      children: [
+        Expanded(
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) {
+              final messages = controller.messagesFor(widget.orderId);
+              final loading = controller.isThreadLoading(widget.orderId) && messages.isEmpty;
+              if (messages.length != _lastCount) {
+                _lastCount = messages.length;
+                _scrollToBottomSoon();
+              }
+              if (loading) return const TruckLoading(width: 96);
+              if (messages.isEmpty) {
+                return EmptyState(
+                  icon: Icons.forum_outlined,
+                  title: t('chat.empty'),
+                  body: t('chat.retention'),
+                );
+              }
+              return ListView.builder(
+                key: const Key('chatList'),
+                controller: _scroll,
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+                itemCount: messages.length,
+                itemBuilder: (context, index) {
+                  final message = messages[index];
+                  final newDay = index == 0 || !sameDay(messages[index - 1].at, message.at);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (newDay) DaySeparator(at: message.at, now: controller.now),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+                        child: _ChatBubble(controller: controller, message: message),
                       ),
-                      onSubmitted: (_) => _send(),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton.filled(
-                    key: const Key('chatSend'),
-                    onPressed: _sending ? null : _send,
-                    icon: const Icon(Icons.send_outlined, size: 18),
-                    tooltip: t('chat.send'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
+                    ],
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        ColoredBox(
+          color: palette.sheet,
+          child: ChatComposer(
+            key: ValueKey('composer-${widget.orderId}'),
+            controller: controller,
+            orderId: widget.orderId,
+          ),
+        ),
+      ],
     );
   }
 }
 
 class _ChatBubble extends StatelessWidget {
-  const _ChatBubble({required this.message});
+  const _ChatBubble({required this.controller, required this.message});
 
+  final CourierController controller;
   final ChatMessage message;
 
   @override
@@ -185,14 +163,14 @@ class _ChatBubble extends StatelessWidget {
               mine ? t('chat.courier') : t('chat.dispatch'),
               style: AppText.eyebrow(context).copyWith(
                 color: mine ? palette.routeInk.withValues(alpha: 0.8) : palette.soft,
-                fontSize: 9,
+                fontSize: 10,
               ),
             ),
             const SizedBox(height: 2),
-            Text(
-              message.body,
-              style: AppText.bodyStyle(context, size: 13.5, color: foreground),
-            ),
+            if (message.isAudio)
+              VoiceMessage(controller: controller, message: message, color: foreground)
+            else
+              Text(message.body, style: AppText.bodyStyle(context, size: 15, color: foreground)),
             const SizedBox(height: 3),
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -204,7 +182,7 @@ class _ChatBubble extends StatelessWidget {
                     t('chat.pending'),
                     style: AppText.bodyStyle(
                       context,
-                      size: 10,
+                      size: 11,
                       color: foreground.withValues(alpha: 0.75),
                     ),
                   ),
@@ -214,7 +192,7 @@ class _ChatBubble extends StatelessWidget {
                   formatClock(message.at),
                   style: AppText.monoStyle(
                     context,
-                    size: 10,
+                    size: 11,
                     weight: FontWeight.w400,
                     color: foreground.withValues(alpha: 0.75),
                   ),
@@ -238,9 +216,7 @@ class ChatScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppStrings.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(orderLabel ?? t('chat.shift')),
-      ),
+      appBar: AppBar(title: Text(orderLabel ?? t('chat.dispatchThread'))),
       body: ChatThreadView(key: ValueKey('chat-${orderId ?? 'shift'}'), orderId: orderId),
     );
   }
@@ -279,7 +255,6 @@ class _ChatTabState extends State<ChatTab> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Eyebrow(t('tab.chat')),
                         Text(t('chat.title'), style: AppText.displayStyle(context, size: 20)),
                       ],
                     ),
@@ -293,7 +268,7 @@ class _ChatTabState extends State<ChatTab> {
               ),
             ),
             SizedBox(
-              height: 40,
+              height: AppSpace.touch,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -305,7 +280,7 @@ class _ChatTabState extends State<ChatTab> {
                       label: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(t('chat.shift')),
+                          Text(t('chat.dispatchThread')),
                           if (controller.unreadFor(null) > 0) ...[
                             const SizedBox(width: 4),
                             _UnreadDot(count: controller.unreadFor(null), color: palette.danger),
@@ -327,7 +302,10 @@ class _ChatTabState extends State<ChatTab> {
                             Text(order.label),
                             if (controller.unreadFor(order.id) > 0) ...[
                               const SizedBox(width: 4),
-                              _UnreadDot(count: controller.unreadFor(order.id), color: palette.danger),
+                              _UnreadDot(
+                                count: controller.unreadFor(order.id),
+                                color: palette.danger,
+                              ),
                             ],
                           ],
                         ),

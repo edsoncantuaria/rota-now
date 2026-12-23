@@ -28,7 +28,44 @@ export interface RouteOption {
   risk_exposure_m: number;
 }
 
+export type Coverage = 'full' | 'partial' | 'none';
+/** Only `safe` may be called a safe route on screen. */
+export type RouteLabel = 'safe' | 'lowest_estimated' | 'no_data';
+
+export interface LiveSource {
+  id: string;
+  status: 'ok' | 'off' | 'pending' | 'failing' | 'stale' | 'rate_limited';
+  reason?: string;
+  lastSyncAt: number | null;
+  truncated: boolean;
+}
+
+export interface RouteSources {
+  lastSyncAt: number | null;
+  live: LiveSource[];
+  liveAreas: string[];
+  /** Some stop has public statistics only: no live source reads the place where it is. */
+  historyOnlyStops: boolean;
+  watchesRoute: boolean;
+  baseline: { periodFrom: string; periodTo: string; limitsYear: string | null } | null;
+}
+
+export interface SpeedCameras {
+  items: {
+    id: string;
+    lat: number;
+    lng: number;
+    maxspeed: number | null;
+    on: ('safe' | 'fast')[];
+  }[];
+  collectedAt: string | null;
+}
+
 export interface RiskRoute {
+  coverage: Coverage;
+  label: RouteLabel;
+  sources: RouteSources;
+  speed_cameras: SpeedCameras;
   audit_key: string;
   engine: string;
   degraded: boolean;
@@ -72,4 +109,5 @@ export interface Provider {
   enabled: boolean;
   lastSyncAt: number | null;
   error: string;
+  truncated?: boolean;
 }

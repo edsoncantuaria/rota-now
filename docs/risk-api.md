@@ -100,6 +100,54 @@ straight-line stand-in.
 | `stop_access_through_risk`              | a stop is only reachable through a critical area      |
 | `traffic_provider_unsupported`          | the configured provider is ignored; hourly model used |
 | `demo_data`                             | demonstration events are part of the result           |
+| `no_risk_coverage`                      | no source covers the route: nothing is known          |
+| `partial_risk_coverage`                 | parts of the route, or kinds of risk, have no data    |
+| `live_data_truncated`                   | a live source hit its page cap                        |
+| `speed_camera_nearby`                   | a mapped fixed speed camera is within 40 m            |
+
+## Coverage, label and sources
+
+The route answer also carries:
+
+- `coverage`: `full` when the ISP-RJ district outlines lie under every stop and at least 98% of
+  both routes; `none` when neither they nor a live source cover it; `partial` otherwise. An area
+  watched only by Fogo Cruzado is `partial`: it reports shootings, not the other statistics.
+- `label`: `safe` only with full coverage, a full routing engine, every live source up to date and
+  reading the area of every stop, and no high or critical area on the route. `no_data` when
+  coverage is `none` and nothing scored. `lowest_estimated` otherwise. Clients must not call a
+  route safe unless the label is `safe`.
+- `sources`: `lastSyncAt` of the live source, `live[]` with `status`
+  (`ok`, `off`, `pending`, `failing`, `stale` after 30 minutes, `rate_limited`) and `truncated`,
+  `liveAreas`, `historyOnlyStops` (a stop has police district statistics but lies where no live
+  source reads), `watchesRoute` (every live source is complete, current and reading this route),
+  and the periods of the bundled public data. The Rio de Janeiro metro area is the outline of the
+  21 municipalities Fogo Cruzado reports on (IBGE mesh, with 500 m of slack at the edges);
+  Petrópolis, which IBGE also lists in the metro region, is not one of them. The areas of the other
+  states are rough boxes, an operating parameter. The rest of the state of Rio has the ISP-RJ
+  history only.
+- `speed_cameras`: `{items[], collectedAt, attribution}`; `collectedAt: null` means no base.
+
+## Live sources without a cron
+
+Looking at a route or at the sources starts a reading in the background when the last attempt is
+older than 15 minutes; one claim in the database keeps concurrent requests from repeating it. The
+answer does not wait for it.
+
+## Speed cameras
+
+`src/risk/seed/rio-speed-cameras.json` holds the fixed cameras of the state of Rio de Janeiro mapped in
+OpenStreetMap, © OpenStreetMap contributors, ODbL. Rebuild it by hand with
+`npx tsx scripts/risk/update-speed-cameras.ts`; the application never calls Overpass. The map is
+community made and may be incomplete.
+
+## `GET /api/risk/buzz?lat=&lng=&label=`
+
+Dispatcher session, 10 requests per minute. Searches the web through OpenRouter for reports of the
+last 72 hours about the neighbourhood or city named in `label` (never the street or number), or a
+cell of about 2 km. An item is kept only with a link the search itself cited, a source name and a
+publication date and time. Answers are cached for 30 minutes per area, spending stops at
+`OPENROUTER_DAILY_BUDGET_USD` per Brasília day (default 0.80, estimated at 0.03 per search until
+the real cost is known), and nothing here changes a score or a route.
 
 ### `GET /api/risk/audit/{key}/verify` (dispatch session)
 
@@ -118,8 +166,8 @@ from the info button next to "Estimated traffic". Warnings that change the decis
 
 ### `GET /api/courier/risk/zones?bbox=minLng,minLat,maxLng,maxLat`
 
-`{generatedAt, zones}`: every non-free zone of the box (at most 2 degrees per side), for the
-map layer. Refresh it when a `{type:"risk"}` event arrives on the live channel.
+`{generatedAt, zones}`: every non-free zone of the box (at most 16 degrees per side), for the
+map layer. Above 2 degrees favelas are left out and district outlines are simplified. Refresh it when a `{type:"risk"}` event arrives on the live channel.
 
 ### `POST /api/courier/detours`
 
@@ -154,24 +202,37 @@ reports the same thing nearby or a dispatcher confirms it.
 
 ## Configuration
 
-| Variable                                                                                   | Effect                                                                   |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `GRAPHHOPPER_URL`, `GRAPHHOPPER_PROFILE`, `GRAPHHOPPER_API_KEY`                            | first engine choice; applies the whole cost scale                        |
-| `VALHALLA_BASE_URL`                                                                        | second choice; excludes blocked areas only                               |
-| `OSRM_BASE_URL`                                                                            | light mode, ranking street alternatives                                  |
-| `FOGO_CRUZADO_EMAIL`, `FOGO_CRUZADO_PASSWORD`, `FOGOCRUZADO_BASE_URL`, `FOGOCRUZADO_STATE` | enable the Fogo Cruzado events                                           |
-| `ISP_CSV_URL`, `DATARIO_FAVELAS_URL`                                                       | override the public data addresses                                       |
-| `RISK_SYNC`, `RISK_BASELINE`                                                               | `off` disables the scheduled sync or the bundled snapshot                |
-| `RISK_STRUCTURAL_FAVELA`                                                                   | structural weight of favela limits (default 0.6, an operating parameter) |
-| `TRAFFIC_PROVIDER`, `TRAFFIC_API_KEY`                                                      | reserved; no provider adapter ships, the hourly model is used            |
+| Variable                                                                     | Effect                                                                   |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `GRAPHHOPPER_URL`, `GRAPHHOPPER_PROFILE`, `GRAPHHOPPER_API_KEY`              | first engine choice; applies the whole cost scale                        |
+| `VALHALLA_BASE_URL`                                                          | second choice; excludes blocked areas only                               |
+| `OSRM_BASE_URL`                                                              | light mode, ranking street alternatives                                  |
+| `FOGO_CRUZADO_EMAIL`, `FOGO_CRUZADO_PASSWORD`, `FOGOCRUZADO_BASE_URL`        | enable the Fogo Cruzado events                                           |
+| `FOGOCRUZADO_STATES`                                                         | states read (default `RJ,PE,BA,PA`); `FOGOCRUZADO_STATE` still works     |
+| `RISK_FETCH_TIMEOUT_MS`                                                      | time limit of each call to a source (default 10000)                      |
+| `OPENROUTER_API_KEY`, `OPENROUTER_BUZZ_MODEL`, `OPENROUTER_DAILY_BUDGET_USD` | web mentions of an area; off without a key                               |
+| `ISP_CSV_URL`, `DATARIO_FAVELAS_URL`                                         | override the public data addresses                                       |
+| `RISK_SYNC`, `RISK_BASELINE`                                                 | `off` disables the scheduled sync or the bundled snapshot                |
+| `RISK_STRUCTURAL_FAVELA`                                                     | structural weight of favela limits (default 0.6, an operating parameter) |
+| `TRAFFIC_PROVIDER`, `TRAFFIC_API_KEY`                                        | reserved; no provider adapter ships, the hourly model is used            |
 
 ## Data sources
 
-| Source                              | Content                                | Update in the Worker                                     |
-| ----------------------------------- | -------------------------------------- | -------------------------------------------------------- |
-| ISP-RJ                              | monthly statistics per police district | statistics only; limits via `scripts/risk/build-seed.ts` |
-| Data.Rio (Instituto Pereira Passos) | favela limits of the city of Rio       | limits                                                   |
-| Fogo Cruzado                        | shootings, with account credentials    | events                                                   |
+| Source                              | Content                                 | Update in the Worker                                     |
+| ----------------------------------- | --------------------------------------- | -------------------------------------------------------- |
+| ISP-RJ                              | monthly statistics of all 137 districts | statistics only; limits via `scripts/risk/build-seed.ts` |
+| Data.Rio (Instituto Pereira Passos) | favela limits of the city of Rio        | limits                                                   |
+| Fogo Cruzado                        | shootings, with account credentials     | events                                                   |
 
 Sources, licenses and collection date of the bundled snapshot are inside
 `src/risk/seed/rio-baseline.json` and shown in the risk panel.
+
+The cut covers the whole state: 137 police districts serving its 92 municipalities, plus the
+favela limits of the capital. A database holding an older cut loads the new one on the next risk
+request. The historical index is per km² against the 95th percentile of all districts, so large
+rural districts score close to zero: that is a low density of records, not a guarantee. The state
+outline drawn on the maps and the metro outlines come from the IBGE mesh API.
+
+Fogo Cruzado marks its times with `Z`, but they are Brasília time: `Z` and a missing offset are
+read as -03:00. Every call identifies the client in `User-Agent`; with a default agent the API
+answers an empty object.

@@ -7,6 +7,7 @@ import {
   simplifyRing,
   type BBox,
 } from '../geo';
+import { timedFetch } from '../http';
 import type { LngLat, MultiPolygon } from '../types';
 import { toMultiPolygon } from './geojson';
 import { cispAt } from './isp-dados';
@@ -15,12 +16,12 @@ import type { RiskDataProvider } from './provider';
 export const DATARIO_FAVELAS_URL =
   'https://pgeo3.rio.rj.gov.br/arcgis/rest/services/SABREN/Limites_de_Favelas/FeatureServer/13/query';
 
-/** The cut shipped with the product: Centro, Zona Sul and Zona Norte of Rio. */
-export const DEFAULT_BBOX: BBox = {
-  minLng: -43.4,
-  minLat: -23.01,
-  maxLng: -43.14,
-  maxLat: -22.82,
+/** The whole city of Rio: the only one whose favela limits this source publishes. */
+export const CITY_BBOX: BBox = {
+  minLng: -43.8,
+  minLat: -23.1,
+  maxLng: -43.09,
+  maxLat: -22.74,
 };
 export const SIMPLIFY_M = 25;
 export const PAGE = 1000;
@@ -45,7 +46,7 @@ export const simplifyGeometry = (geometry: MultiPolygon, toleranceM: number): Mu
     ),
   );
 
-export function parseFavelas(payload: unknown, bbox: BBox = DEFAULT_BBOX): Favela[] {
+export function parseFavelas(payload: unknown, bbox: BBox = CITY_BBOX): Favela[] {
   const features = (payload as { features?: unknown[] })?.features;
   if (!Array.isArray(features)) throw new Error('Data.Rio answer is not a FeatureCollection');
   const out: Favela[] = [];
@@ -80,7 +81,7 @@ export const dataRio: RiskDataProvider = {
     const base = ctx.env.DATARIO_FAVELAS_URL || DATARIO_FAVELAS_URL;
     const favelas: Favela[] = [];
     for (let offset = 0; offset < 10 * PAGE; offset += PAGE) {
-      const response = await ctx.fetch(favelaQuery(base, offset));
+      const response = await timedFetch(ctx, 'Data.Rio', favelaQuery(base, offset));
       if (!response.ok) throw new Error(`Data.Rio answered ${response.status}`);
       const payload = (await response.json()) as { features?: unknown[] };
       favelas.push(...parseFavelas(payload));
