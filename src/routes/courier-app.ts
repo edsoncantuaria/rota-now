@@ -1,5 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { requireCourier } from '../auth/courier';
+import { labelsFor } from '../services/labels';
+import { labelOptions } from './labels';
 import { authMax } from '../auth/service';
 import {
   chatInput,
@@ -690,4 +692,14 @@ courierAppRoutes.get('/live', (c) => {
   if (c.req.header('upgrade') !== 'websocket') return c.json({ error: 'websocket_required' }, 426);
   const { courierId, businessId } = c.get('courier');
   return openSocket(c.env, businessId, c.req.raw, { channel: 'courier', courierId });
+});
+
+/** The label of a load this driver is carrying, for the app to print. */
+courierAppRoutes.get('/orders/:id/label', async (c) => {
+  const { courierId, businessId } = c.get('courier');
+  const parsed = labelOptions.safeParse(c.req.query());
+  if (!parsed.success) return c.json({ error: 'invalid_data' }, 400);
+  const labels = await labelsFor(getDb(c.env), businessId, { courierId }, parsed.data);
+  const label = labels.find((l) => l.orderId === c.req.param('id'));
+  return label ? c.json({ labels: [label] }) : c.json({ error: 'not_found' }, 404);
 });

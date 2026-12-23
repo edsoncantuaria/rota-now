@@ -215,7 +215,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('geofenceBanner')), findsOneWidget);
-    expect(find.text('At the origin hub'), findsOneWidget);
+    expect(find.text('At the pickup point'), findsOneWidget);
     expect(h.controller.events.any((e) => e.kind == 'geofence'), isTrue);
     expect(h.backend.positionBatches, isNotEmpty);
     expect(

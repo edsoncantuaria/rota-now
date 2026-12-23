@@ -16,7 +16,7 @@ export function FilterChips({
   return (
     <nav
       aria-label={t('bar.filters')}
-      className="flex shrink-0 gap-1 overflow-x-auto border-b border-line p-1.5"
+      className="flex shrink-0 flex-wrap gap-1 border-b border-line p-1.5"
     >
       {FILTERS.map((id) => (
         <button

@@ -82,7 +82,7 @@ export default function Landing() {
           <Logo />
           <nav
             aria-label="RotaNow"
-            className="order-last flex w-full gap-4 overflow-x-auto lg:order-none lg:w-auto"
+            className="order-last flex w-full flex-wrap gap-x-4 lg:order-none lg:w-auto"
           >
             {nav.map(([href, key]) => (
               <a

@@ -1,5 +1,20 @@
 # Changelog
 
+## Screens without jargon, record validation — 2026-12-23
+
+- The route comparison shows "Estimated traffic" with an info button; engine, traffic source and their limits moved there, in web and driver app.
+- The audit record is masked and has a Validate button (`GET /api/risk/audit/{key}/verify`): valid or not, when, by whom and for which company.
+- Police districts are named instead of their source code; a data source without access says so and explains it.
+- Queue filters and landing links wrap instead of hiding sideways; unassigned loads have a package marker instead of "?"; the tracking link is offered through Copy and Open.
+- Driver app: the planner is translated in Portuguese and Spanish, "hub" became pickup point, and the server address moved under Advanced on the pairing screen.
+
+## Label printing: Zebra or A4 — 2026-12-23
+
+- The print dialog starts with two choices, Zebra or A4 to cut out. A Zebra on USB is found by the browser (Chrome and Edge) and prints with one press; the system printer and a network printer (under Advanced, sent by the server with SSRF restrictions) remain.
+- A4 sheets with cutting guides: 4 labels of 100×150 or 10 of 100×50 per page, a single one centred.
+- Driver app: finds the printer on the Wi-Fi, prints a load's label and offers A4 through the system print dialog.
+- The local print bridge script was removed.
+
 ## Structured addresses, CEP first — 2026-12-23
 
 - The address starts with the CEP: a ViaCEP lookup fills street, neighbourhood, city and state. A CEP that is not found leaves the fields open for typing.

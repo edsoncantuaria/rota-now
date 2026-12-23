@@ -49,7 +49,7 @@ Abre <http://localhost:8861>. El seed muestra las credenciales de demostración 
 - **Capa de riesgo** con datos públicos (estadísticas de ISP-RJ, límites de Data.Rio), zonas dibujadas por el despachador y eventos en vivo. El puntaje es una heurística operativa, no una garantía de seguridad.
 - **Desvíos del conductor** con categoría y motivo llegan a la central como alerta y alimentan las próximas rutas.
 - **Recogida flexible:** tienda, depósito o punto fijo registrado, o una dirección puntual de cliente o proveedor.
-- **Etiquetas Zebra** (100×150 y 100×50 mm) con vista previa, descarga en ZPL, impresión desde el navegador y un puente local hasta la impresora.
+- **Etiquetas Zebra** (100×150 y 100×50 mm) con vista previa, impresión por USB (WebUSB), por la impresora del sistema o por la red, hoja A4 para recortar e impresión desde la app del repartidor.
 
 Detalles (en inglés): [API de riesgo](docs/risk-api.md), [etiquetas](docs/labels.md), [PostGIS y GraphHopper opcionales](infra/risk-postgis/README.md).
 

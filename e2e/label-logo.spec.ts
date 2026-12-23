@@ -15,6 +15,8 @@ async function openLabel(page: Page): Promise<Locator> {
 }
 
 async function downloadZpl(page: Page, modal: Locator): Promise<string> {
+  const advanced = modal.getByTestId('label-advanced');
+  if ((await advanced.getAttribute('open')) === null) await advanced.locator('summary').click();
   const download = page.waitForEvent('download');
   await modal.getByRole('button', { name: 'Download ZPL' }).click();
   return readFile((await (await download).path())!, 'utf8');

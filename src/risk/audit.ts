@@ -4,7 +4,7 @@
  */
 import { and, eq, isNull } from 'drizzle-orm';
 import type { AppDb } from '../db/client';
-import { riskAudit } from '../db/schema';
+import { businesses, riskAudit, users } from '../db/schema';
 import { randomToken, sha256Hex } from '../lib/crypto';
 
 export interface AuditInput {
@@ -49,6 +49,43 @@ export async function writeAudit(db: AppDb, key: string, input: AuditInput, now:
   });
 }
 
+const intact = async (row: typeof riskAudit.$inferSelect): Promise<boolean> =>
+  (await hashOf([row.request, row.zones, row.events, row.enginePayload ?? 'null', row.result])) ===
+  row.payloadSha256;
+
+/**
+ * Whether a record of this company exists and still matches its hash, with who and when. The
+ * answer never carries the record key, and another company's record reads as not found.
+ */
+export async function verifyAudit(db: AppDb, businessId: string, key: string) {
+  const found = await db
+    .select({ row: riskAudit, company: businesses.name })
+    .from(riskAudit)
+    .innerJoin(businesses, eq(businesses.id, riskAudit.businessId))
+    .where(and(eq(riskAudit.auditKey, key), eq(riskAudit.businessId, businessId)))
+    .get();
+  if (!found) return { valid: false as const, reason: 'not_found' as const };
+  const { row, company } = found;
+  if (!(await intact(row))) return { valid: false as const, reason: 'altered' as const };
+  const nameOf = async (id: string | null): Promise<string | null> => {
+    if (!id) return null;
+    const user = await db
+      .select({ name: users.name })
+      .from(users)
+      .where(and(eq(users.id, id), eq(users.businessId, businessId)))
+      .get();
+    return user?.name ?? null;
+  };
+  return {
+    valid: true as const,
+    company,
+    issued_at: row.requestedAt,
+    issued_by: await nameOf(row.requestedBy),
+    approved_at: row.approvedAt,
+    approved_by: await nameOf(row.approvedBy),
+  };
+}
+
 const read = (value: string | null): unknown => (value === null ? null : JSON.parse(value));
 
 export async function readAudit(db: AppDb, businessId: string, key: string) {
@@ -58,13 +95,6 @@ export async function readAudit(db: AppDb, businessId: string, key: string) {
     .where(and(eq(riskAudit.auditKey, key), eq(riskAudit.businessId, businessId)))
     .get();
   if (!row) return null;
-  const expected = await hashOf([
-    row.request,
-    row.zones,
-    row.events,
-    row.enginePayload ?? 'null',
-    row.result,
-  ]);
   return {
     audit_key: row.auditKey,
     requested_at: row.requestedAt,
@@ -81,7 +111,7 @@ export async function readAudit(db: AppDb, businessId: string, key: string) {
     approved_by: row.approvedBy,
     approved_at: row.approvedAt,
     payload_sha256: row.payloadSha256,
-    integrity: expected === row.payloadSha256 ? ('ok' as const) : ('mismatch' as const),
+    integrity: (await intact(row)) ? ('ok' as const) : ('mismatch' as const),
   };
 }
 

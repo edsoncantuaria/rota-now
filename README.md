@@ -49,7 +49,7 @@ Open <http://localhost:8861>. The seed command prints the demo credentials in th
 - **Risk layer** from public data (ISP-RJ statistics, Data.Rio limits), zones drawn by the dispatcher and live events. The score is an operating heuristic, not a safety guarantee.
 - **Driver detours** with category and reason reach dispatch as alerts and feed the next routes.
 - **Flexible pickup:** a saved store, depot or fixed point, or a one-off customer or supplier address.
-- **Zebra labels** (100×150 and 100×50 mm) with preview, ZPL download, browser print and a local bridge to the printer.
+- **Zebra labels** (100×150 and 100×50 mm) with preview, USB (WebUSB), system or network printing, A4 sheets to cut out, and printing from the driver app.
 
 Details: [risk API](docs/risk-api.md), [labels](docs/labels.md), [optional PostGIS and GraphHopper](infra/risk-postgis/README.md).
 

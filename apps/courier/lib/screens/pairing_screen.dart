@@ -286,39 +286,52 @@ class _PairingScreenState extends State<PairingScreen> {
                           ),
                         ],
                         const SizedBox(height: 10),
-                        InkWell(
-                          onTap: _editServer,
-                          borderRadius: BorderRadius.circular(AppText.radius),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              children: [
-                                Icon(Icons.dns_outlined, size: 16, color: palette.soft),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    t('pair.server', {'host': controller.serverUrl}),
-                                    style: AppText.monoStyle(
-                                      context,
-                                      size: 11,
-                                      weight: FontWeight.w400,
-                                      color: palette.soft,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                Text(
-                                  t('pair.changeServer'),
-                                  style: AppText.bodyStyle(
-                                    context,
-                                    size: 12,
-                                    weight: FontWeight.w600,
-                                    color: palette.select,
-                                  ),
-                                ),
-                              ],
-                            ),
+                        // Only self-hosted companies ever need another address.
+                        ExpansionTile(
+                          key: const Key('pairAdvanced'),
+                          tilePadding: EdgeInsets.zero,
+                          childrenPadding: EdgeInsets.zero,
+                          shape: const Border(),
+                          title: Text(
+                            t('printer.advanced'),
+                            style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
                           ),
+                          children: [
+                            InkWell(
+                              onTap: _editServer,
+                              borderRadius: BorderRadius.circular(AppText.radius),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.dns_outlined, size: 16, color: palette.soft),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        t('pair.server', {'host': controller.serverUrl}),
+                                        style: AppText.monoStyle(
+                                          context,
+                                          size: 11,
+                                          weight: FontWeight.w400,
+                                          color: palette.soft,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    Text(
+                                      t('pair.changeServer'),
+                                      style: AppText.bodyStyle(
+                                        context,
+                                        size: 12,
+                                        weight: FontWeight.w600,
+                                        color: palette.select,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 12),
                         SheetPanel(

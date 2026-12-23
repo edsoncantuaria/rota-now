@@ -5,7 +5,7 @@ import { bearing, cluster, interpolate } from '../lib/geo';
 import type { LatLng, Vehicle } from '../lib/types';
 import type { MapCourier, MapViewProps } from './MapView';
 
-export type MarkIcon = 'check' | 'up' | 'down' | 'place' | 'alert';
+export type MarkIcon = 'check' | 'up' | 'down' | 'place' | 'alert' | 'box';
 
 /** How long a marker takes to glide to its new position. */
 export const GLIDE_MS = 900;

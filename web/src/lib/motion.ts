@@ -38,7 +38,8 @@ export function motionText(motion: Motion, t: T): string {
   if (motion.kind === 'stale') return t('motion.stale', { age: age(motion.forMs) });
   if (motion.kind === 'paused') return t('queue.paused');
   if (motion.kind === 'none') return t('queue.noSignal');
-  return '—';
+  // A position without a speed reading: say so, a bare dash reads as broken.
+  return t('motion.unknown');
 }
 
 /** Clock that re-renders, so a silent driver turns stale without waiting for new data. */

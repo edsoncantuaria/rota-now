@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, MapPin, TriangleAlert } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, MapPin, Package, TriangleAlert } from 'lucide-react';
 import maplibregl, { type GeoJSONSource, type Map as MapLibre } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -113,6 +113,7 @@ const MARK_ICONS = {
   down: ArrowDown,
   place: MapPin,
   alert: TriangleAlert,
+  box: Package,
 } satisfies Record<MarkIcon, typeof Check>;
 
 export function MapView(props: MapViewProps) {

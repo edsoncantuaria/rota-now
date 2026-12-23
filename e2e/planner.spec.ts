@@ -66,7 +66,7 @@ test('walks the three steps: round trip with a pair and a single stop', async ({
   await expect(panel.getByTestId('plan-totals')).toContainText('km');
   await expect(page.getByTestId('map-pin')).toHaveCount(4);
   // Safe against fastest is compared without another click.
-  await expect(panel.getByTestId('route-compare')).toContainText('Audit key');
+  await expect(panel.getByTestId('route-compare')).toContainText('Audit record');
   await expectAccessible(page);
   clean();
 });

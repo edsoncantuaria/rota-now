@@ -136,6 +136,47 @@ describe('risk zones and routes', () => {
     expect((await approve(a)).status).toBe(409);
   });
 
+  it('validates a record for its own business only, without echoing the key', async () => {
+    const { audit_key } = json<RouteAnswer>(await route(a));
+    const verify = (account?: Account, key = audit_key) =>
+      call(t, 'GET', `/api/risk/audit/${key}/verify`, account ? { cookie: account.cookie } : {});
+    const mine = await verify(a);
+    expect(mine.status, mine.text).toBe(200);
+    expect(mine.json).toMatchObject({ valid: true, approved_at: null, approved_by: null });
+    expect(mine.json).toMatchObject({
+      company: expect.any(String),
+      issued_by: expect.any(String),
+      issued_at: expect.any(Number),
+    });
+    expect(mine.text).not.toContain(audit_key);
+    await call(t, 'POST', `/api/risk/audit/${audit_key}/approve`, { cookie: a.cookie });
+    expect((await verify(a)).json).toMatchObject({ approved_by: expect.any(String) });
+    // Another company's record and a made-up one read the same.
+    const missing = { valid: false, reason: 'not_found' };
+    expect((await verify(b)).json).toEqual(missing);
+    expect((await verify(a, 'ra_missing')).json).toEqual(missing);
+    expect((await verify()).status).toBe(401);
+  });
+
+  it('reports a record whose content no longer matches its hash, and limits the checks', async () => {
+    const { audit_key } = json<RouteAnswer>(await route(b));
+    // Only possible by going around the database guard, which is what the hash is for.
+    const triggers = await t.db
+      .prepare(`select name from sqlite_master where type = 'trigger' and tbl_name = 'risk_audit'`)
+      .all<{ name: string }>();
+    for (const { name } of triggers.results) await t.db.prepare(`drop trigger ${name}`).run();
+    await t.db
+      .prepare(`update risk_audit set result = '{}' where audit_key = ?`)
+      .bind(audit_key)
+      .run();
+    const verify = () =>
+      call(t, 'GET', `/api/risk/audit/${audit_key}/verify`, { cookie: b.cookie });
+    expect((await verify()).json).toEqual({ valid: false, reason: 'altered' });
+    let last = 200;
+    for (let i = 0; i < 31 && last === 200; i += 1) last = (await verify()).status;
+    expect(last).toBe(429);
+  });
+
   it('flags a destination inside a critical zone and suggests a point outside', async () => {
     const answer = json<RouteAnswer>(await route(a, [FROM, { ...TO, lng: -43.18 }]));
     expect(answer.destino_em_zona_critica).toBe(true);

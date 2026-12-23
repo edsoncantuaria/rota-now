@@ -10,6 +10,7 @@ const port = Number(process.env.PORT ?? 3000);
 /** Forwarded to the Worker only when set. Test-only switches are deliberately absent. */
 const OPTIONAL = [
   'COURIER_APP_URL',
+  'PRINTER_ALLOW_PRIVATE',
   'AUTH_LIMITS_MAX',
   'POSITION_RETENTION_DAYS',
   'COURIER_STOPPED_MINUTES',

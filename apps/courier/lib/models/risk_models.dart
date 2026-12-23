@@ -141,6 +141,8 @@ class RiskComparison {
     required this.zones,
     required this.degraded,
     required this.trafficSource,
+    required this.trafficFactor,
+    required this.engine,
     required this.destinationCritical,
     required this.pickupSuggestion,
     required this.warnings,
@@ -154,6 +156,8 @@ class RiskComparison {
       zones: [for (final zone in _list(map['zones'])) RiskZone.fromJson(zone)],
       degraded: map['degraded'] == true,
       trafficSource: '${_map(map['traffic'])['source'] ?? ''}',
+      trafficFactor: _num(_map(map['traffic'])['factor']).toDouble(),
+      engine: '${map['engine'] ?? ''}',
       destinationCritical: map['destino_em_zona_critica'] == true,
       pickupSuggestion: suggestion is Map<String, dynamic>
           ? GeoPoint(
@@ -170,6 +174,8 @@ class RiskComparison {
   final List<RiskZone> zones;
   final bool degraded;
   final String trafficSource;
+  final double trafficFactor;
+  final String engine;
   final bool destinationCritical;
   final GeoPoint? pickupSuggestion;
   final List<String> warnings;

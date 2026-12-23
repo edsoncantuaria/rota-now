@@ -169,6 +169,10 @@ Each order of the home screen carries `weightKg` and `volumeM3` (numbers or `nul
 informative: an app that ignores them keeps working. Capacity limits are a dispatch concern and are
 not enforced on the driver side.
 
+## Labels
+
+`GET /api/courier/orders/{id}/label?size=100x150|100x50&lang=en|pt-BR|es` → `{labels:[{orderLabel, code, size, width, height, elements, zpl}]}`; `404 not_found` for a load this driver does not carry.
+
 ## Addresses
 
 Orders, planned stops and planner places carry, besides the composed `address` / `label`, the

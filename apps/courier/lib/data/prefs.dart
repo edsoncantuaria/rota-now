@@ -2,6 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/config.dart';
 import '../models/models.dart';
+import '../print/saved_printer.dart';
 
 /// User preferences: theme, language, server URL and consent record.
 class PrefsStore {
@@ -63,6 +64,13 @@ class PrefsStore {
       await _prefs.setInt(_lastAckPlanAssignedKey, assignedAt);
     }
   }
+
+  static const _printerKey = 'rotanow.printer';
+
+  SavedPrinter? get printer => SavedPrinter.decode(_prefs.getString(_printerKey));
+
+  Future<void> setPrinter(SavedPrinter printer) =>
+      _prefs.setString(_printerKey, printer.encode());
 
   static const _alertsAskedKey = 'rotanow.alerts_asked';
 

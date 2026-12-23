@@ -8,6 +8,8 @@ import 'core/i18n.dart';
 import 'core/theme.dart';
 import 'notify/proposal_alerts.dart';
 import 'overlay/floating_mode.dart';
+import 'print/system_print.dart';
+import 'print/zebra_net.dart';
 import 'screens/access_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/pairing_screen.dart';
@@ -25,6 +27,8 @@ class RotaNowApp extends StatefulWidget {
     this.scannerEnabled = true,
     this.floating,
     this.alerts,
+    this.zebra = const ZebraNet(),
+    this.systemPrint = printWithSystem,
   });
 
   final CourierController controller;
@@ -34,6 +38,8 @@ class RotaNowApp extends StatefulWidget {
   final bool scannerEnabled;
   final FloatingModeController? floating;
   final ProposalAlerts? alerts;
+  final ZebraNet zebra;
+  final SystemPrint systemPrint;
 
   @override
   State<RotaNowApp> createState() => _RotaNowAppState();
@@ -63,6 +69,8 @@ class _RotaNowAppState extends State<RotaNowApp> {
           scannerEnabled: widget.scannerEnabled,
           floating: widget.floating,
           alerts: widget.alerts,
+          zebra: widget.zebra,
+          systemPrint: widget.systemPrint,
           child: MaterialApp(
             title: 'RotaNow Driver',
             debugShowCheckedModeBanner: false,

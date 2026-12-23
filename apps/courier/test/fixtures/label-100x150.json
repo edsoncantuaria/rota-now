@@ -1,0 +1,150 @@
+{
+  "orderLabel": "R-2044",
+  "code": "RN1-2044-0A1B2C3D",
+  "size": "100x150",
+  "width": 799,
+  "height": 1199,
+  "elements": [
+    {
+      "type": "text",
+      "x": 40,
+      "y": 46,
+      "h": 44,
+      "width": 160,
+      "text": "RotaNow"
+    },
+    {
+      "type": "text",
+      "x": 470,
+      "y": 34,
+      "h": 96,
+      "width": 300,
+      "text": "R-2044"
+    },
+    {
+      "type": "line",
+      "x": 30,
+      "y": 160,
+      "w": 739,
+      "thickness": 3
+    },
+    {
+      "type": "text",
+      "x": 40,
+      "y": 190,
+      "h": 28,
+      "width": 189,
+      "text": "ENTREGAR PARA"
+    },
+    {
+      "type": "text",
+      "x": 40,
+      "y": 236,
+      "h": 56,
+      "width": 349,
+      "text": "Caio Resende"
+    },
+    {
+      "type": "text",
+      "x": 40,
+      "y": 376,
+      "h": 40,
+      "width": 562,
+      "text": "R. Beira-Rio, 310, Botafogo"
+    },
+    {
+      "type": "line",
+      "x": 30,
+      "y": 580,
+      "w": 739,
+      "thickness": 3
+    },
+    {
+      "type": "text",
+      "x": 40,
+      "y": 606,
+      "h": 26,
+      "width": 81,
+      "text": "COLETA"
+    },
+    {
+      "type": "text",
+      "x": 40,
+      "y": 642,
+      "h": 36,
+      "width": 206,
+      "text": "CD Botafogo"
+    },
+    {
+      "type": "text",
+      "x": 40,
+      "y": 700,
+      "h": 26,
+      "width": 68,
+      "text": "PRAZO"
+    },
+    {
+      "type": "text",
+      "x": 40,
+      "y": 736,
+      "h": 40,
+      "width": 250,
+      "text": "15/01, 05:00"
+    },
+    {
+      "type": "text",
+      "x": 360,
+      "y": 700,
+      "h": 26,
+      "width": 54,
+      "text": "OBS."
+    },
+    {
+      "type": "text",
+      "x": 360,
+      "y": 736,
+      "h": 28,
+      "width": 379,
+      "text": "Carga frágil: manter em pé"
+    },
+    {
+      "type": "line",
+      "x": 30,
+      "y": 810,
+      "w": 739,
+      "thickness": 3
+    },
+    {
+      "type": "code128",
+      "x": 67,
+      "y": 836,
+      "height": 130,
+      "module": 3,
+      "value": "RN1-2044-0A1B2C3D"
+    },
+    {
+      "type": "qr",
+      "x": 40,
+      "y": 990,
+      "magnification": 7,
+      "value": "RN1-2044-0A1B2C3D"
+    },
+    {
+      "type": "text",
+      "x": 250,
+      "y": 1040,
+      "h": 40,
+      "width": 354,
+      "text": "RN1-2044-0A1B2C3D"
+    },
+    {
+      "type": "text",
+      "x": 250,
+      "y": 1096,
+      "h": 28,
+      "width": 306,
+      "text": "R-2044 · Caio Resende"
+    }
+  ],
+  "zpl": "^XA\n^CI28\n^PW799\n^LL1199\n^LH0,0\n^FO40,46^A0N,44,44^FDRotaNow^FS\n^FO470,34^A0N,96,96^FDR-2044^FS\n^FO30,160^GB739,3,3^FS\n^FO40,190^A0N,28,28^FDENTREGAR PARA^FS\n^FO40,236^A0N,56,56^FDCaio Resende^FS\n^FO40,376^A0N,40,40^FDR. Beira-Rio, 310, Botafogo^FS\n^FO30,580^GB739,3,3^FS\n^FO40,606^A0N,26,26^FDCOLETA^FS\n^FO40,642^A0N,36,36^FDCD Botafogo^FS\n^FO40,700^A0N,26,26^FDPRAZO^FS\n^FO40,736^A0N,40,40^FD15/01, 05:00^FS\n^FO360,700^A0N,26,26^FDOBS.^FS\n^FO360,736^A0N,28,28^FDCarga frágil: manter em pé^FS\n^FO30,810^GB739,3,3^FS\n^FO67,836^BY3^BCN,130,N,N,N^FD>:RN1-2044-0A1B2C3D^FS\n^FO40,990^BQN,2,7^FDQA,RN1-2044-0A1B2C3D^FS\n^FO250,1040^A0N,40,40^FDRN1-2044-0A1B2C3D^FS\n^FO250,1096^A0N,28,28^FDR-2044 · Caio Resende^FS\n^XZ\n"
+}

@@ -22,8 +22,12 @@ export const sourceText = (source: string, t: T): string =>
 export const reasonText = (reason: string, t: T): string =>
   known(`risk.reason.${reason}`, reason, t);
 
-export const zoneName = (zone: Pick<RiskZone, 'kind' | 'name'>, t: T): string =>
-  zone.kind === 'event' ? reasonText(zone.name, t) : zone.name;
+export const zoneName = (zone: Pick<RiskZone, 'kind' | 'name'>, t: T): string => {
+  if (zone.kind === 'event') return reasonText(zone.name, t);
+  // Public statistics come per police district, named by its code at the source.
+  const district = /^CISP (\d+)$/.exec(zone.name)?.[1];
+  return district ? t('risk.district', { n: district }) : zone.name;
+};
 
 /** Polygons with their band colour and the sentence shown on hover: score and source. */
 export function mapZones(zones: readonly RiskZone[], t: T): MapZone[] {

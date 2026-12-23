@@ -10,6 +10,7 @@ import '../widgets/common.dart';
 import 'pod_screen.dart';
 import 'issue_screen.dart';
 import 'chat_screen.dart';
+import 'label_print_screen.dart';
 import 'label_scan_screen.dart';
 
 /// Full order details and every action available for its current status.
@@ -166,6 +167,13 @@ class _OrderSheetState extends State<OrderSheet> {
                     onPressed: () => openLabelScan(context, order.id),
                     icon: const Icon(Icons.qr_code_scanner, size: 20),
                     label: Text(t('scan.button')),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    key: const Key('sheetPrintLabel'),
+                    onPressed: () => openLabelPrint(context, order.id),
+                    icon: const Icon(Icons.print_outlined, size: 20),
+                    label: Text(t('print.button')),
                   ),
                   const SizedBox(height: 8),
                   Row(

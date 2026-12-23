@@ -10,8 +10,16 @@ import '../state/courier_controller.dart';
 import '../state/risk_compare.dart';
 import '../widgets/app_map.dart';
 import '../widgets/common.dart';
+import '../widgets/route_status.dart';
 
 const _maxStops = 25;
+const _notices = {
+  'zones_over_engine_limit',
+  'safe_route_crosses_critical',
+  'safe_route_crosses_high',
+  'no_safer_alternative',
+  'stop_access_through_risk',
+};
 
 /// Safe route and fastest route side by side on the map, with the risk areas of both.
 class RiskRoutesScreen extends StatefulWidget {
@@ -183,13 +191,11 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
     final delta = result.safe.durationS - result.fast.durationS;
     final deltaM = result.safe.distanceM - result.fast.distanceM;
     String signed(num value) => value > 0 ? '+$value' : '$value';
-    final warnings = {
+    // How the route was computed is in RouteStatus; these change the decision.
+    final warnings = [
       for (final warning in result.warnings)
-        if (warning.startsWith('engine_failed_'))
-          'risk.warning.engine'
-        else if (warning != 'demo_data')
-          'risk.warning.$warning',
-    };
+        if (_notices.contains(warning)) 'risk.warning.$warning',
+    ];
     return [
       if (compare.fromCache) ...[
         NoticeCard(
@@ -255,14 +261,7 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
         NoticeCard(tone: NoticeTone.info, message: t(key)),
         gap,
       ],
-      Text(
-        [
-          t('risk.estimate'),
-          if (result.trafficSource == 'hourly_model') t('risk.traffic'),
-          t('risk.disclaimer'),
-        ].join('. ').replaceAll('..', '.'),
-        style: AppText.bodyStyle(context, size: 11.5, color: palette.soft),
-      ),
+      RouteStatus(result),
       const SizedBox(height: 10),
       OutlinedButton.icon(
         key: const Key('riskRecompute'),

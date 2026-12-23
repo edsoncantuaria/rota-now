@@ -154,6 +154,20 @@ class CourierApi {
 
   Future<CourierHome> me() async => CourierHome.fromJson(await meRaw());
 
+  /// Label of an assigned load: elements to draw and the ZPL the server built.
+  Future<Map<String, dynamic>> label(
+    String orderId, {
+    required String size,
+    required String language,
+  }) async {
+    final data = await _get(
+      '/api/courier/orders/${Uri.encodeComponent(orderId)}/label?size=$size&lang=$language',
+    );
+    final labels = data['labels'];
+    if (labels is! List || labels.isEmpty) throw const ApiException(404, 'not_found');
+    return labels.first as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> routeRaw() => _get('/api/courier/route');
 
   /// The answer goes straight to the server: it must not wait in the offline queue.

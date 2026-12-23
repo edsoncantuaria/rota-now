@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import 'notify/proposal_alerts.dart';
 import 'overlay/floating_mode.dart';
+import 'print/system_print.dart';
+import 'print/zebra_net.dart';
 import 'state/app_settings.dart';
 import 'state/courier_controller.dart';
 import 'state/planner_controller.dart';
@@ -17,6 +19,8 @@ class AppScope extends InheritedWidget {
     required this.scannerEnabled,
     this.floating,
     this.alerts,
+    this.zebra = const ZebraNet(),
+    this.systemPrint = printWithSystem,
     required super.child,
   });
 
@@ -31,6 +35,9 @@ class AppScope extends InheritedWidget {
 
   /// Null where the platform has no local notifications.
   final ProposalAlerts? alerts;
+
+  final ZebraNet zebra;
+  final SystemPrint systemPrint;
 
   static AppScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();

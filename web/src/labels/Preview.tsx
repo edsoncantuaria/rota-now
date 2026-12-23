@@ -76,6 +76,10 @@ function Element({ element }: { element: LabelElement }) {
   }
 }
 
+export function LabelElements({ elements }: { elements: LabelElement[] }) {
+  return elements.map((element, index) => <Element key={index} element={element} />);
+}
+
 export function LabelPreview({ label, className }: { label: Label; className?: string }) {
   return (
     <svg
@@ -87,9 +91,7 @@ export function LabelPreview({ label, className }: { label: Label; className?: s
       style={{ background: '#fff', color: '#000' }}
       fill="#000"
     >
-      {label.elements.map((element, index) => (
-        <Element key={index} element={element} />
-      ))}
+      <LabelElements elements={label.elements} />
     </svg>
   );
 }

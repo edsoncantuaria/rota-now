@@ -5,6 +5,16 @@ import { connect as tlsConnect, type TLSSocket } from 'node:tls';
 
 type Stream = { readable: ReadableStream; writable: WritableStream };
 
+/** Same contract as the Workers `opened`: settles when the TCP connection does. */
+function opened(socket: NodeSocket | TLSSocket): Promise<void> {
+  const state = new Promise<void>((done, fail) => {
+    socket.once('connect', () => done());
+    socket.once('error', fail);
+  });
+  state.catch(() => undefined);
+  return state;
+}
+
 function streams(socket: NodeSocket | TLSSocket): Stream {
   const readable = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -25,6 +35,9 @@ function streams(socket: NodeSocket | TLSSocket): Stream {
       return new Promise<void>((done, fail) =>
         socket.write(chunk, (error) => (error ? fail(error) : done())),
       );
+    },
+    close() {
+      return new Promise<void>((done) => socket.end(done));
     },
   });
   return { readable, writable };
@@ -59,6 +72,7 @@ function wrap(socket: NodeSocket | TLSSocket, hostname: string): unknown {
   };
   return {
     ...streams(socket),
+    opened: opened(socket),
     startTls: () => up(),
     close: async () => void socket.destroy(),
   };

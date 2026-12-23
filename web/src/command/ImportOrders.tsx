@@ -61,7 +61,7 @@ export function ImportOrders({
             {t('import.validate')}
           </Button>
           <Button variant="primary" disabled={!ready || busy} onClick={() => send(false)}>
-            {t('import.run', { n: ready })}
+            {ready ? t('import.run', { n: ready }) : t('import.runNone')}
           </Button>
         </>
       }

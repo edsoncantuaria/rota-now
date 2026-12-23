@@ -32,7 +32,10 @@ test('queue filters orders and opens the drawers on demand', async ({ page }) =>
   await page.getByRole('button', { name: /^Unassigned/ }).click();
   await queue.getByTestId('queue-order').first().click();
   const drawer = page.getByRole('dialog');
-  await expect(drawer.getByTestId('track-url')).toContainText('/track/');
+  await expect(drawer.getByTestId('track-link').getByRole('link')).toHaveAttribute(
+    'href',
+    /\/track\//,
+  );
   await drawer.getByRole('button', { name: 'Assign driver' }).click();
   await expect(drawer.getByText('Closest drivers first')).toBeVisible();
   await expectAccessible(page);

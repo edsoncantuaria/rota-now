@@ -49,7 +49,7 @@ Abra <http://localhost:8861>. O seed mostra as credenciais de demonstração só
 - **Camada de risco** com dados públicos (estatísticas do ISP-RJ, limites do Data.Rio), zonas desenhadas pelo despachante e eventos ao vivo. A pontuação é uma heurística operacional, não uma garantia de segurança.
 - **Desvios do motorista** com categoria e motivo chegam à central como alerta e alimentam as próximas rotas.
 - **Coleta flexível:** loja, depósito ou ponto fixo cadastrado, ou endereço avulso de cliente ou fornecedor.
-- **Etiquetas Zebra** (100×150 e 100×50 mm) com pré-visualização, download em ZPL, impressão pelo navegador e ponte local até a impressora.
+- **Etiquetas Zebra** (100×150 e 100×50 mm) com pré-visualização, impressão por USB (WebUSB), pela impressora do sistema ou pela rede, folha A4 para recortar e impressão pelo app do entregador.
 
 Detalhes (em inglês): [API de risco](docs/risk-api.md), [etiquetas](docs/labels.md), [PostGIS e GraphHopper opcionais](infra/risk-postgis/README.md).
 

@@ -315,10 +315,7 @@ export function OrderDrawer({
 
       {trackUrl && (
         <Section title={t('order.tracking')}>
-          <p className="num mb-2 truncate text-xs text-soft" data-testid="track-url">
-            {trackUrl}
-          </p>
-          <div className="flex gap-2">
+          <div className="flex gap-2" data-testid="track-link">
             <CopyButton value={trackUrl} label={t('common.copy')} />
             <a className={buttonClass()} href={order.trackPath!} target="_blank" rel="noreferrer">
               <ExternalLink size={16} />

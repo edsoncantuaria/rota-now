@@ -32,6 +32,7 @@ export interface RiskRoute {
   audit_key: string;
   engine: string;
   degraded: boolean;
+  traffic: { source: 'hourly_model' | 'provider'; factor: number };
   safe: RouteOption;
   fast: RouteOption;
   delta: { distance_m: number; duration_s: number };

@@ -1,12 +1,14 @@
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { isKey, useI18n } from '../i18n';
+import { isKey, useI18n, type Key } from '../i18n';
 import { api } from '../lib/api';
 import { formatClock, formatDistance } from '../lib/format';
 import type { LatLng, Vehicle } from '../lib/types';
-import { Button, CopyButton, cx } from '../ui/base';
+import { Button, cx } from '../ui/base';
 import { useFeedback } from '../ui/overlay';
+import { AuditRecord } from './AuditRecord';
 import { FAST_COLOR, SAFE_COLOR, sourceText, zoneName } from './bands';
+import { RouteStatus } from './RouteStatus';
 import type { RiskRoute, RiskZone, RouteOption } from './types';
 
 export interface CompareStop extends LatLng {
@@ -113,11 +115,7 @@ export function RouteCompare({
               </p>
               {result.safe_pickup_suggestion && (
                 <p className="mt-1">
-                  {t('risk.safePoint')}{' '}
-                  <span className="num">
-                    {result.safe_pickup_suggestion.lat.toFixed(5)},{' '}
-                    {result.safe_pickup_suggestion.lng.toFixed(5)}
-                  </span>
+                  {t('risk.safePoint')}: {t('risk.safePointOnMap')}
                 </p>
               )}
               {approved ? (
@@ -181,35 +179,24 @@ export function RouteCompare({
             title={t('risk.stillCrossed')}
             zones={result.zones.filter((z) => z.crossed_by?.includes('safe'))}
           />
-          {result.warnings.length > 0 && (
+          {notices(result).length > 0 && (
             <ul className="rounded-[3px] border border-warn p-2 text-xs text-warn-ink">
-              {result.warnings.map((code) => (
-                <li key={code}>{warningText(code, t)}</li>
+              {notices(result).map((key) => (
+                <li key={key}>{t(key)}</li>
               ))}
             </ul>
           )}
-          <p className="text-xs text-soft">
-            {t('risk.trafficEstimate')} · {t('risk.engine', { engine: result.engine })}
-            {result.degraded && ` · ${t('risk.degraded')}`}
-          </p>
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="min-w-0 truncate text-soft">
-              {t('risk.audit')} <span className="num">{result.audit_key}</span>
-            </span>
-            <CopyButton value={result.audit_key} label={t('common.copy')} />
-          </div>
+          <RouteStatus result={result} />
+          <AuditRecord key={`${result.audit_key}:${approved}`} auditKey={result.audit_key} />
         </>
       )}
     </div>
   );
 }
 
-function warningText(code: string, t: ReturnType<typeof useI18n>['t']): string {
-  const failed = /^engine_failed_(.+)$/.exec(code);
-  if (failed) return t('risk.warning.engine_failed', { engine: failed[1]! });
-  const key = `risk.warning.${code}`;
-  return isKey(key) ? t(key) : code;
-}
+/** Warnings that change the decision; how the route was computed belongs to RouteStatus. */
+const notices = (result: RiskRoute): Key[] =>
+  result.warnings.map((code) => `risk.warning.${code}`).filter(isKey);
 
 function Head({ color, label }: { color: string; label: string }) {
   return (

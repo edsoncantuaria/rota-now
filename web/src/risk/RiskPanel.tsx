@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { formatClock } from '../lib/format';
 import type { LatLng } from '../lib/types';
 import { Button, Field, IconButton, Input, Segmented } from '../ui/base';
+import { InfoTip } from '../ui/InfoTip';
 import { Drawer, Section, useFeedback } from '../ui/overlay';
 import { reasonText, sourceText } from './bands';
 import type { ManualLevel, ManualZone, Provider, RiskEvent } from './types';
@@ -42,7 +43,9 @@ export function RiskPanel({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { t, errorText } = useI18n();
+  const { t, locale, errorText } = useI18n();
+  const day = (iso: string, parts: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, { ...parts, timeZone: 'UTC' }).format(new Date(iso));
   const { toast, confirm } = useFeedback();
   const [zones, setZones] = useState<ManualZone[]>([]);
   const [events, setEvents] = useState<RiskEvent[]>([]);
@@ -241,7 +244,12 @@ export function RiskPanel({
                   {sourceText(p.id, t)}{' '}
                   <span className="text-soft">· {[p.uf].flat().join(', ')}</span>
                 </span>
-                <span className="text-soft">
+                <span className="flex items-center gap-1 text-right text-soft">
+                  {!p.enabled && admin && p.reason === 'missing_credentials' && (
+                    <InfoTip label={t('risk.awaiting')} align="end">
+                      <p>{t('risk.awaitingInfo')}</p>
+                    </InfoTip>
+                  )}
                   {p.error
                     ? t('risk.syncFailed')
                     : t(
@@ -258,9 +266,13 @@ export function RiskPanel({
           {sources.baseline && (
             <p className="mt-2 text-xs text-soft">
               {t('risk.baseline', {
-                from: sources.baseline.periodFrom,
-                to: sources.baseline.periodTo,
-                date: sources.baseline.collectedAt.slice(0, 10),
+                from: day(sources.baseline.periodFrom, { month: '2-digit', year: 'numeric' }),
+                to: day(sources.baseline.periodTo, { month: '2-digit', year: 'numeric' }),
+                date: day(sources.baseline.collectedAt, {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                }),
               })}
             </p>
           )}

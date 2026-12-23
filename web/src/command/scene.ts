@@ -198,11 +198,14 @@ export function buildScene({
   for (const order of shownOrders) {
     if (routed.has(order.id)) continue;
     const done = CLOSED.includes(order.storedStatus);
+    const waiting = !done && !order.courier;
     stops.push({
       id: `${order.id}:dropoff`,
-      label: t('map.stop', { n: order.label, label: order.customer }),
-      text: done ? '' : '?',
-      ...(done ? { icon: 'check' as const } : {}),
+      label: waiting
+        ? t('map.unassigned', { label: `${order.label} · ${order.customer}` })
+        : t('map.stop', { n: order.label, label: order.customer }),
+      text: '',
+      icon: done ? 'check' : 'box',
       kind: 'open',
       alert: alertOf(order.id),
       selected: selection?.id === order.id,

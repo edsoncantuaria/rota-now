@@ -17,7 +17,7 @@ describe('what the dispatch screen says about speed', () => {
   it('shows km/h only for a fresh reading of a moving vehicle', () => {
     expect(shown(driver(42))).toBe('42 km/h');
     expect(shown(driver(2))).toBe('motion.stopped');
-    expect(shown(driver(null))).toBe('—');
+    expect(shown(driver(null))).toBe('motion.unknown');
     expect(shown(driver(42, STALE_MS + 180_000))).toBe('motion.stale:5 min');
     expect(shown(driver(42, 0, false))).toBe('queue.paused');
     expect(shown({ sharing: true, position: null })).toBe('queue.noSignal');

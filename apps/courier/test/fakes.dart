@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -611,6 +612,11 @@ class FakeBackend {
     'labelCode': labelCode,
   };
 
+  /// A label exactly as the server builds it (src/services/zpl.ts).
+  static Map<String, dynamic> sampleLabel() =>
+      jsonDecode(File('test/fixtures/label-100x150.json').readAsStringSync())
+          as Map<String, dynamic>;
+
   static Map<String, dynamic> assignedPlanJson({
     String id = 'plan-1',
     String name = 'Rota Centro',
@@ -974,6 +980,11 @@ class FakeBackend {
       };
       shiftMessages.add(message);
       return jsonResponse({'message': message}, 201);
+    }
+    if (method == 'GET' && path.startsWith('/api/courier/orders/') && path.endsWith('/label')) {
+      return jsonResponse({
+        'labels': [sampleLabel()],
+      });
     }
     if (path == '/api/courier/messages/read') return jsonResponse({'marked': 0});
     final orderMessageMatch = RegExp(r'^/api/courier/orders/([^/]+)/messages$').firstMatch(path);

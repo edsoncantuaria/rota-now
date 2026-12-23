@@ -8,6 +8,7 @@ import '../models/models.dart';
 import '../widgets/common.dart';
 import '../widgets/floating_card.dart';
 import '../widgets/vehicles.dart';
+import 'printer_screen.dart';
 
 class AccountTab extends StatelessWidget {
   const AccountTab({super.key});
@@ -279,6 +280,22 @@ class AccountTab extends StatelessWidget {
                             ],
                           ),
                         ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              SheetPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Eyebrow(t('account.printer')),
+                    const SizedBox(height: 6),
+                    OutlinedButton.icon(
+                      key: const Key('openPrinter'),
+                      onPressed: () => openPrinterScreen(context),
+                      icon: const Icon(Icons.print_outlined, size: 18),
+                      label: Text(t('printer.title')),
+                    ),
                   ],
                 ),
               ),

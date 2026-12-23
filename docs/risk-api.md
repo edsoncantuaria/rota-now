@@ -101,6 +101,21 @@ straight-line stand-in.
 | `traffic_provider_unsupported`          | the configured provider is ignored; hourly model used |
 | `demo_data`                             | demonstration events are part of the result           |
 
+### `GET /api/risk/audit/{key}/verify` (dispatch session)
+
+Checks one record of the company without returning its content or echoing the key:
+`{valid: true, company, issued_at, issued_by, approved_at, approved_by}`, or
+`{valid: false, reason: "not_found" | "altered"}`. Another company's record reads as
+`not_found`. `altered` means the stored content no longer matches its SHA-256. 30 checks per
+minute per user.
+
+`audit_key` locates a record and grants nothing by itself: every audit route needs a signed-in
+user of the company that asked for the route. The screens show it masked (`ra_••••••` plus the
+last four characters).
+
+On screen, `traffic`, `degraded`, `engine` and the engine warnings are not printed: they open
+from the info button next to "Estimated traffic". Warnings that change the decision stay visible.
+
 ### `GET /api/courier/risk/zones?bbox=minLng,minLat,maxLng,maxLat`
 
 `{generatedAt, zones}`: every non-free zone of the box (at most 2 degrees per side), for the

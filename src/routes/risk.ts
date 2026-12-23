@@ -3,7 +3,7 @@ import { getDb } from '../db/client';
 import type { AppBindings } from '../env';
 import { notify } from '../live/notify';
 import { allow } from '../lib/rate-limit';
-import { approveAudit, readAudit } from '../risk/audit';
+import { approveAudit, readAudit, verifyAudit } from '../risk/audit';
 import { baseline, ensureBaseline } from '../risk/baseline';
 import { confirmEvent, listDetours } from '../risk/detours';
 import { engineChain } from '../risk/engines';
@@ -29,6 +29,7 @@ export const detourRoutes = new Hono<AppBindings>();
 export const riskPlanningRoutes = new Hono<AppBindings>();
 
 export const RISK_LIMIT = { max: 30, windowMs: 60_000 };
+export const VERIFY_LIMIT = { max: 30, windowMs: 60_000 };
 
 riskPlanningRoutes.post('/risk', async (c) => {
   const user = c.get('user');
@@ -154,6 +155,14 @@ riskRoutes.get('/audit/:key', async (c) => {
   const { businessId } = c.get('user');
   const audit = await readAudit(getDb(c.env), businessId, c.req.param('key'));
   return audit ? c.json({ audit }) : c.json({ error: 'not_found' }, 404);
+});
+
+riskRoutes.get('/audit/:key/verify', async (c) => {
+  const user = c.get('user');
+  const db = getDb(c.env);
+  if (!(await allow(db, { key: `audit-verify:${user.userId}`, ...VERIFY_LIMIT }, Date.now())))
+    return c.json({ error: 'too_many_attempts' }, 429);
+  return c.json(await verifyAudit(db, user.businessId, c.req.param('key')));
 });
 
 riskRoutes.post('/audit/:key/approve', async (c) => {

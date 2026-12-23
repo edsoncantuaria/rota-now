@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/prefs.dart';
 import '../models/models.dart';
+import '../print/saved_printer.dart';
 
 /// Theme and language selection persisted across launches.
 class AppSettingsController extends ChangeNotifier {
@@ -26,6 +27,13 @@ class AppSettingsController extends ChangeNotifier {
   Locale get locale => _language == 'pt'
       ? const Locale('pt', 'BR')
       : Locale(_language == 'es' ? 'es' : 'en');
+
+  SavedPrinter? get printer => prefs.printer;
+
+  Future<void> setPrinter(SavedPrinter printer) async {
+    await prefs.setPrinter(printer);
+    notifyListeners();
+  }
 
   Future<void> setTheme(ThemeChoice choice) async {
     _theme = choice;

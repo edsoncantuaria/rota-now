@@ -10,6 +10,8 @@
 	<string>RotaNow Driver</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Camera is used to scan the pairing QR code and capture delivery photos.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>The local network is used to find and print on a label printer.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Photo library is used to attach occurrence photos.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

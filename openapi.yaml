@@ -1080,6 +1080,19 @@ paths:
         '200': { description: ok }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: invalid_state }
+  /api/courier/orders/{id}/label:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [courier-app]
+      summary: Label of a load the courier carries, for printing from the app
+      security: [{ device: [] }]
+      parameters:
+        - { name: size, in: query, schema: { type: string, enum: [100x150, 100x50] } }
+        - { name: lang, in: query, schema: { type: string, enum: [en, pt-BR, es] } }
+      responses:
+        '200': { description: '{labels} with elements and zpl' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/courier/orders/{id}/messages:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
@@ -1356,6 +1369,17 @@ paths:
       responses:
         '200': { description: '{audit}' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/risk/audit/{key}/verify:
+    get:
+      tags: [risk]
+      summary: Whether a route record of the company exists and is intact; never echoes the key
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: '{valid: true, company, issued_at, issued_by, approved_at, approved_by} or {valid: false, reason: not_found | altered}'
+        '401': { description: Not signed in }
+        '429': { description: Too many checks }
   /api/risk/audit/{key}/approve:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string } }
@@ -1548,6 +1572,58 @@ paths:
         '200': { description: 'text/plain ZPL attachment' }
         '400': { $ref: '#/components/responses/Invalid' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/labels/test-printer:
+    post:
+      tags: [orders]
+      summary: Check that the server reaches a network label printer (IPv4, ports 9100 to 9109)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host]
+              properties:
+                host: { type: string, format: ipv4 }
+                port: { type: integer, minimum: 9100, maximum: 9109, default: 9100 }
+      responses:
+        '200': { description: '{ok, model} - model is null unless a Zebra identified itself' }
+        '400': { description: invalid_data, printer_invalid or printer_private }
+        '403': { description: demo_forbidden (public addresses on the demo) }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '502': { description: printer_unreachable }
+  /api/labels/print-network:
+    post:
+      tags: [orders]
+      summary: Build the ZPL of the loads on the server and send it to a network printer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host]
+              properties:
+                host: { type: string, format: ipv4 }
+                port: { type: integer, minimum: 9100, maximum: 9109, default: 9100 }
+                orderIds: { type: array, maxItems: 100, items: { type: string, format: uuid } }
+                courierId:
+                  {
+                    type: string,
+                    format: uuid,
+                    description: Manifest of one courier (exactly one of orderIds or courierId),
+                  }
+                size: { type: string, enum: [100x150, 100x50], default: 100x150 }
+                lang: { type: string, enum: [en, pt-BR, es], default: en }
+                includeLogo: { type: boolean }
+      responses:
+        '200': { description: '{ok, count}' }
+        '400': { description: invalid_data, printer_invalid or printer_private }
+        '403': { description: demo_forbidden (public addresses on the demo) }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '502': { description: printer_unreachable }
 
   /api/orders/{id}/reschedule:
     parameters: [{ $ref: '#/components/parameters/Id' }]

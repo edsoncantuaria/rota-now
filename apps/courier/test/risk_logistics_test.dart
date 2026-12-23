@@ -176,6 +176,35 @@ void main() {
     },
   );
 
+  testWidgets('keeps routing jargon off the screen until it is asked for', (
+    tester,
+  ) async {
+    final harness = await _pump(tester);
+    harness.backend.riskJson = {
+      ...FakeBackend.sampleRisk(),
+      'engine': 'osrm',
+      'degraded': true,
+      'warnings': ['engine_alternatives_only', 'no_safer_alternative'],
+    };
+    await _tap(tester, 'openRiskRoutes');
+    await tester.scrollUntilVisible(find.byKey(const Key('riskInfo')), 120);
+    expect(find.text('Estimated traffic'), findsOneWidget);
+    expect(find.textContaining('osrm'), findsNothing);
+    expect(find.textContaining('ra_'), findsNothing);
+    // What changes the decision stays on screen.
+    expect(
+      find.text('No option is less exposed than the fastest route.'),
+      findsOneWidget,
+    );
+
+    await _tap(tester, 'riskInfo');
+    expect(find.byKey(const Key('riskInfoSheet')), findsOneWidget);
+    expect(find.textContaining('no live traffic'), findsOneWidget);
+    expect(find.textContaining('as for a car'), findsOneWidget);
+    expect(find.text('Routing engine: osrm'), findsOneWidget);
+    await _close(tester, harness);
+  });
+
   testWidgets('offline comparison shows the last result with its time', (
     tester,
   ) async {

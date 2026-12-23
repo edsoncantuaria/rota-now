@@ -10,6 +10,10 @@ export interface Env {
   GEO_TEST_HEADERS?: string;
   /** "1" lets local tests register http webhooks on loopback addresses. */
   WEBHOOK_ALLOW_LOCAL?: string;
+  /** "1" on installations that share a network (LAN, VPN) with their label printers. */
+  PRINTER_ALLOW_PRIVATE?: string;
+  /** "1" lets local tests print to a fake printer on loopback. */
+  PRINTER_TEST_LOOPBACK?: string;
   /** Second geocoder used when the first one finds nothing (Photon by default). */
   GEOCODE_FALLBACK_URL?: string;
   /** Brazilian postal code lookup (ViaCEP by default). */

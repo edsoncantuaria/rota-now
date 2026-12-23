@@ -46,7 +46,11 @@ test('creates a delivery from an address search and shows its code once', async 
   await form.getByRole('button', { name: 'Create load' }).click();
   await expect(page.getByTestId('delivery-code')).toHaveText(/^\d{4}$/);
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).last().click();
-  await expect(page.getByRole('button', { name: /^Unassigned/ })).toContainText('1');
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Order filters' })
+      .getByRole('button', { name: /^Unassigned/ }),
+  ).toContainText('1');
 });
 
 test('public tracking on a phone follows the courier until delivery', async ({ page, browser }) => {
