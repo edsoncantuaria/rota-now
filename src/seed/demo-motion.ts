@@ -53,9 +53,7 @@ export async function advanceDemo(db: AppDb, businessId: string, now: number): P
     .from(orders)
     .innerJoin(couriers, eq(orders.courierId, couriers.id))
     .innerJoin(stores, eq(orders.storeId, stores.id))
-    .where(
-      and(eq(orders.businessId, businessId), inArray(orders.status, ['assigned', ...MOVING])),
-    );
+    .where(and(eq(orders.businessId, businessId), inArray(orders.status, ['assigned', ...MOVING])));
   const byCourier = new Map<string, (typeof rows)[number]>();
   for (const row of rows) {
     const known = byCourier.get(row.courier.id);
@@ -69,10 +67,7 @@ export async function advanceDemo(db: AppDb, businessId: string, now: number): P
     const speed = moving ? DEMO_SPEED_MPS[courier.vehicle as Vehicle] : 0;
     const next = moving
       ? pointOnShuttle(
-          planRoute(
-            { lat: store.lat, lng: store.lng },
-            { lat: order.destLat, lng: order.destLng },
-          ),
+          planRoute({ lat: store.lat, lng: store.lng }, { lat: order.destLat, lng: order.destLng }),
           speed,
           now,
         )
@@ -80,9 +75,7 @@ export async function advanceDemo(db: AppDb, businessId: string, now: number): P
     await db
       .update(couriers)
       .set({
-        ...(next
-          ? { lastLat: next.at.lat, lastLng: next.at.lng, lastHeading: next.heading }
-          : {}),
+        ...(next ? { lastLat: next.at.lat, lastLng: next.at.lng, lastHeading: next.heading } : {}),
         lastSpeedMps: speed,
         lastSeenAt: now,
       })

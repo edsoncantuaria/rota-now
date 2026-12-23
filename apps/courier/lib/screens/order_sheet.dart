@@ -13,6 +13,10 @@ import 'chat_screen.dart';
 import 'label_scan_screen.dart';
 
 /// Full order details and every action available for its current status.
+/// "12" rather than "12.0"; up to three decimals.
+String _figure(double value) =>
+    value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+
 class OrderSheet extends StatefulWidget {
   const OrderSheet({super.key, required this.orderId});
 
@@ -121,6 +125,17 @@ class _OrderSheetState extends State<OrderSheet> {
                       if (order.note.trim().isNotEmpty)
                         _InfoRow(label: t('route.note'), value: order.note),
                       _InfoRow(label: t('route.store'), value: order.storeName),
+                      if (order.weightKg != null || order.volumeM3 != null)
+                        _InfoRow(
+                          label: t('route.cargo'),
+                          value: [
+                            if (order.weightKg != null)
+                              '${_figure(order.weightKg!)} kg',
+                            if (order.volumeM3 != null)
+                              '${_figure(order.volumeM3!)} m³',
+                          ].join(' · '),
+                          mono: true,
+                        ),
                       if (order.dueAt != null)
                         _InfoRow(
                           label: t('route.due'),

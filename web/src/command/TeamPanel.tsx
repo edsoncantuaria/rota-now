@@ -11,6 +11,8 @@ interface Member {
   name: string;
   email: string;
   role: Role;
+  /** The signed-in account: it cannot remove itself. */
+  self?: boolean;
 }
 const ROLES: Role[] = ['admin', 'dispatcher', 'viewer'];
 
@@ -69,21 +71,25 @@ export function TeamPanel({ admin, onClose }: { admin: boolean; onClose: () => v
                     }
                   />
                 </div>
-                <IconButton
-                  label={t('team.removeTitle', { name: m.name })}
-                  onClick={async () => {
-                    if (
-                      await confirm({
-                        title: t('team.removeTitle', { name: m.name }),
-                        text: t('team.removeText'),
-                        confirm: t('common.remove'),
-                      })
-                    )
-                      await run(() => api(`/api/team/${m.id}`, { method: 'DELETE' }));
-                  }}
-                >
-                  <Trash2 size={15} />
-                </IconButton>
+                {m.self ? (
+                  <span className="size-10" aria-hidden="true" />
+                ) : (
+                  <IconButton
+                    label={t('team.removeTitle', { name: m.name })}
+                    onClick={async () => {
+                      if (
+                        await confirm({
+                          title: t('team.removeTitle', { name: m.name }),
+                          text: t('team.removeText'),
+                          confirm: t('common.remove'),
+                        })
+                      )
+                        await run(() => api(`/api/team/${m.id}`, { method: 'DELETE' }));
+                    }}
+                  >
+                    <Trash2 size={15} />
+                  </IconButton>
+                )}
               </>
             ) : (
               <span className="eyebrow">{t(`team.${m.role}`)}</span>

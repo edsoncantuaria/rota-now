@@ -29,6 +29,7 @@ dependencies:
   url_launcher: ^6.3.3
   uuid: ^4.7.0
   web_socket_channel: ^3.0.3
+  flutter_local_notifications: ^23.2.0
 
 dev_dependencies:
   flutter_test:

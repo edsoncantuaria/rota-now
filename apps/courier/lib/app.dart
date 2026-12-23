@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'app_scope.dart';
 import 'core/i18n.dart';
 import 'core/theme.dart';
+import 'notify/proposal_alerts.dart';
 import 'overlay/floating_mode.dart';
 import 'screens/access_screen.dart';
 import 'screens/home_shell.dart';
@@ -23,6 +24,7 @@ class RotaNowApp extends StatefulWidget {
     this.enableMapTiles = true,
     this.scannerEnabled = true,
     this.floating,
+    this.alerts,
   });
 
   final CourierController controller;
@@ -31,6 +33,7 @@ class RotaNowApp extends StatefulWidget {
   final bool enableMapTiles;
   final bool scannerEnabled;
   final FloatingModeController? floating;
+  final ProposalAlerts? alerts;
 
   @override
   State<RotaNowApp> createState() => _RotaNowAppState();
@@ -43,6 +46,8 @@ class _RotaNowAppState extends State<RotaNowApp> {
     unawaited(widget.controller.boot());
     final floating = widget.floating;
     if (floating != null) unawaited(floating.start());
+    final alerts = widget.alerts;
+    if (alerts != null) unawaited(alerts.start());
   }
 
   @override
@@ -57,6 +62,7 @@ class _RotaNowAppState extends State<RotaNowApp> {
           enableMapTiles: widget.enableMapTiles,
           scannerEnabled: widget.scannerEnabled,
           floating: widget.floating,
+          alerts: widget.alerts,
           child: MaterialApp(
             title: 'RotaNow Driver',
             debugShowCheckedModeBanner: false,

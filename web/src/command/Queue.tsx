@@ -208,7 +208,10 @@ export function Queue({
                         t(`access.state.${courier.state}`)
                       ) : (
                         <>
-                          <span className="font-bold text-ink tabular-nums" data-testid="queue-speed">
+                          <span
+                            className="font-bold text-ink tabular-nums"
+                            data-testid="queue-speed"
+                          >
                             {motionText(motionOf(courier, now), t)}
                           </span>
                           {courier.sharing && ` · ${t('queue.load', { n: load })}`}

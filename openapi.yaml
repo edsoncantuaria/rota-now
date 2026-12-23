@@ -325,6 +325,23 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /api/couriers/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [couriers]
+      summary: Declare or clear (null) the vehicle capacity. Informative, never blocks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [capacityKg, capacityM3]
+              properties:
+                capacityKg: { type: number, nullable: true, maximum: 100000 }
+                capacityM3: { type: number, nullable: true, maximum: 1000 }
+      responses:
+        '200': { description: '{ok}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [couriers]
       summary: Remove a courier, revoke the device and release their open orders
@@ -372,7 +389,10 @@ paths:
       security: []
       requestBody: { $ref: '#/components/requestBodies/Enroll' }
       responses:
-        '201': { description: '{token, state, courierId, courierName, business}; state is active or pending' }
+        '201':
+          {
+            description: '{token, state, courierId, courierName, business}; state is active or pending',
+          }
         '400': { description: invalid_invite, expired_invite, used_invite or consent missing }
         '429': { $ref: '#/components/responses/TooMany' }
   /api/courier/me:
@@ -732,7 +752,11 @@ paths:
         - { name: from, in: query, schema: { type: string, description: 'lat,lng' } }
         - { name: to, in: query, schema: { type: string, description: 'lat,lng' } }
         - { name: points, in: query, schema: { type: string, description: 'lat,lng;lat,lng;...' } }
-        - { name: vehicle, in: query, schema: { type: string, enum: [truck, van, car, moto, bike], default: moto } }
+        - {
+            name: vehicle,
+            in: query,
+            schema: { type: string, enum: [truck, van, car, moto, bike], default: moto },
+          }
       responses:
         '200': { description: '{source, geometry, distanceM, durationS, steps}' }
         '400': { description: invalid_points }
@@ -1067,7 +1091,10 @@ paths:
       responses:
         '200': { description: '{ok}' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: 'proposal_closed (answered, expired, withdrawn or replaced) or proposal_stale (the route changed)' }
+        '409':
+          {
+            description: 'proposal_closed (answered, expired, withdrawn or replaced) or proposal_stale (the route changed)',
+          }
   /api/courier/route/proposals/{id}/decline:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
@@ -1098,7 +1125,11 @@ paths:
         - { name: from, in: query, schema: { type: string } }
         - { name: to, in: query, schema: { type: string } }
         - { name: points, in: query, schema: { type: string } }
-        - { name: vehicle, in: query, schema: { type: string, enum: [truck, van, car, moto, bike] } }
+        - {
+            name: vehicle,
+            in: query,
+            schema: { type: string, enum: [truck, van, car, moto, bike] },
+          }
       responses:
         '200': { description: '{source, geometry, distanceM, durationS, steps}' }
         '400': { description: invalid_points }
@@ -1652,6 +1683,8 @@ components:
             description: Exactly one of storeId (saved place) or pickup (one-off address).
             properties:
               customer: { type: string, minLength: 3, maxLength: 80 }
+              weightKg: { type: number, description: Optional load weight, maximum: 100000 }
+              volumeM3: { type: number, description: Optional load volume, maximum: 1000 }
               customerPhone: { type: string, description: Brazilian number, 10 or 11 digits }
               address: { type: string, minLength: 6, maxLength: 120 }
               region: { type: string, description: One of the region ids in /api/city }
@@ -1706,6 +1739,8 @@ components:
             type: object
             required: [name, phone, vehicle]
             properties:
+              capacityKg: { type: number, description: Optional vehicle limit, maximum: 100000 }
+              capacityM3: { type: number, description: Optional vehicle limit, maximum: 1000 }
               name: { type: string, minLength: 3, maxLength: 60 }
               phone: { type: string }
               vehicle: { type: string, enum: [truck, van, car, moto, bike] }
@@ -1721,7 +1756,12 @@ components:
               consent: { const: true }
               consentVersion: { type: string, maxLength: 20 }
               deviceId:
-                { type: string, minLength: 8, maxLength: 64, description: 'Sent again as x-device-id' }
+                {
+                  type: string,
+                  minLength: 8,
+                  maxLength: 64,
+                  description: 'Sent again as x-device-id',
+                }
               deviceName: { type: string, maxLength: 80 }
     Positions:
       required: true
@@ -1748,8 +1788,20 @@ components:
                     lng: { type: number, minimum: -180, maximum: 180 }
                     accuracy: { type: number, minimum: 0, maximum: 5000 }
                     at: { type: integer, description: Device time, epoch ms }
-                    speedMps: { type: number, minimum: 0, maximum: 150, description: Receiver ground speed; omit when unknown }
-                    heading: { type: number, minimum: 0, maximum: 360, description: Course over ground; omit when unknown }
+                    speedMps:
+                      {
+                        type: number,
+                        minimum: 0,
+                        maximum: 150,
+                        description: Receiver ground speed; omit when unknown,
+                      }
+                    heading:
+                      {
+                        type: number,
+                        minimum: 0,
+                        maximum: 360,
+                        description: Course over ground; omit when unknown,
+                      }
     Sharing:
       required: true
       content:
@@ -1810,7 +1862,8 @@ components:
               expectedVersion: { type: integer, minimum: 1 }
               note: { type: string, maxLength: 200 }
               reason: { type: string, maxLength: 200 }
-              code: { type: string, enum: [absent, address, no_code, refused, damaged, delayed, other] }
+              code:
+                { type: string, enum: [absent, address, no_code, refused, damaged, delayed, other] }
     Pod:
       required: true
       content:
@@ -1839,7 +1892,8 @@ components:
             required: [reason]
             properties:
               reason: { type: string, minLength: 2, maxLength: 200 }
-              code: { type: string, enum: [absent, address, no_code, refused, damaged, delayed, other] }
+              code:
+                { type: string, enum: [absent, address, no_code, refused, damaged, delayed, other] }
               clientMutationId: { type: string }
     Chat:
       required: true

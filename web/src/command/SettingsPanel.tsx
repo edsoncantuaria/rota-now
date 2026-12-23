@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { useConfig } from '../lib/config';
 import { formatDateTime, formatMoney } from '../lib/format';
 import { Button, buttonClass, Field, Input, PasswordInput } from '../ui/base';
-import { Drawer, Modal, Section, useFeedback } from '../ui/overlay';
+import { Drawer, LoadFailed, Modal, Section, useFeedback } from '../ui/overlay';
 
 export function SettingsPanel({ admin, onClose }: { admin: boolean; onClose: () => void }) {
   const { t, locale, errorText } = useI18n();
@@ -17,16 +17,21 @@ export function SettingsPanel({ admin, onClose }: { admin: boolean; onClose: () 
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const [failure, setFailure] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     api<{ settings: { name: string; geofenceRadiusM: number } }>('/api/settings').then(
       (res) => {
         setName(res.settings.name);
         setRadius(String(res.settings.geofenceRadiusM));
+        setLoaded(true);
+        setFailure('');
       },
-      (e) => toast(errorText(e), 'bad'),
+      (e) => setFailure(errorText(e)),
     );
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     if (config?.subscription)
@@ -39,8 +44,9 @@ export function SettingsPanel({ admin, onClose }: { admin: boolean; onClose: () 
   return (
     <Drawer title={t('settings.title')} onClose={onClose}>
       <Section title={t('settings.title')}>
+        {failure && <LoadFailed message={failure} onRetry={() => setAttempt((v) => v + 1)} />}
         <form
-          className="flex flex-col gap-2"
+          className={loaded ? 'flex flex-col gap-2' : 'hidden'}
           noValidate
           onSubmit={async (e) => {
             e.preventDefault();

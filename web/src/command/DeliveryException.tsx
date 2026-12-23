@@ -6,17 +6,9 @@ import { dueFrom } from '../lib/due';
 import type { OrderDetail } from '../lib/types';
 import { Button, Field, Input, Segmented, Select } from '../ui/base';
 import { Modal, Section, useFeedback } from '../ui/overlay';
-import { useChangeNotice, type ChangeReply } from './RouteChanges';
+import { useChangeNotice, useReplaceGuard, type ChangeReply } from './RouteChanges';
 
-const REASONS = [
-  'absent',
-  'address',
-  'no_code',
-  'refused',
-  'damaged',
-  'delayed',
-  'other',
-] as const;
+const REASONS = ['absent', 'address', 'no_code', 'refused', 'damaged', 'delayed', 'other'] as const;
 type Reason = (typeof REASONS)[number];
 
 /** The dispatcher closes a delivery as failed, or puts a failed one back in the queue. */
@@ -30,7 +22,8 @@ export function DeliveryException({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const failed = order.storedStatus === 'failed';
-  const failable = !!order.courier && !['pending', 'delivered', 'canceled'].includes(order.storedStatus);
+  const failable =
+    !!order.courier && !['pending', 'delivered', 'canceled'].includes(order.storedStatus);
   if (!failed && !failable) return null;
   const close = (changed: boolean) => {
     setOpen(false);
@@ -65,10 +58,12 @@ function useSend(onClose: FormProps['onClose']) {
   const { errorText } = useI18n();
   const { toast } = useFeedback();
   const notice = useChangeNotice();
+  const replace = useReplaceGuard();
   const [busy, setBusy] = useState(false);
-  const send = async (path: string, body: unknown, done: string) => {
+  const send = async (path: string, body: unknown, done: string, courierId?: string) => {
     setBusy(true);
     try {
+      if (courierId && !(await replace.allow([courierId]))) return setBusy(false);
       if (!notice(await api<ChangeReply>(path, { body }))) toast(done);
       onClose(true);
     } catch (error) {
@@ -113,6 +108,7 @@ function FailForm({ order, onClose }: FormProps) {
               expectedVersion: order.version,
             },
             t('exception.failDone'),
+            order.courier?.id,
           );
         }}
       >

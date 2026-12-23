@@ -169,7 +169,7 @@ async function placeCourier(
 ): Promise<void> {
   await ctx.db
     .update(couriers)
-        .set({
+    .set({
       lastLat: at.lat,
       lastLng: at.lng,
       lastSeenAt: seenAt,
@@ -202,15 +202,7 @@ async function insertMovement(
   if (times.pickedUpAt === null) return null;
   const end = times.deliveredAt ?? ctx.now;
   const progress = d.state === 'delivered' || d.state === 'arrived' ? 1 : (d.progress ?? 0.5);
-  const last = await insertTrail(
-    ctx,
-    id,
-    courierId,
-    route,
-    times.pickedUpAt,
-    end,
-    progress,
-  );
+  const last = await insertTrail(ctx, id, courierId, route, times.pickedUpAt, end, progress);
   if (d.state !== 'delivered')
     await placeCourier(ctx, courierId, last.at, end - 4000, {
       speed: d.state === 'arrived' ? 0 : cruise(d),

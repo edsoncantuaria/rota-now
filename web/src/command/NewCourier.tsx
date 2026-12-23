@@ -5,6 +5,8 @@ import type { Vehicle } from '../lib/types';
 import { isPhone, maskPhone } from '../lib/phone';
 import { FLEET } from '../lib/vehicles';
 import { Button, cx, Field, Input } from '../ui/base';
+import { MeasureField, readMeasure } from '../ui/Capacity';
+import { MAX_VOLUME_M3, MAX_WEIGHT_KG } from '../../../src/domain/capacity';
 import { VehicleIcon } from '../ui/VehicleIcon';
 import { Modal } from '../ui/overlay';
 
@@ -19,16 +21,32 @@ export function NewCourier({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [vehicle, setVehicle] = useState<Vehicle>('moto');
-  const [errors, setErrors] = useState<{ name?: string; phone?: string; form?: string }>({});
+  const [weight, setWeight] = useState('');
+  const [volume, setVolume] = useState('');
+  const [errors, setErrors] = useState<
+    Partial<Record<'name' | 'phone' | 'weight' | 'volume' | 'form', string>>
+  >({});
   const submit = async () => {
+    const capacityKg = readMeasure(weight, MAX_WEIGHT_KG);
+    const capacityM3 = readMeasure(volume, MAX_VOLUME_M3);
     const next = {
+      ...(capacityKg === undefined ? { weight: t('capacity.invalid') } : {}),
+      ...(capacityM3 === undefined ? { volume: t('capacity.invalid') } : {}),
       ...(name.trim().length < 3 ? { name: t('auth.field.invalid') } : {}),
       ...(!isPhone(phone) ? { phone: t('new.invalidPhone') } : {}),
     };
     setErrors(next);
     if (Object.keys(next).length) return;
     try {
-      const res = await api<{ id: string }>('/api/couriers', { body: { name, phone, vehicle } });
+      const res = await api<{ id: string }>('/api/couriers', {
+        body: {
+          name,
+          phone,
+          vehicle,
+          ...(capacityKg ? { capacityKg } : {}),
+          ...(capacityM3 ? { capacityM3 } : {}),
+        },
+      });
       onCreated(res.id);
     } catch (error) {
       setErrors({ form: errorText(error) });
@@ -92,6 +110,20 @@ export function NewCourier({
             ))}
           </div>
         </fieldset>
+        <div className="grid grid-cols-2 gap-3">
+          <MeasureField
+            label={t('capacity.maxWeight')}
+            value={weight}
+            error={errors.weight}
+            onChange={setWeight}
+          />
+          <MeasureField
+            label={t('capacity.maxVolume')}
+            value={volume}
+            error={errors.volume}
+            onChange={setVolume}
+          />
+        </div>
         {errors.form && (
           <p role="alert" className="text-danger">
             {errors.form}

@@ -142,6 +142,15 @@ async function onRoute(page: Page): Promise<{ courier: TestCourier; order: TestO
   return { courier, order };
 }
 
+/** Adds a second load to a route already under way: the driver has to agree. */
+async function assignOnRoute(page: Page, order: TestOrder, courier: TestCourier) {
+  const res = await page.request.post(`/api/orders/${order.id}/assign`, {
+    data: { courierId: courier.id, expectedCourierId: null },
+  });
+  expect(res.status(), await res.text()).toBe(202);
+  await answer(page, courier, 'accept');
+}
+
 async function answer(page: Page, courier: TestCourier, how: 'accept' | 'decline') {
   const { proposal } = (await (
     await page.request.get('/api/courier/route', { headers: courier.auth })
@@ -243,4 +252,125 @@ test('says so when the focused driver leaves the fleet, with a way out', async (
   await state.getByRole('button', { name: 'Show all drivers' }).click();
   await expect(state).toHaveCount(0);
   await expect(page.getByTestId('map-courier')).toHaveCount(1);
+});
+
+test('warns before a new proposal replaces the one still waiting', async ({ page }) => {
+  const clean = watch(page);
+  const { courier, order } = await onRoute(page);
+  const second = await newOrder(page, 'Caio Prado');
+  await assignOnRoute(page, second, courier);
+  await openBoard(page);
+  const cancel = async (label: string, customer: string) => {
+    await page.getByTestId('queue-order').filter({ hasText: label }).click();
+    const drawer = page.getByRole('dialog', { name: customer });
+    await drawer.getByRole('button', { name: 'Cancel load' }).click();
+    return { drawer, dialog: page.getByRole('alertdialog') };
+  };
+
+  // Nothing is waiting: the usual question, with no extra warning.
+  const first = await cancel(order.label, 'Helena Test');
+  await expect(first.dialog).not.toContainText('replaces it');
+  await first.dialog.getByRole('button', { name: 'Propose to driver' }).click();
+  await expect(first.drawer.getByTestId('route-change').first()).toHaveAttribute(
+    'data-status',
+    'pending',
+  );
+
+  const next = await cancel(second.label, 'Caio Prado');
+  await expect(next.dialog).toContainText('has not answered the previous proposal');
+  await next.dialog.getByRole('button', { name: 'Keep load' }).click();
+  const statuses = async () => {
+    const res = await page.request.get('/api/proposals');
+    const { proposals } = (await res.json()) as { proposals: { status: string }[] };
+    return proposals.map((p) => p.status).sort();
+  };
+  // The accepted one is the second load added to the route.
+  expect(await statuses()).toEqual(['accepted', 'pending']);
+
+  await next.drawer.getByRole('button', { name: 'Cancel load' }).click();
+  await next.dialog.getByRole('button', { name: 'Propose to driver' }).click();
+  await expect.poll(statuses).toEqual(['accepted', 'pending', 'replaced']);
+  clean();
+});
+
+test('places and settings that fail to load offer to try again in place', async ({ page }) => {
+  await openBoard(page);
+  for (const [item, path] of [
+    ['Depots & pickup points', '**/api/stores'],
+    ['Settings', '**/api/settings'],
+  ] as const) {
+    await page.route(path, (route) => route.abort());
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+    const failed = page.getByTestId('load-failed');
+    await expect(failed).toContainText('No connection');
+    await expect(page.getByTestId('stores-empty')).toHaveCount(0);
+    await page.unroute(path);
+    await failed.getByRole('button', { name: 'Try again' }).click();
+    await expect(failed).toHaveCount(0);
+    if (item === 'Settings')
+      await expect(page.getByLabel('Business name')).toHaveValue('E2E Dispatch');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+  }
+});
+
+test('shows when the loads pass the vehicle capacity, without blocking', async ({ page }) => {
+  const clean = watch(page);
+  const courier = await newCourier(page);
+  const limited = await page.request.patch(`/api/couriers/${courier.id}`, {
+    data: { capacityKg: 20, capacityM3: null },
+  });
+  expect(limited.status()).toBe(200);
+  const heavy = await newOrder(page, 'Elis Nunes', { weightKg: 25 });
+  await openBoard(page);
+  await page.getByTestId('queue-order').filter({ hasText: heavy.label }).click();
+  const drawer = page.getByRole('dialog', { name: 'Elis Nunes' });
+  await drawer.getByRole('button', { name: 'Assign driver' }).click();
+  await expect(drawer.getByTestId('over-capacity')).toContainText('+5 kg');
+  await drawer.getByRole('button', { name: /Marta Test/ }).click();
+  // Assigned anyway, and the warning stays where the load is read.
+  await expect(drawer.getByTestId('over-capacity')).toContainText('+5 kg');
+  await expectAccessible(page);
+
+  await drawer.getByRole('button', { name: /Marta Test/ }).click();
+  const driver = page.getByRole('dialog', { name: 'Marta Test' });
+  await expect(driver.getByTestId('over-capacity')).toBeVisible();
+  await driver.getByRole('button', { name: 'Edit capacity' }).click();
+  const modal = page.getByRole('dialog', { name: 'Capacity of Marta Test' });
+  await modal.getByLabel('Max weight (kg)').fill('');
+  await modal.getByRole('button', { name: 'Save' }).click();
+  await expect(driver.getByTestId('over-capacity')).toHaveCount(0);
+  await expect(driver).toContainText('No limit declared');
+  clean();
+});
+
+test('warns in the planner for the chosen driver and keeps one sheet on a phone', async ({
+  page,
+}) => {
+  const courier = await newCourier(page);
+  await page.request.patch(`/api/couriers/${courier.id}`, {
+    data: { capacityKg: 20, capacityM3: null },
+  });
+  await newOrder(page, 'Elis Nunes', { weightKg: 25 });
+  await openBoard(page);
+  await page.getByRole('button', { name: 'Optimize routes' }).click();
+  await expect(page.getByTestId('plan-totals')).toBeVisible();
+  await expect(page.getByTestId('over-capacity')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Send to/ }).click();
+  await page.getByRole('option', { name: 'Marta Test' }).click();
+  await expect(page.getByTestId('over-capacity')).toContainText('+5 kg');
+  // The warning informs; sending stays one click away.
+  await expect(page.getByRole('button', { name: 'Send route' })).toBeEnabled();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => localStorage.setItem('rotanow.queue', '1'));
+  await page.goto('/app');
+  await openBoard(page);
+  await expect(page.getByTestId('queue-order').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Team' }).click();
+  await expect(page.getByRole('dialog', { name: 'Team' })).toBeVisible();
+  await expect(page.getByTestId('queue-order')).toHaveCount(0);
+  // The signed-in account is never offered its own removal.
+  await expect(page.getByRole('button', { name: /Dana Dispatcher/ })).toHaveCount(1);
 });

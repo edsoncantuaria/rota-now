@@ -134,7 +134,10 @@ export function PlaceField({
     >
       {(onMap || onMine) && (
         <>
-          <p id={labelId} className={cx('mb-1 text-xs font-semibold text-soft', titled && 'sr-only')}>
+          <p
+            id={labelId}
+            className={cx('mb-1 text-xs font-semibold text-soft', titled && 'sr-only')}
+          >
             {label}
           </p>
           <Segmented

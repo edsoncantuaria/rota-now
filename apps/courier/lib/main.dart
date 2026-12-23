@@ -6,6 +6,8 @@ import 'data/local_store.dart';
 import 'data/location.dart';
 import 'data/prefs.dart';
 import 'data/secure_store.dart';
+import 'notify/proposal_alerts.dart';
+import 'notify/proposal_notifier.dart';
 import 'overlay/floating_mode.dart';
 import 'overlay/floating_platform.dart';
 import 'realtime/live_channel.dart';
@@ -39,6 +41,12 @@ Future<void> main() async {
     prefs: prefs,
     language: () => prefs.language,
   );
+  final alerts = ProposalAlerts(
+    controller: controller,
+    notifier: LocalProposalNotifier(),
+    prefs: prefs,
+    language: () => prefs.language,
+  );
   // Another company starts with an empty planner.
   var company = controller.credentialId;
   controller.addListener(() {
@@ -49,6 +57,7 @@ Future<void> main() async {
   runApp(
     RotaNowApp(
       floating: floating,
+      alerts: alerts,
       controller: controller,
       planner: planner,
       settings: settings,

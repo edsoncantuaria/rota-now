@@ -52,11 +52,11 @@ pending ──assign──> assigned ──pickup──> picked_up ──code─
 
 `GET /api/live` upgrades to a WebSocket (hibernation API). Messages are JSON, server to board only:
 
-| `type`     | Fields                                                 | Board reaction                      |
-| ---------- | ------------------------------------------------------ | ----------------------------------- |
-| `hello`    |                                                        | marks the connection as live        |
-| `order`    | `orderId`                                              | refetches the queue and the order   |
-| `courier`  | `courierId`                                            | refetches the queue and the team    |
+| `type`     | Fields                                                                        | Board reaction                     |
+| ---------- | ----------------------------------------------------------------------------- | ---------------------------------- |
+| `hello`    |                                                                               | marks the connection as live       |
+| `order`    | `orderId`                                                                     | refetches the queue and the order  |
+| `courier`  | `courierId`                                                                   | refetches the queue and the team   |
 | `position` | `courierId`, `orderIds`, `lat`, `lng`, `at`, `speedKmh`, `heading`, `battery` | moves the pin, speed and direction |
 
 The board sends the text `ping` every 25 s and gets `pong`. When the socket closes it shows the

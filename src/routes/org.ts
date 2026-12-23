@@ -88,7 +88,9 @@ storeRoutes.delete('/:id/windows/:windowId', async (c) => {
 export const teamRoutes = new Hono<AppBindings>();
 
 teamRoutes.get('/', async (c) => {
-  return c.json({ members: await listTeam(getDb(c.env), c.get('user').businessId) });
+  const { businessId, userId } = c.get('user');
+  const members = await listTeam(getDb(c.env), businessId);
+  return c.json({ members: members.map((m) => ({ ...m, self: m.id === userId })) });
 });
 
 teamRoutes.post('/', requireAdmin, async (c) => {

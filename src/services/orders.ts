@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
+import { excessOf, totalCargo } from '../domain/capacity';
 import { regionPoint } from '../domain/city';
 import { haversineM } from '../domain/geo';
 import {
@@ -127,6 +128,8 @@ export async function createOrder(
     destLng: dest.lng,
     codeHash: await codeHash(id, code),
     recipientCode: code,
+    weightKg: input.weightKg ?? null,
+    volumeM3: input.volumeM3 ?? null,
     dueAt: input.dueAt ?? now + PROMISE_MS,
     createdAt: now,
     publicToken: randomToken(18),
@@ -351,6 +354,8 @@ export async function candidatesFor(db: AppDb, businessId: string, order: OrderR
       paused: !c.sharing,
       lateMin,
       courier: toCourierDto(c),
+      /** Set when taking this load would pass the declared capacity. Informative only. */
+      excess: excessOf(totalCargo([...mine.filter((o) => o.id !== order.id), order]), c),
     };
   });
   return rankCandidates(ranked);

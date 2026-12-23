@@ -1,7 +1,9 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { totalCargo, type Cargo } from '../domain/capacity';
 import { REGIONS, type RegionId } from '../domain/city';
 import { haversineM, planRoute, progressOnRoute, routeLengthM, type LatLng } from '../domain/geo';
 import {
+  ACTIVE_STATUSES,
   etaMinutes,
   isActive,
   minutesLate,
@@ -29,10 +31,12 @@ export interface BusinessContext {
   gpsFlags: Map<string, GpsSignal[]>;
   /** Drivers whose route is in execution. */
   onRoute: Set<string>;
+  /** Declared weight and volume of the loads each driver holds now. */
+  cargo: Map<string, Cargo>;
 }
 
 export async function loadContext(db: AppDb, businessId: string): Promise<BusinessContext> {
-  const [storeRows, courierRows, paidRows, flags, onRoute] = await Promise.all([
+  const [storeRows, courierRows, paidRows, flags, onRoute, held] = await Promise.all([
     db.select().from(stores).where(eq(stores.businessId, businessId)).all(),
     db.select().from(couriers).where(eq(couriers.businessId, businessId)).all(),
     db
@@ -43,10 +47,18 @@ export async function loadContext(db: AppDb, businessId: string): Promise<Busine
       .all(),
     gpsFlags(db, businessId, Date.now()),
     driversOnRoute(db, businessId, Date.now()),
+    db
+      .select({ courierId: orders.courierId, weightKg: orders.weightKg, volumeM3: orders.volumeM3 })
+      .from(orders)
+      .where(and(eq(orders.businessId, businessId), inArray(orders.status, ACTIVE_STATUSES)))
+      .all(),
   ]);
   return {
     gpsFlags: flags,
     onRoute,
+    cargo: new Map(
+      courierRows.map((c) => [c.id, totalCargo(held.filter((o) => o.courierId === c.id))]),
+    ),
     stores: new Map(storeRows.map((s) => [s.id, s])),
     couriers: new Map(courierRows.map((c) => [c.id, c])),
     paid: new Map(
@@ -102,6 +114,7 @@ export function toCourierDto(
   c: CourierRow,
   flags: Map<string, GpsSignal[]> = new Map(),
   onRoute: ReadonlySet<string> = new Set(),
+  cargo: ReadonlyMap<string, Cargo> = new Map(),
 ) {
   return {
     id: c.id,
@@ -109,6 +122,9 @@ export function toCourierDto(
     firstName: c.name.split(' ')[0] ?? c.name,
     phone: c.phone,
     vehicle: c.vehicle as Vehicle,
+    capacityKg: c.capacityKg,
+    capacityM3: c.capacityM3,
+    cargo: cargo.get(c.id) ?? { weightKg: 0, volumeM3: 0 },
     state: c.state,
     sharing: c.sharing,
     sharingChangedAt: c.sharingChangedAt,
@@ -152,8 +168,10 @@ export function toOrderDto(order: OrderRow, ctx: BusinessContext, now: number) {
     note: order.note,
     store: { id: store.id, name: store.name, lat: store.lat, lng: store.lng },
     dest: { lat: order.destLat, lng: order.destLng },
+    weightKg: order.weightKg,
+    volumeM3: order.volumeM3,
     route,
-    courier: courier ? toCourierDto(courier, ctx.gpsFlags, ctx.onRoute) : null,
+    courier: courier ? toCourierDto(courier, ctx.gpsFlags, ctx.onRoute, ctx.cargo) : null,
     position: point,
     progress,
     paidCents: ctx.paid.get(order.id) ?? 0,

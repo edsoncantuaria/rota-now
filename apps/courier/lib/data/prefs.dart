@@ -64,6 +64,12 @@ class PrefsStore {
     }
   }
 
+  static const _alertsAskedKey = 'rotanow.alerts_asked';
+
+  bool get alertsAsked => _prefs.getBool(_alertsAskedKey) ?? false;
+
+  Future<void> setAlertsAsked() => _prefs.setBool(_alertsAskedKey, true);
+
   static const _floatingAskedKey = 'rotanow.floating_asked';
 
   bool get floatingAsked => _prefs.getBool(_floatingAskedKey) ?? false;

@@ -16,7 +16,9 @@ import type {
 import { Button, buttonClass, CopyButton, cx } from '../ui/base';
 import { Drawer, Section, StatusTag, useFeedback, LoadFailed } from '../ui/overlay';
 import { Chat } from './Chat';
-import { RouteChanges, useChangeNotice, type ChangeReply } from './RouteChanges';
+import { RouteChanges, useChangeNotice, useReplaceGuard, type ChangeReply } from './RouteChanges';
+import { excessOf, type Excess } from '../../../src/domain/capacity';
+import { measures, OverCapacity } from '../ui/Capacity';
 import { DeliveryException } from './DeliveryException';
 import { RouteCompare } from '../risk/RouteCompare';
 import type { RiskRoute } from '../risk/types';
@@ -35,6 +37,7 @@ interface Candidate {
   activeCount: number;
   paused: boolean;
   courier: Courier;
+  excess: Excess | null;
 }
 
 export function OrderDrawer({
@@ -71,6 +74,7 @@ export function OrderDrawer({
   const [assigning, setAssigning] = useState(startAssign);
   const [busy, setBusy] = useState(false);
   const notice = useChangeNotice();
+  const replace = useReplaceGuard();
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
   // While a change waits for the driver, withdrawing it is the only way to change course.
@@ -163,6 +167,12 @@ export function OrderDrawer({
               {maskPhone(order.customerPhone)}
             </a>
           </dd>
+          {(order.weightKg !== null || order.volumeM3 !== null) && (
+            <>
+              <dt className="text-soft">{t('capacity.cargo')}</dt>
+              <dd className="num">{measures(order.weightKg, order.volumeM3, locale)}</dd>
+            </>
+          )}
           {order.note && (
             <>
               <dt className="text-soft">{t('common.note')}</dt>
@@ -195,6 +205,9 @@ export function OrderDrawer({
           </Button>
         ) : (
           <p className="text-soft">{t('status.pending')}</p>
+        )}
+        {open && order.courier && (
+          <OverCapacity excess={excessOf(order.courier.cargo, order.courier)} className="mt-2" />
         )}
         {!readOnly && open && (
           <div className="mt-2 flex flex-wrap gap-2">
@@ -233,9 +246,10 @@ export function OrderDrawer({
                   <button
                     type="button"
                     disabled={busy || c.paused || c.courierId === order.courier?.id}
-                    className="flex min-h-11 w-full items-center justify-between gap-2 px-1 text-left hover:bg-wash disabled:opacity-50"
+                    className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-2 px-1 py-1 text-left hover:bg-wash disabled:opacity-50"
                     onClick={() =>
                       run(async () => {
+                        if (!(await replace.allow([c.courierId, order.courier?.id]))) return;
                         const reply = await api<ChangeReply>(`/api/orders/${id}/assign`, {
                           body: {
                             courierId: c.courierId,
@@ -253,6 +267,8 @@ export function OrderDrawer({
                         ? t('queue.paused')
                         : `${c.distanceM < 1e9 ? formatDistance(c.distanceM, locale) : t('queue.noSignal')} · ${t('queue.load', { n: c.activeCount })}`}
                     </span>
+                    {/* Its own line: the figures must not squeeze the name and distance. */}
+                    <OverCapacity excess={c.excess} className="w-full" />
                   </button>
                 </li>
               ))}
@@ -429,21 +445,25 @@ export function OrderDrawer({
           <Button
             className="!text-danger"
             disabled={busy}
-            onClick={async () => {
-              const driver = order.courier?.onRoute ? order.courier.name : null;
-              const yes = await confirm({
-                title: t('order.cancelTitle', { label: order.label }),
-                text: driver
+            onClick={() =>
+              run(async () => {
+                const driver = order.courier?.onRoute ? order.courier.name : null;
+                const pending = await replace.waiting([order.courier?.id]);
+                const text = driver
                   ? t('change.cancelOnRouteText', { name: driver })
-                  : t('order.cancelText'),
-                confirm: driver ? t('change.propose') : t('order.cancel'),
-                cancel: t('order.keep'),
-              });
-              if (yes)
-                await run(async () =>
-                  notice(await api<ChangeReply>(`/api/orders/${id}/cancel`, { method: 'POST' })),
-                );
-            }}
+                  : t('order.cancelText');
+                const yes = await confirm({
+                  title: t('order.cancelTitle', { label: order.label }),
+                  text: pending
+                    ? `${text} ${t('change.replaceText', { name: pending.courierName })}`
+                    : text,
+                  confirm: driver ? t('change.propose') : t('order.cancel'),
+                  cancel: t('order.keep'),
+                });
+                if (yes)
+                  notice(await api<ChangeReply>(`/api/orders/${id}/cancel`, { method: 'POST' }));
+              })
+            }
           >
             {t('order.cancel')}
           </Button>

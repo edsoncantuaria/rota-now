@@ -1,4 +1,5 @@
 import { and, eq, inArray, ne } from 'drizzle-orm';
+import type { Capacity } from '../domain/capacity';
 import type { z } from 'zod';
 import type { courierInput, enrollInput } from '../domain/validation';
 import type { AppDb } from '../db/client';
@@ -87,6 +88,23 @@ export async function revokePairing(
   return true;
 }
 
+export async function setCapacity(
+  db: AppDb,
+  businessId: string,
+  id: string,
+  capacity: Capacity,
+): Promise<boolean> {
+  const rows = await db
+    .update(couriers)
+    .set(capacity)
+    .where(
+      and(eq(couriers.id, id), eq(couriers.businessId, businessId), ne(couriers.state, 'removed')),
+    )
+    .returning({ id: couriers.id })
+    .all();
+  return rows.length > 0;
+}
+
 /** Creates the courier in the "invited" state; the plain invite code is returned once. */
 export async function createCourier(
   db: AppDb,
@@ -103,6 +121,8 @@ export async function createCourier(
     name: input.name,
     phone: input.phone,
     vehicle: input.vehicle,
+    capacityKg: input.capacityKg ?? null,
+    capacityM3: input.capacityM3 ?? null,
     createdAt: now,
     ...fields,
   });

@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { formatClock, formatDistance, formatDuration } from '../lib/format';
-import type { Courier, PlanResult, Proposal, SavedPlan } from '../lib/types';
+import type { Courier, Order, PlanResult, Proposal, SavedPlan } from '../lib/types';
 import { Button, cx, Select } from '../ui/base';
 import { Section } from '../ui/overlay';
 import { Timeline } from './Timeline';
+import { excessOf, totalCargo } from '../../../src/domain/capacity';
+import { OverCapacity } from '../ui/Capacity';
 
 export function PlanResultView({
   result,
+  loads,
   saved,
   sent,
   proposal,
@@ -19,6 +22,8 @@ export function PlanResultView({
   onSend,
 }: {
   result: PlanResult;
+  /** Loads of the draft, to compare with the chosen driver's capacity. */
+  loads: Order[];
   saved: boolean;
   sent: { courierId: string; planId: string; proposalId?: string } | null;
   /** Set when the route was proposed to a driver already out. */
@@ -35,6 +40,14 @@ export function PlanResultView({
   const sentPlan = sent ? plans.find((p) => p.id === sent.planId) : undefined;
   const sentName = couriers.find((c) => c.id === sent?.courierId)?.name ?? '';
   const active = couriers.filter((c) => c.state === 'active');
+  const chosen = active.find((c) => c.id === courierId);
+  // What the driver already holds, plus the planned loads that are not theirs yet.
+  const excess =
+    chosen &&
+    excessOf(
+      totalCargo([chosen.cargo, ...loads.filter((o) => o.courier?.id !== chosen.id)]),
+      chosen,
+    );
   return (
     <Section title={t('planner.result')}>
       <dl className="mb-3 grid grid-cols-3 gap-2" data-testid="plan-totals">
@@ -92,6 +105,7 @@ export function PlanResultView({
               {t('planner.send')}
             </Button>
           </div>
+          <OverCapacity excess={excess} />
           {sent?.proposalId && (
             <p
               role="status"

@@ -12,12 +12,7 @@ reportRoutes.get('/performance', async (c) => {
   const parsed = query.safeParse(c.req.query());
   if (!parsed.success) return c.json({ error: 'invalid_data' }, 400);
   return c.json(
-    await performanceReport(
-      getDb(c.env),
-      c.get('user').businessId,
-      parsed.data.period,
-      Date.now(),
-    ),
+    await performanceReport(getDb(c.env), c.get('user').businessId, parsed.data.period, Date.now()),
   );
 });
 

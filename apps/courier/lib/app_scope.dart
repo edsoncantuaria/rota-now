@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'notify/proposal_alerts.dart';
 import 'overlay/floating_mode.dart';
 import 'state/app_settings.dart';
 import 'state/courier_controller.dart';
@@ -15,6 +16,7 @@ class AppScope extends InheritedWidget {
     required this.enableMapTiles,
     required this.scannerEnabled,
     this.floating,
+    this.alerts,
     required super.child,
   });
 
@@ -26,6 +28,9 @@ class AppScope extends InheritedWidget {
 
   /// Null where the platform has no floating window.
   final FloatingModeController? floating;
+
+  /// Null where the platform has no local notifications.
+  final ProposalAlerts? alerts;
 
   static AppScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();

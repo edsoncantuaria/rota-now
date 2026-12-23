@@ -21,6 +21,8 @@ function toCourierOrder(order: OrderRow, store: StoreRow) {
     customerPhone: order.customerPhone,
     address: order.address,
     note: order.note,
+    weightKg: order.weightKg,
+    volumeM3: order.volumeM3,
     store: { name: store.name, lat: store.lat, lng: store.lng },
     dest: { lat: order.destLat, lng: order.destLng },
     route: routeOf(order, store),

@@ -1,3 +1,6 @@
+import { excessOf } from '../../../src/domain/capacity';
+import { measures, OverCapacity } from '../ui/Capacity';
+import { CapacityEditor } from './CapacityEditor';
 import { History, Tags } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
@@ -132,8 +135,24 @@ export function CourierDrawer({
             </dd>
             <dt className="text-soft">{t('courier.battery')}</dt>
             <dd className="num">{courier.battery === null ? '—' : `${courier.battery}%`}</dd>
+            <dt className="text-soft">{t('capacity.title')}</dt>
+            <dd className="num">
+              {courier.capacityKg === null && courier.capacityM3 === null
+                ? t('capacity.none')
+                : measures(courier.capacityKg, courier.capacityM3, locale)}
+            </dd>
+            {(courier.cargo.weightKg > 0 || courier.cargo.volumeM3 > 0) && (
+              <>
+                <dt className="text-soft">{t('capacity.onBoard')}</dt>
+                <dd className="num">
+                  {measures(courier.cargo.weightKg, courier.cargo.volumeM3, locale)}
+                </dd>
+              </>
+            )}
           </dl>
         </div>
+        <OverCapacity excess={excessOf(courier.cargo, courier)} className="mt-2" />
+        {!readOnly && <CapacityEditor courier={courier} onChanged={onChanged} />}
         {!readOnly && (
           <div className="mt-3 flex flex-wrap gap-2">
             <label

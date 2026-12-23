@@ -140,6 +140,8 @@ class CourierOrder {
     required this.pickedUpAt,
     required this.attemptsLeft,
     this.labelCode = '',
+    this.weightKg,
+    this.volumeM3,
   });
 
   factory CourierOrder.fromJson(Object? json) {
@@ -161,6 +163,8 @@ class CourierOrder {
       pickedUpAt: _in(map['pickedUpAt']),
       attemptsLeft: _i(map['attemptsLeft'], 3),
       labelCode: _s(map['labelCode']),
+      weightKg: _dn(map['weightKg']),
+      volumeM3: _dn(map['volumeM3']),
     );
   }
 
@@ -182,6 +186,10 @@ class CourierOrder {
   /// Text printed on the shipping label of this load.
   final String labelCode;
 
+  /// Declared size of the load; null when the central did not say.
+  final double? weightKg;
+  final double? volumeM3;
+
   CourierOrder copyWith({String? status}) => CourierOrder(
     id: id,
     label: label,
@@ -198,6 +206,8 @@ class CourierOrder {
     pickedUpAt: pickedUpAt,
     attemptsLeft: attemptsLeft,
     labelCode: labelCode,
+    weightKg: weightKg,
+    volumeM3: volumeM3,
   );
 
   bool get pickedUp =>
@@ -332,6 +342,8 @@ class CourierHome {
           'note': order.note,
           'store': {'name': order.storeName, 'lat': order.store.lat, 'lng': order.store.lng},
           'dest': order.dest.toJson(),
+          'weightKg': order.weightKg,
+          'volumeM3': order.volumeM3,
           'route': [for (final p in order.route) p.toJson()],
           'dueAt': order.dueAt,
           'pickedUpAt': order.pickedUpAt,

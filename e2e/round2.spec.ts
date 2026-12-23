@@ -22,7 +22,14 @@ test('shows speed and follows one driver until the map is moved', async ({ page 
     headers: courier.auth,
     data: {
       points: [
-        { id: randomUUID(), lat: -22.9071, lng: -43.1733, at: Date.now(), speedMps: 10, heading: 90 },
+        {
+          id: randomUUID(),
+          lat: -22.9071,
+          lng: -43.1733,
+          at: Date.now(),
+          speedMps: 10,
+          heading: 90,
+        },
       ],
     },
   });

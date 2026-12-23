@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { chatInput, courierInput } from '../domain/validation';
+import { capacityInput, chatInput, courierInput } from '../domain/validation';
 import { getDb } from '../db/client';
 import type { AppBindings } from '../env';
 import { notify } from '../live/notify';
@@ -14,6 +14,7 @@ import {
   removeCourier,
   removeCourierPhoto,
   revokePairing,
+  setCapacity,
   setCourierPhoto,
 } from '../services/couriers';
 import { changeAccess, type AccessChange } from '../services/courier-access';
@@ -39,7 +40,7 @@ courierRoutes.get('/', async (c) => {
   return c.json({
     now,
     couriers: list.map((x) => ({
-      ...toCourierDto(x, ctx.gpsFlags, ctx.onRoute),
+      ...toCourierDto(x, ctx.gpsFlags, ctx.onRoute, ctx.cargo),
       pointsToday: points.get(x.id) ?? 0,
     })),
   });
@@ -58,6 +59,17 @@ courierRoutes.post('/', async (c) => {
   );
   await notify(c.env, businessId, { type: 'courier', courierId: created.id });
   return c.json({ id: created.id, invite: created.invite }, 201);
+});
+
+courierRoutes.patch('/:id', async (c) => {
+  const { businessId } = c.get('user');
+  const body = await readBody(c, capacityInput);
+  if ('response' in body) return body.response;
+  const id = c.req.param('id');
+  if (!(await setCapacity(getDb(c.env), businessId, id, body.data)))
+    return c.json({ error: 'not_found' }, 404);
+  await notify(c.env, businessId, { type: 'courier', courierId: id });
+  return c.json({ ok: true });
 });
 
 courierRoutes.post('/:id/invite', async (c) => {

@@ -15,6 +15,7 @@ export type ImportColumn =
   | 'dueAt'
   | 'deadline'
   | 'weight'
+  | 'volume'
   | 'priority';
 
 /** Accent, case and punctuation insensitive form of a header or name. */
@@ -42,6 +43,7 @@ const ALIASES: Record<ImportColumn, string> = {
   deadline:
     'deadline due duedate date deliverydate data dataentrega datadeentrega fechadeentrega prazo entregarate fecha fechaentrega plazo limite',
   weight: 'weight weightkg peso pesokg',
+  volume: 'volume volumem3 m3 cubagem volumen volumenm3',
   priority: 'priority prioridade prioridad',
 };
 

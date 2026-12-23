@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { REGION_IDS } from './city';
+import { MAX_VOLUME_M3, MAX_WEIGHT_KG } from './capacity';
 import { ORDER_STATUSES, VEHICLES } from './orders';
 import { WEBHOOK_EVENTS } from './webhook-events';
 
@@ -19,6 +20,8 @@ export const phone = z
   })
   .pipe(z.string().regex(/^(?:[1-9]{2}9?\d{8}|\+[1-9]\d{7,14})$/, 'invalid_phone'));
 
+const weight = z.number().positive().max(MAX_WEIGHT_KG);
+const volume = z.number().positive().max(MAX_VOLUME_M3);
 const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
 
@@ -44,6 +47,8 @@ export const orderInput = z
     destLat: lat.optional(),
     destLng: lng.optional(),
     dueAt: z.number().int().positive().optional(),
+    weightKg: weight.optional(),
+    volumeM3: volume.optional(),
   })
   .refine((v) => (v.destLat === undefined) === (v.destLng === undefined), {
     message: 'invalid_data',
@@ -57,6 +62,14 @@ export const courierInput = z.object({
   name: text(3, 60),
   phone,
   vehicle: z.enum(VEHICLES),
+  capacityKg: weight.optional(),
+  capacityM3: volume.optional(),
+});
+
+/** Null clears a limit. */
+export const capacityInput = z.object({
+  capacityKg: weight.nullable(),
+  capacityM3: volume.nullable(),
 });
 
 export const assignInput = z.object({

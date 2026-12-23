@@ -45,7 +45,9 @@ export function webhookUrlAllowed(value: string, allowLocal: boolean): boolean {
   }
   if (url.username || url.password) return false;
   if (allowLocal) return url.protocol === 'http:' || url.protocol === 'https:';
-  return url.protocol === 'https:' && url.hostname.includes('.') && !PRIVATE_HOST.test(url.hostname);
+  return (
+    url.protocol === 'https:' && url.hostname.includes('.') && !PRIVATE_HOST.test(url.hostname)
+  );
 }
 
 export const signPayload = async (secret: string, timestamp: number, body: string) =>

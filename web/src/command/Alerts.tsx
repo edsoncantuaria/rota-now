@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { excessOf, totalCargo } from '../../../src/domain/capacity';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { formatClock } from '../lib/format';
@@ -6,7 +7,7 @@ import type { Alert, LatLng, OrdersResponse, Proposal } from '../lib/types';
 import { Button, cx, Select } from '../ui/base';
 import { useFeedback } from '../ui/overlay';
 import { alertOrderId, alertText } from './alertText';
-import { useChangeNotice, type ChangeReply } from './RouteChanges';
+import { useChangeNotice, useReplaceGuard, type ChangeReply } from './RouteChanges';
 
 export function AlertsPanel({
   alerts,
@@ -30,6 +31,7 @@ export function AlertsPanel({
   const { t, errorText } = useI18n();
   const { toast } = useFeedback();
   const notice = useChangeNotice();
+  const replace = useReplaceGuard();
   const [reassigning, setReassigning] = useState<string | null>(null);
   const run = async (action: () => Promise<unknown>) => {
     try {
@@ -146,16 +148,25 @@ export function AlertsPanel({
                   placeholder={t('planner.chooseCourier')}
                   options={data.couriers
                     .filter((c) => c.state === 'active' && c.id !== alert.courierId)
-                    .map((c) => ({ id: c.id, label: c.name }))}
+                    .map((c) => {
+                      const load = data.orders.find((o) => o.id === alert.orderId);
+                      const over = load && excessOf(totalCargo([c.cargo, load]), c);
+                      return {
+                        id: c.id,
+                        label: over ? `${c.name} · ${t('capacity.exceeds')}` : c.name,
+                      };
+                    })}
                   onChange={(courierId) => {
                     setReassigning(null);
-                    void run(async () =>
+                    void run(async () => {
+                      const holder = data.orders.find((o) => o.id === alert.orderId)?.courier?.id;
+                      if (!(await replace.allow([courierId, holder]))) return;
                       notice(
                         await api<ChangeReply>(`/api/alerts/${alert.id}/reassign`, {
                           body: { courierId },
                         }),
-                      ),
-                    );
+                      );
+                    });
                   }}
                 />
               </div>

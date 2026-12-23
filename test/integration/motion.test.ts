@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assign, call, createTestApp, newCourier, newOrder, signUp, type TestApp } from '../helpers/app';
+import {
+  assign,
+  call,
+  createTestApp,
+  newCourier,
+  newOrder,
+  signUp,
+  type TestApp,
+} from '../helpers/app';
 
 const RIO = { lat: -22.9062, lng: -43.1784 };
 

@@ -1,3 +1,4 @@
+import { MAX_VOLUME_M3, MAX_WEIGHT_KG } from '../domain/capacity';
 import { eq, and, ne } from 'drizzle-orm';
 import type { ZodIssue } from 'zod';
 import { REGIONS, REGION_IDS, type RegionId } from '../domain/city';
@@ -35,9 +36,14 @@ export type AddressLookup = (address: string) => Promise<LatLng | null>;
 /** Address searches one import may spend (the public geocoder allows one per second). */
 const LOOKUP_LIMIT = 25;
 
+const measureOf = (value: string | undefined, max: number): number | undefined => {
+  const parsed = value ? parseDecimal(value) : null;
+  return parsed !== null && parsed > 0 && parsed <= max ? parsed : undefined;
+};
+
 interface Cells {
   values: Partial<Record<ImportColumn, string>>;
-  /** Weight and priority have no field of their own: they travel in the note. */
+  /** Priority has no field of its own: it travels in the note. */
   extras: string[];
 }
 
@@ -49,7 +55,11 @@ function readCells(record: Record<string, unknown>): Cells {
     const value = raw === undefined || raw === null ? '' : String(raw).trim();
     if (!column || !value || values[column] !== undefined) continue;
     values[column] = value;
-    if (column === 'weight' || column === 'priority') extras.push(`${header.trim()}: ${value}`);
+    // A weight or volume that is not a usable number is kept as written, in the note.
+    const unread =
+      (column === 'weight' && measureOf(value, MAX_WEIGHT_KG) === undefined) ||
+      (column === 'volume' && measureOf(value, MAX_VOLUME_M3) === undefined);
+    if (unread || column === 'priority') extras.push(`${header.trim()}: ${value}`);
   }
   return { values, extras };
 }
@@ -148,6 +158,8 @@ async function parseRow(cells: Cells, ctx: RowContext): Promise<Parsed> {
     ...(lat !== undefined ? { destLat: lat } : {}),
     ...(lng !== undefined ? { destLng: lng } : {}),
     ...(dueAt !== undefined && Number.isFinite(dueAt) ? { dueAt } : {}),
+    weightKg: measureOf(values.weight, MAX_WEIGHT_KG),
+    volumeM3: measureOf(values.volume, MAX_VOLUME_M3),
   };
   const parsed = orderInput.safeParse(candidate);
   if (!parsed.success)

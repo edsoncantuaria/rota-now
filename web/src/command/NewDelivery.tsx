@@ -8,6 +8,8 @@ import { Button, CopyButton, Field, Input, Segmented, Select } from '../ui/base'
 import { Modal } from '../ui/overlay';
 import { isPhone, maskPhone } from '../lib/phone';
 import { PointPicker } from './PointPicker';
+import { MeasureField, readMeasure } from '../ui/Capacity';
+import { MAX_VOLUME_M3, MAX_WEIGHT_KG } from '../../../src/domain/capacity';
 
 interface Region extends LatLng {
   id: string;
@@ -29,6 +31,8 @@ export function NewDelivery({
     storeId: stores[0]?.id ?? '',
     note: '',
     deadline: '',
+    weight: '',
+    volume: '',
   });
   const [address, setAddress] = useState('');
   const [point, setPoint] = useState<LatLng | null>(null);
@@ -58,6 +62,10 @@ export function NewDelivery({
       next.pickup = t('new.needPin');
     const dueAt = form.deadline.trim() ? parseClock(form.deadline, Date.now()) : null;
     if (form.deadline.trim() && dueAt === null) next.deadline = t('new.invalidTime');
+    const weightKg = readMeasure(form.weight, MAX_WEIGHT_KG);
+    const volumeM3 = readMeasure(form.volume, MAX_VOLUME_M3);
+    if (weightKg === undefined) next.weight = t('capacity.invalid');
+    if (volumeM3 === undefined) next.volume = t('capacity.invalid');
     setErrors(next);
     setProblem('');
     if (Object.keys(next).length > 0 || !point) return;
@@ -82,6 +90,8 @@ export function NewDelivery({
           destLat: point.lat,
           destLng: point.lng,
           ...(dueAt ? { dueAt } : {}),
+          ...(weightKg ? { weightKg } : {}),
+          ...(volumeM3 ? { volumeM3 } : {}),
         },
       });
       setCreated(res);
@@ -220,6 +230,18 @@ export function NewDelivery({
         <Field label={t('common.note')}>
           {(f) => <Input {...f} {...bind('note')} maxLength={140} />}
         </Field>
+        <MeasureField
+          label={t('capacity.weight')}
+          value={form.weight}
+          error={errors.weight}
+          onChange={(weight) => setForm((f) => ({ ...f, weight }))}
+        />
+        <MeasureField
+          label={t('capacity.volume')}
+          value={form.volume}
+          error={errors.volume}
+          onChange={(volume) => setForm((f) => ({ ...f, volume }))}
+        />
         {problem && (
           <p role="alert" className="text-danger sm:col-span-2">
             {problem}

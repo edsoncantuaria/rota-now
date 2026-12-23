@@ -26,6 +26,29 @@ export function useChangeNotice() {
   };
 }
 
+/**
+ * A driver holds one proposal at a time, so a new one takes the place of what is waiting.
+ * Read from the server right before acting; with nothing pending there is no extra step.
+ */
+export function useReplaceGuard() {
+  const { t } = useI18n();
+  const { confirm } = useFeedback();
+  const waiting = async (courierIds: (string | null | undefined)[]) => {
+    const { proposals } = await api<{ proposals: Proposal[] }>('/api/proposals');
+    return proposals.find((p) => p.status === 'pending' && courierIds.includes(p.courierId));
+  };
+  const allow = async (courierIds: (string | null | undefined)[]): Promise<boolean> => {
+    const found = await waiting(courierIds);
+    if (!found) return true;
+    return confirm({
+      title: t('change.replaceTitle'),
+      text: t('change.replaceText', { name: found.courierName }),
+      confirm: t('change.replaceConfirm'),
+    });
+  };
+  return { waiting, allow };
+}
+
 export function proposalTitle(proposal: Proposal, t: ReturnType<typeof useI18n>['t']): string {
   const { outcome, orderLabel } = proposal.summary;
   const kind = proposal.kind === 'remove_order' ? (outcome ?? 'canceled') : proposal.kind;

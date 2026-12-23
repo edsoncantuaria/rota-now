@@ -138,6 +138,8 @@ export default function Command() {
     setAlertsOpen(false);
     if (next && next !== 'planner') setSelection(null);
     if (next === 'planner' && window.innerWidth < 1100) setSelection(null);
+    // A phone has room for one sheet: the queue steps aside, as it does for a load or driver.
+    if (next && window.innerWidth < 768) setQueueOpen(false);
   }, []);
 
   const orders = data?.orders ?? [];
@@ -545,6 +547,7 @@ export default function Command() {
           onState={setPlanner}
           picking={picking}
           onPicking={setPicking}
+          orders={orders}
           couriers={couriers}
           places={data?.stores ?? []}
           compare={{ result: comparison, onResult: setComparison }}
@@ -582,10 +585,7 @@ export default function Command() {
         />
       )}
       {panel === 'integrations' && (
-        <IntegrationsPanel
-          admin={op.session?.role === 'admin'}
-          onClose={() => openPanel(null)}
-        />
+        <IntegrationsPanel admin={op.session?.role === 'admin'} onClose={() => openPanel(null)} />
       )}
       {panel === 'team' && (
         <TeamPanel admin={op.session?.role === 'admin'} onClose={() => openPanel(null)} />

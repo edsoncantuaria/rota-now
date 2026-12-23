@@ -32,5 +32,4 @@ describe('web helpers', () => {
     expect(decodeFile(latin1.buffer)).toBe('nome;ç');
     expect(detectFormat('a.csv', '')).toBe('csv');
   });
-
 });

@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import type { LatLng, PlaceKind } from '../lib/types';
 import { PointPicker } from './PointPicker';
 import { Button, cx, Field, IconButton, Input, Segmented, Select } from '../ui/base';
-import { Drawer, Section, useFeedback } from '../ui/overlay';
+import { Drawer, LoadFailed, Section, useFeedback } from '../ui/overlay';
 
 interface StoreFull extends LatLng {
   id: string;
@@ -46,6 +46,7 @@ export function StoresPanel({
   const [open, setOpen] = useState<string | null>(null);
   const [window_, setWindow] = useState({ weekday: '1', from: '09:00', to: '18:00' });
   const [version, setVersion] = useState(0);
+  const [failure, setFailure] = useState('');
   const weekdays = Array.from({ length: 7 }, (_, day) =>
     new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(
       Date.UTC(2023, 0, 1 + day),
@@ -57,8 +58,9 @@ export function StoresPanel({
       (res) => {
         setStores(res.stores);
         setLoaded(true);
+        setFailure('');
       },
-      (e) => toast(errorText(e), 'bad'),
+      (e) => setFailure(errorText(e)),
     );
   }, [version]);
 
@@ -101,7 +103,8 @@ export function StoresPanel({
 
   return (
     <Drawer title={t('stores.title')} onClose={onClose}>
-      {loaded && stores.length === 0 && (
+      {failure && <LoadFailed message={failure} onRetry={() => setVersion((v) => v + 1)} />}
+      {loaded && !failure && stores.length === 0 && (
         <p className="border-b border-line px-4 py-5 text-soft" data-testid="stores-empty">
           {t('stores.empty')}
         </p>

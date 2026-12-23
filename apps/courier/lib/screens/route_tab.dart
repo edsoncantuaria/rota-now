@@ -8,6 +8,7 @@ import '../models/models.dart';
 import '../state/courier_controller.dart';
 import '../widgets/app_map.dart';
 import '../widgets/common.dart';
+import '../widgets/alert_card.dart';
 import '../widgets/floating_card.dart';
 import '../widgets/proposal_card.dart';
 import 'order_sheet.dart';
@@ -197,6 +198,7 @@ class _RouteTabState extends State<RouteTab> {
                               ),
                             ),
                             const FloatingPermissionCard(),
+                            const ProposalAlertCard(),
                             if (controller.offline) ...[
                               NoticeCard(
                                 key: const Key('offlineNotice'),

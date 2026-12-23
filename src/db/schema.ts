@@ -106,6 +106,9 @@ export const couriers = sqliteTable(
     name: text('name').notNull(),
     phone: text('phone').notNull().default(''),
     vehicle: text('vehicle').notNull(),
+    /** Declared load limits of the vehicle; null = no limit. */
+    capacityKg: real('capacity_kg'),
+    capacityM3: real('capacity_m3'),
     /**
      * invited → active (after enrolment + consent) → removed. The company can also move it to
      * suspended or revoked; a code redeemed on another phone waits as pending until approved.
@@ -160,6 +163,8 @@ export const orders = sqliteTable(
       .references(() => stores.id),
     destLat: real('dest_lat').notNull(),
     destLng: real('dest_lng').notNull(),
+    weightKg: real('weight_kg'),
+    volumeM3: real('volume_m3'),
     /** pending | assigned | en_route_pickup | picked_up | en_route_dropoff | arrived | delivered | failed | canceled. */
     status: text('status').notNull().default('pending'),
     courierId: text('courier_id').references(() => couriers.id),

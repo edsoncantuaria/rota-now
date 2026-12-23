@@ -1,0 +1,29 @@
+services:
+  rotanow:
+    build:
+      context: ../..
+      dockerfile: infra/vps/Dockerfile
+    image: edsondev/rotanow:latest
+    container_name: edsondev-rotanow
+    restart: unless-stopped
+    env_file: .env
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.75
+    volumes:
+      - rotanow-data:/data
+    networks:
+      - sbw_internal
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+volumes:
+  rotanow-data:
+    name: edsondev-rotanow-data
+
+networks:
+  sbw_internal:
+    external: true

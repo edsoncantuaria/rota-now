@@ -32,6 +32,10 @@ export interface Courier {
   firstName: string;
   phone: string;
   vehicle: Vehicle;
+  capacityKg: number | null;
+  capacityM3: number | null;
+  /** Declared weight and volume of the loads held now. */
+  cargo: { weightKg: number; volumeM3: number };
   state: CourierState;
   sharing: boolean;
   battery: number | null;
@@ -93,6 +97,8 @@ export interface Order {
   note: string;
   store: StoreRef;
   dest: LatLng;
+  weightKg: number | null;
+  volumeM3: number | null;
   courier: Courier | null;
   etaMin: number | null;
   lateMin: number;

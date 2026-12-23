@@ -7,7 +7,12 @@ interface Endpoints {
   endpoints: {
     id: string;
     events: string[];
-    deliveries: { event: string; status: string; attempts: number; responseStatus: number | null }[];
+    deliveries: {
+      event: string;
+      status: string;
+      attempts: number;
+      responseStatus: number | null;
+    }[];
   }[];
 }
 

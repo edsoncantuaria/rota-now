@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assign, call, createTestApp, newCourier, newOrder, signUp, type TestApp } from '../helpers/app';
+import {
+  assign,
+  call,
+  createTestApp,
+  newCourier,
+  newOrder,
+  signUp,
+  type TestApp,
+} from '../helpers/app';
 
 interface Detail {
   order: {

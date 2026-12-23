@@ -162,3 +162,9 @@ The app sends the answer directly, never through the offline queue. `409 proposa
 Who proposed, who answered, when, the result and the reason are kept per company and listed by `GET /api/proposals`.
 
 In `plan.stops`, `completed` marks stops already done; stops added on the road have no `eta`.
+
+## Load size
+
+Each order of the home screen carries `weightKg` and `volumeM3` (numbers or `null`). Additive and
+informative: an app that ignores them keeps working. Capacity limits are a dispatch concern and are
+not enforced on the driver side.

@@ -1,8 +1,16 @@
 import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
-import type { Courier, PlanDetail, PlanResult, Proposal, SavedPlan, StoreRef } from '../lib/types';
-import type { ChangeReply } from '../command/RouteChanges';
+import type {
+  Courier,
+  Order,
+  PlanDetail,
+  PlanResult,
+  Proposal,
+  SavedPlan,
+  StoreRef,
+} from '../lib/types';
+import { useReplaceGuard, type ChangeReply } from '../command/RouteChanges';
 import { RouteCompare } from '../risk/RouteCompare';
 import type { RiskRoute } from '../risk/types';
 import { Button } from '../ui/base';
@@ -34,6 +42,7 @@ export function Planner({
   picking,
   onPicking,
   couriers,
+  orders,
   places,
   compare,
   plans,
@@ -48,6 +57,7 @@ export function Planner({
   picking: Picking | null;
   onPicking: (picking: Picking | null) => void;
   couriers: Courier[];
+  orders: Order[];
   places: StoreRef[];
   compare: { result: RiskRoute | null; onResult: (result: RiskRoute | null) => void };
   plans: SavedPlan[];
@@ -62,6 +72,7 @@ export function Planner({
   const { toast } = useFeedback();
   const { draft, result } = state;
   const [busy, setBusy] = useState(false);
+  const replace = useReplaceGuard();
   const [problem, setProblem] = useState('');
 
   const edit = (change: (d: Draft) => Draft) => {
@@ -102,6 +113,7 @@ export function Planner({
     if (!planId) return;
     setBusy(true);
     try {
+      if (!(await replace.allow([courierId]))) return;
       // The server hands over the loads with the route, or asks the driver when already out.
       const reply = await api<ChangeReply>(`/api/routes/plans/${planId}/assign`, {
         body: { courierId },
@@ -185,6 +197,7 @@ export function Planner({
               </Section>
               <PlanResultView
                 result={result}
+                loads={orders.filter((o) => draft.pairs.some((p) => p.orderId === o.id))}
                 saved={!!state.planId}
                 sent={state.sent}
                 proposal={proposals.find((p) => p.id === state.sent?.proposalId)}
