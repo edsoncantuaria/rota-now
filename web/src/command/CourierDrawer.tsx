@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { formatDateTime, initials } from '../lib/format';
-import type { Alert, Courier, Order, OrdersResponse, Replay } from '../lib/types';
+import type { Alert, Courier, Order, OrdersResponse, Proposal, Replay } from '../lib/types';
 import { Button, buttonClass, CopyButton, cx } from '../ui/base';
 import { Drawer, Section, StatusTag, useFeedback } from '../ui/overlay';
 import { maskPhone, telHref } from '../lib/phone';
 import { Chat } from './Chat';
 import { CourierLive } from './CourierLive';
+import { RouteChanges } from './RouteChanges';
 import type { SequenceStop } from './sequence';
 
 interface Pairing {
@@ -34,12 +35,18 @@ export function CourierDrawer({
   alerts,
   following,
   onFollow,
+  focused,
+  onFocus,
+  proposals,
 }: {
   data: OrdersResponse;
   nextStop: SequenceStop | undefined;
   alerts: Alert[];
   following: boolean;
   onFollow: () => void;
+  focused: boolean;
+  onFocus: () => void;
+  proposals: Proposal[];
   courier: Courier;
   orders: Order[];
   color: string;
@@ -94,8 +101,11 @@ export function CourierDrawer({
         alerts={alerts}
         following={following}
         onFollow={onFollow}
+        focused={focused}
+        onFocus={onFocus}
         onOrder={onOrder}
       />
+      <RouteChanges proposals={proposals} readOnly={readOnly} onChanged={onChanged} />
       <Section title={t('order.courier')}>
         <div className="flex items-center gap-3">
           {courier.photoUrl ? (

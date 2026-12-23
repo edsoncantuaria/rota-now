@@ -42,6 +42,8 @@ export type LiveEvent =
       assignedAt: number;
     }
   | { type: 'route_reordered'; courierId: string; planId: string; stops: Record<string, unknown>[] }
+  /** A change proposed for a route in execution was created or answered. */
+  | { type: 'route_proposal'; courierId: string; proposalId: string; status: string }
   | { type: 'route_ack'; courierId: string; planId: string; acknowledgedAt: number }
   | { type: 'order_assigned'; courierId: string; orderId: string; assignedAt: number }
   | { type: 'order_canceled'; courierId: string; orderId: string }

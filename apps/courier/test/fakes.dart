@@ -548,6 +548,31 @@ class FakeBackend {
   bool sharing = true;
   bool unauthorized = false;
   Map<String, dynamic>? planJson;
+  Map<String, dynamic>? proposalJson;
+
+  /// Error code returned to the next answer of a proposal.
+  String? proposalError;
+  final List<({String path, Map<String, dynamic> body})> answers = [];
+
+  static Map<String, dynamic> routeProposalJson({String id = 'prop-1'}) => {
+    'id': id,
+    'kind': 'add_order',
+    'status': 'pending',
+    'expiresAt': 1700000800000,
+    'proposedByName': 'Dana',
+    'summary': {
+      'orderLabel': 'RN-0007',
+      'outcome': null,
+      'stops': [
+        {'kind': 'dropoff', 'label': 'RN-0001', 'change': null},
+        {'kind': 'pickup', 'label': 'RN-0007', 'change': 'added'},
+      ],
+      'removed': <Object>[],
+      'distanceDeltaM': 1800,
+      'durationDeltaS': 420,
+      'estimate': 'streets',
+    },
+  };
   List<Map<String, dynamic>> orders = [sampleOrder()];
   final List<Map<String, dynamic>> shiftMessages = [];
   final Map<String, List<Map<String, dynamic>>> orderMessages = {};
@@ -851,7 +876,14 @@ class FakeBackend {
       });
     }
     if (path == '/api/courier/route') {
-      return jsonResponse({'plan': planJson});
+      return jsonResponse({'plan': planJson, 'proposal': proposalJson});
+    }
+    if (path.startsWith('/api/courier/route/proposals/')) {
+      answers.add((path: path, body: body));
+      final error = proposalError;
+      proposalJson = null;
+      if (error != null) return jsonResponse({'error': error}, 409);
+      return jsonResponse({'ok': true});
     }
     if (path == '/api/courier/route/ack') {
       if (planJson != null && planJson!['id'] == body['planId']) {

@@ -109,41 +109,44 @@ class _HomeShellState extends State<HomeShell> {
                             child: SyncStatusChips(controller: controller),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        InkWell(
-                          key: const Key('sharingToggle'),
-                          borderRadius: BorderRadius.circular(AppText.radius),
-                          onTap: () => _toggleSharing(controller),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: palette.sheet,
-                              borderRadius: BorderRadius.circular(AppText.radius),
-                              border: Border.all(color: color.withValues(alpha: 0.55)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  sharing ? Icons.location_on : Icons.location_off,
-                                  size: 14,
-                                  color: color,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  label,
-                                  style: AppText.bodyStyle(
-                                    context,
-                                    size: 11,
-                                    weight: FontWeight.w600,
+                        // The account tab has the switch itself; one control per state on screen.
+                        if (_index != 3) ...[
+                          const SizedBox(width: 6),
+                          InkWell(
+                            key: const Key('sharingToggle'),
+                            borderRadius: BorderRadius.circular(AppText.radius),
+                            onTap: () => _toggleSharing(controller),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: palette.sheet,
+                                borderRadius: BorderRadius.circular(AppText.radius),
+                                border: Border.all(color: color.withValues(alpha: 0.55)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    sharing ? Icons.location_on : Icons.location_off,
+                                    size: 14,
                                     color: color,
-                                    height: 1.1,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    label,
+                                    style: AppText.bodyStyle(
+                                      context,
+                                      size: 11,
+                                      weight: FontWeight.w600,
+                                      color: color,
+                                      height: 1.1,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   );
@@ -159,6 +162,25 @@ class _HomeShellState extends State<HomeShell> {
               return Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: AccessEndedNotice(controller: controller),
+              );
+            },
+          ),
+          // Away from the route tab, a pending change stays in sight with one way to it.
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) {
+              if (_index == 0 || controller.proposal == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: NoticeCard(
+                  key: const Key('proposalBanner'),
+                  tone: NoticeTone.warning,
+                  icon: Icons.alt_route,
+                  title: t('proposal.title'),
+                  message: t('proposal.pendingBody'),
+                  actionLabel: t('proposal.review'),
+                  onAction: () => setState(() => _index = 0),
+                ),
               );
             },
           ),
@@ -194,8 +216,14 @@ class _HomeShellState extends State<HomeShell> {
               destinations: [
                 NavigationDestination(
                   key: const Key('navRoute'),
-                  icon: const Icon(Icons.map_outlined),
-                  selectedIcon: const Icon(Icons.map),
+                  icon: Badge(
+                    isLabelVisible: controller.proposal != null,
+                    child: const Icon(Icons.map_outlined),
+                  ),
+                  selectedIcon: Badge(
+                    isLabelVisible: controller.proposal != null,
+                    child: const Icon(Icons.map),
+                  ),
                   label: t('tab.route'),
                 ),
                 NavigationDestination(

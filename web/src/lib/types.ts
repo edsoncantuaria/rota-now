@@ -40,6 +40,35 @@ export interface Courier {
   inviteExpiresAt: number | null;
   photoUrl: string | null;
   gpsFlags: GpsSignal[];
+  /** The route is in execution: changes to it wait for the driver. */
+  onRoute?: boolean;
+}
+
+export type ProposalStatus =
+  'pending' | 'accepted' | 'declined' | 'expired' | 'canceled' | 'replaced' | 'stale';
+
+export interface Proposal {
+  id: string;
+  courierId: string;
+  courierName: string;
+  orderId: string | null;
+  kind: 'add_order' | 'remove_order' | 'plan' | 'reorder';
+  status: ProposalStatus;
+  summary: {
+    orderLabel: string | null;
+    outcome: 'canceled' | 'pending' | 'failed' | 'reassign' | null;
+    stops: { label: string; change: 'added' | 'moved' | null }[];
+    removed: { label: string }[];
+    distanceDeltaM: number | null;
+    durationDeltaS: number | null;
+    estimate: 'streets' | 'straight' | null;
+  };
+  proposedByName: string;
+  createdAt: number;
+  expiresAt: number;
+  respondedAt: number | null;
+  reason: string;
+  note: string;
 }
 
 export type PlaceKind = 'store' | 'depot' | 'fixed';
@@ -189,6 +218,8 @@ export interface SavedPlan {
   name: string;
   status: 'draft' | 'assigned' | 'acknowledged';
   assignedCourierId: string | null;
+  assignedAt: number | null;
+  updatedAt: number | null;
   acknowledgedAt: number | null;
   distanceM: number;
   durationS: number;
@@ -198,8 +229,10 @@ export interface SavedPlan {
   createdAt: number;
 }
 
-export interface PlanDetail extends Omit<SavedPlan, 'stopCount' | 'feasible'> {
+export interface PlanDetail extends Omit<SavedPlan, 'stopCount' | 'feasible' | 'updatedAt'> {
   result: PlanResult | null;
+  /** The stop list as it stands now, including changes made after the calculation. */
+  stops: { type: PlanStop['type']; orderId: string | null }[];
 }
 
 export interface Replay {

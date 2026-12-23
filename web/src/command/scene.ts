@@ -15,6 +15,8 @@ export interface SceneInput {
   replayAt: number;
   /** Present while the Route Planner is open: the map then shows the plan instead of the queue. */
   planner: PlannerState | null;
+  /** Focused driver: only their marker, route and stops are drawn. */
+  solo?: string | null;
   visible: Order[];
   routes: CourierRoute[];
   alerts: Alert[];
@@ -31,9 +33,10 @@ export function buildScene({
   replay,
   replayAt,
   planner,
+  solo = null,
   visible,
-  routes,
-  alerts,
+  routes: allRoutes,
+  alerts: allAlerts,
   selection,
   radius,
   focus,
@@ -41,6 +44,14 @@ export function buildScene({
   t,
 }: SceneInput) {
   const selectedOrder = data?.orders.find((o) => o.id === selection?.id);
+  const routes = solo ? allRoutes.filter((r) => r.courierId === solo) : allRoutes;
+  const alerts = solo
+    ? allAlerts.filter(
+        (a) =>
+          a.courierId === solo ||
+          data?.orders.some((o) => o.id === a.orderId && o.courier?.id === solo),
+      )
+    : allAlerts;
   const stops: MapStop[] = [];
   const lines: MapLine[] = [];
   const pins: MapPin[] = [];
@@ -74,7 +85,7 @@ export function buildScene({
   }
 
   pinsCouriers = data.couriers
-    .filter((c) => c.state === 'active' && c.position)
+    .filter((c) => c.state === 'active' && c.position && (!solo || c.id === solo))
     .map((c) => {
       const motion = motionOf(c, now);
       return {

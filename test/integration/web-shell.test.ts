@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  acceptProposal,
   assign,
   call,
   createTestApp,
@@ -81,6 +82,7 @@ describe('public tracking for the recipient', () => {
     expect(geometry.coordinates.length).toBeGreaterThanOrEqual(2);
 
     await call(t, 'POST', `/api/orders/${order.id}/cancel`, { cookie: account.cookie });
+    expect((await acceptProposal(t, courier)).status).toBe(200);
     const closed = await call(t, 'GET', `/api/track/${token}`);
     expect(closed.text).not.toContain(order.code);
     expect((await call(t, 'GET', `/api/track/${token}/route`)).json).toMatchObject({ route: null });

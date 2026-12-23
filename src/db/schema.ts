@@ -413,6 +413,8 @@ export const routePlans = sqliteTable(
     acknowledgedAt: integer('acknowledged_at'),
     status: text('status').notNull().default('draft'),
     createdAt: integer('created_at').notNull(),
+    /** Last change of the stop list after it was sent; screens refetch the stops when it moves. */
+    updatedAt: integer('updated_at'),
   },
   (t) => [
     index('route_plans_business_idx').on(t.businessId, t.createdAt),
@@ -669,4 +671,29 @@ export const courierAudit = sqliteTable(
     index('courier_audit_courier_idx').on(t.businessId, t.courierId, t.at),
     index('courier_audit_code_idx').on(t.codeHash),
   ],
+);
+
+/** A change to a route in execution, waiting for the driver (and the record of the answer). */
+export const routeProposals = sqliteTable(
+  'route_proposals',
+  {
+    id: text('id').primaryKey(),
+    businessId: text('business_id').notNull(),
+    courierId: text('courier_id').notNull(),
+    orderId: text('order_id'),
+    kind: text('kind').notNull(),
+    status: text('status').notNull().default('pending'),
+    payloadJson: text('payload_json').notNull(),
+    baseJson: text('base_json').notNull(),
+    summaryJson: text('summary_json').notNull(),
+    proposedBy: text('proposed_by').notNull(),
+    proposedByName: text('proposed_by_name').notNull().default(''),
+    createdAt: integer('created_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    respondedAt: integer('responded_at'),
+    respondedBy: text('responded_by'),
+    declineReason: text('decline_reason').notNull().default(''),
+    declineNote: text('decline_note').notNull().default(''),
+  },
+  (t) => [index('route_proposals_business_idx').on(t.businessId, t.createdAt)],
 );

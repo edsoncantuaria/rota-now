@@ -10,11 +10,13 @@ import type {
   OrderDetail,
   OrdersResponse,
   Payment,
+  Proposal,
   Status,
 } from '../lib/types';
 import { Button, buttonClass, CopyButton, cx } from '../ui/base';
-import { Drawer, Section, StatusTag, useFeedback } from '../ui/overlay';
+import { Drawer, Section, StatusTag, useFeedback, LoadFailed } from '../ui/overlay';
 import { Chat } from './Chat';
+import { RouteChanges, useChangeNotice, type ChangeReply } from './RouteChanges';
 import { DeliveryException } from './DeliveryException';
 import { RouteCompare } from '../risk/RouteCompare';
 import type { RiskRoute } from '../risk/types';
@@ -46,6 +48,7 @@ export function OrderDrawer({
   onClose,
   onChanged,
   onCourier,
+  proposals,
 }: {
   id: string;
   tick: number;
@@ -57,6 +60,8 @@ export function OrderDrawer({
   onClose: () => void;
   onChanged: () => void;
   onCourier: (id: string) => void;
+  /** Route changes about this load. */
+  proposals: Proposal[];
 }) {
   const { t, locale, errorText } = useI18n();
   const { toast, confirm } = useFeedback();
@@ -65,6 +70,11 @@ export function OrderDrawer({
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [assigning, setAssigning] = useState(startAssign);
   const [busy, setBusy] = useState(false);
+  const notice = useChangeNotice();
+  const [failure, setFailure] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  // While a change waits for the driver, withdrawing it is the only way to change course.
+  const waiting = proposals.some((p) => p.status === 'pending');
 
   useEffect(() => {
     let alive = true;
@@ -76,13 +86,14 @@ export function OrderDrawer({
         if (!alive) return;
         setOrder(detail.order);
         setOccurrences(list.occurrences);
+        setFailure('');
       },
-      (error) => alive && toast(errorText(error), 'bad'),
+      (error) => alive && setFailure(errorText(error)),
     );
     return () => {
       alive = false;
     };
-  }, [id, tick]);
+  }, [id, tick, attempt]);
 
   useEffect(() => setAssigning(startAssign), [id, startAssign]);
 
@@ -107,7 +118,11 @@ export function OrderDrawer({
   };
 
   if (!order || order.id !== id)
-    return (
+    return failure ? (
+      <Drawer title={t('order.unavailable')} onClose={onClose}>
+        <LoadFailed message={failure} onRetry={() => setAttempt((v) => v + 1)} />
+      </Drawer>
+    ) : (
       <Drawer title={t('common.loading')} onClose={onClose}>
         <Section title={t('common.loading')}>
           <div className="h-24 rounded-[3px] bg-wash" />
@@ -183,13 +198,15 @@ export function OrderDrawer({
         )}
         {!readOnly && open && (
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button
-              variant={order.courier ? 'outline' : 'primary'}
-              aria-expanded={assigning}
-              onClick={() => setAssigning((v) => !v)}
-            >
-              {order.courier ? t('order.reassign') : t('order.assign')}
-            </Button>
+            {!waiting && (
+              <Button
+                variant={order.courier ? 'outline' : 'primary'}
+                aria-expanded={assigning}
+                onClick={() => setAssigning((v) => !v)}
+              >
+                {order.courier ? t('order.reassign') : t('order.assign')}
+              </Button>
+            )}
             {next && order.courier && (
               <Button
                 disabled={busy}
@@ -206,7 +223,7 @@ export function OrderDrawer({
             )}
           </div>
         )}
-        {assigning && !readOnly && open && (
+        {assigning && !waiting && !readOnly && open && (
           <div className="mt-3">
             <p className="eyebrow mb-1">{t('order.chooseCourier')}</p>
             {candidates?.length === 0 && <p className="text-soft">{t('order.noCandidates')}</p>}
@@ -219,12 +236,13 @@ export function OrderDrawer({
                     className="flex min-h-11 w-full items-center justify-between gap-2 px-1 text-left hover:bg-wash disabled:opacity-50"
                     onClick={() =>
                       run(async () => {
-                        await api(`/api/orders/${id}/assign`, {
+                        const reply = await api<ChangeReply>(`/api/orders/${id}/assign`, {
                           body: {
                             courierId: c.courierId,
                             expectedCourierId: order.courier?.id ?? null,
                           },
                         });
+                        notice(reply);
                         setAssigning(false);
                       })
                     }
@@ -242,6 +260,8 @@ export function OrderDrawer({
           </div>
         )}
       </Section>
+
+      <RouteChanges proposals={proposals} readOnly={readOnly} onChanged={onChanged} />
 
       {open && (
         <Section title={t('risk.compareTitle')}>
@@ -402,21 +422,27 @@ export function OrderDrawer({
         </ol>
       </Section>
 
-      {!readOnly && <DeliveryException order={order} onChanged={onChanged} />}
+      {!readOnly && !waiting && <DeliveryException order={order} onChanged={onChanged} />}
 
-      {!readOnly && open && (
+      {!readOnly && open && !waiting && (
         <Section title={t('order.cancel')}>
           <Button
             className="!text-danger"
             disabled={busy}
             onClick={async () => {
+              const driver = order.courier?.onRoute ? order.courier.name : null;
               const yes = await confirm({
                 title: t('order.cancelTitle', { label: order.label }),
-                text: t('order.cancelText'),
-                confirm: t('order.cancel'),
+                text: driver
+                  ? t('change.cancelOnRouteText', { name: driver })
+                  : t('order.cancelText'),
+                confirm: driver ? t('change.propose') : t('order.cancel'),
                 cancel: t('order.keep'),
               });
-              if (yes) await run(() => api(`/api/orders/${id}/cancel`, { method: 'POST' }));
+              if (yes)
+                await run(async () =>
+                  notice(await api<ChangeReply>(`/api/orders/${id}/cancel`, { method: 'POST' })),
+                );
             }}
           >
             {t('order.cancel')}

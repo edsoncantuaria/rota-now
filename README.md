@@ -28,6 +28,7 @@ Logistics and distribution management: fleet dispatch on a live vector map, stre
 - **Languages and themes.** English, Português (Brasil), Español; light and dark, with the map in sync.
 - **Fleet in motion.** Speed and direction per vehicle (or stopped, unknown, out of signal), and one-driver follow on the map.
 - **Closing the loop.** Failed deliveries with a reason and rescheduling, a punctuality and utilization report per driver with CSV, and signed outbound webhooks.
+- **The driver decides.** Changes to a route already under way are proposed to the driver, who accepts or declines; the map can show a single driver.
 
 ## Quickstart
 

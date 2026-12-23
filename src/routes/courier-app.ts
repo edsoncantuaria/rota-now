@@ -4,6 +4,7 @@ import { authMax } from '../auth/service';
 import {
   chatInput,
   checkinInput,
+  declineInput,
   deliverInput,
   enrollInput,
   failInput,
@@ -37,6 +38,8 @@ import { courierView } from '../services/courier-view';
 import { mutationIdFrom, withIdempotency } from '../services/idempotency';
 import { createOccurrence } from '../services/occurrences';
 import { recordEvent, transitionOrder } from '../services/orders';
+import { pendingFor, sweep } from '../services/proposals';
+import { answerProposal } from '../services/route-changes';
 import { acknowledgePlan, buildPlan, courierAssignedPlan } from '../services/planning';
 import { geocodeConfig, knownProvider, searchAddress } from '../services/geocode';
 import { submitPod } from '../services/pod';
@@ -518,8 +521,41 @@ courierAppRoutes.post('/messages/read', async (c) => {
 
 courierAppRoutes.get('/route', async (c) => {
   const { courierId, businessId } = c.get('courier');
-  const plan = await courierAssignedPlan(getDb(c.env), businessId, courierId);
-  return c.json({ plan });
+  const db = getDb(c.env);
+  await sweep(db, c.env, businessId, Date.now());
+  return c.json({
+    plan: await courierAssignedPlan(db, businessId, courierId),
+    // A change the central wants to make to this route, still waiting for the driver.
+    proposal: await pendingFor(db, businessId, courierId),
+  });
+});
+
+const ANSWER_STATUS = { not_found: 404, proposal_closed: 409, proposal_stale: 409 } as const;
+
+courierAppRoutes.post('/route/proposals/:id/accept', async (c) => {
+  const result = await answerProposal(
+    getDb(c.env),
+    c.env,
+    c.get('courier'),
+    c.req.param('id'),
+    { accept: true },
+    Date.now(),
+  );
+  return result === 'ok' ? c.json({ ok: true }) : c.json({ error: result }, ANSWER_STATUS[result]);
+});
+
+courierAppRoutes.post('/route/proposals/:id/decline', async (c) => {
+  const body = await readBody(c, declineInput);
+  if ('response' in body) return body.response;
+  const result = await answerProposal(
+    getDb(c.env),
+    c.env,
+    c.get('courier'),
+    c.req.param('id'),
+    { accept: false, reason: body.data.reason ?? '', note: body.data.note ?? '' },
+    Date.now(),
+  );
+  return result === 'ok' ? c.json({ ok: true }) : c.json({ error: result }, ANSWER_STATUS[result]);
 });
 
 courierAppRoutes.post('/route/ack', async (c) => {

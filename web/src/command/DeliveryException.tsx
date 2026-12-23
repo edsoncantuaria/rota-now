@@ -6,6 +6,7 @@ import { dueFrom } from '../lib/due';
 import type { OrderDetail } from '../lib/types';
 import { Button, Field, Input, Segmented, Select } from '../ui/base';
 import { Modal, Section, useFeedback } from '../ui/overlay';
+import { useChangeNotice, type ChangeReply } from './RouteChanges';
 
 const REASONS = [
   'absent',
@@ -63,12 +64,12 @@ interface FormProps {
 function useSend(onClose: FormProps['onClose']) {
   const { errorText } = useI18n();
   const { toast } = useFeedback();
+  const notice = useChangeNotice();
   const [busy, setBusy] = useState(false);
   const send = async (path: string, body: unknown, done: string) => {
     setBusy(true);
     try {
-      await api(path, { body });
-      toast(done);
+      if (!notice(await api<ChangeReply>(path, { body }))) toast(done);
       onClose(true);
     } catch (error) {
       toast(errorText(error), 'bad');

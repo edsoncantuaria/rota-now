@@ -210,6 +210,17 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await waiting.dispose();
 
+    final change = await _pump(tester, language: 'pt');
+    change.backend.proposalJson = FakeBackend.routeProposalJson();
+    await change.controller.refresh();
+    await tester.pumpAndSettle();
+    await print_('app-proposta');
+    await _tapKey(tester, const Key('declineProposal'));
+    await _tapKey(tester, const Key('reason-no_capacity'));
+    await print_('app-proposta-recusa');
+    await tester.pumpWidget(const SizedBox());
+    await change.dispose();
+
     final account = await _pump(tester);
     await _tapKey(tester, const Key('navAccount'));
     expect(find.text('Account'), findsWidgets);

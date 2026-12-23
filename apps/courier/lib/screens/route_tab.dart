@@ -9,6 +9,7 @@ import '../state/courier_controller.dart';
 import '../widgets/app_map.dart';
 import '../widgets/common.dart';
 import '../widgets/floating_card.dart';
+import '../widgets/proposal_card.dart';
 import 'order_sheet.dart';
 import 'chat_screen.dart';
 import 'detour_sheet.dart';
@@ -117,7 +118,10 @@ class _RouteTabState extends State<RouteTab> {
         final notice = controller.geofenceNotice;
         final failed = controller.failedActions.isEmpty ? null : controller.failedActions.first;
         final plan = controller.assignedPlan;
-        final showNewPlan = controller.showNewRouteCard && plan != null;
+        // One decision at a time: a pending change comes before the manifest receipt.
+        final proposal = controller.proposal;
+        final showNewPlan =
+            proposal == null && controller.showNewRouteCard && plan != null;
         return LayoutBuilder(
           builder: (context, constraints) => Stack(
             fit: StackFit.expand,
@@ -214,6 +218,18 @@ class _RouteTabState extends State<RouteTab> {
                               ),
                               const SizedBox(height: 8),
                             ],
+                            if (proposal != null) ...[
+                              ProposalCard(key: ValueKey(proposal.id), proposal: proposal),
+                              const SizedBox(height: 8),
+                            ] else if (controller.proposalEnded != null) ...[
+                              NoticeCard(
+                                key: const Key('proposalEnded'),
+                                title: t('proposal.${controller.proposalEnded}'),
+                                message: t('proposal.kept'),
+                                onDismiss: controller.dismissProposalEnded,
+                              ),
+                              const SizedBox(height: 8),
+                            ],
                             if (showNewPlan) ...[
                               SheetPanel(
                                 key: const Key('newRouteCard'),
@@ -243,9 +259,9 @@ class _RouteTabState extends State<RouteTab> {
                                     const SizedBox(height: 10),
                                     LoadingButton(
                                       key: const Key('acceptRoute'),
-                                      label: t('route.acceptStart'),
-                                      busyLabel: t('route.accepting'),
-                                      icon: Icons.play_arrow_rounded,
+                                      label: t('route.confirmReceipt'),
+                                      busyLabel: t('route.confirming'),
+                                      icon: Icons.done_all,
                                       busy: _accepting,
                                       onPressed: _acceptRoute,
                                     ),
@@ -301,6 +317,7 @@ class _RouteTabState extends State<RouteTab> {
                                 route: route,
                                 current: current,
                                 actionBusy: _actionBusy,
+                                awaitingReceipt: showNewPlan,
                                 onPerform: _perform,
                               ),
                           ],
@@ -402,6 +419,7 @@ class _RouteBody extends StatelessWidget {
     required this.route,
     required this.current,
     required this.actionBusy,
+    required this.awaitingReceipt,
     required this.onPerform,
   });
 
@@ -409,6 +427,7 @@ class _RouteBody extends StatelessWidget {
   final ActiveRoute route;
   final RouteStop? current;
   final bool actionBusy;
+  final bool awaitingReceipt;
   final Future<void> Function(Future<ActionResult> Function() action) onPerform;
 
   @override
@@ -500,6 +519,7 @@ class _RouteBody extends StatelessWidget {
             isCurrent: current != null && stop.key == current!.key,
             controller: controller,
             actionBusy: actionBusy,
+            awaitingReceipt: awaitingReceipt,
             onPerform: onPerform,
           ),
         if (current == null)
@@ -522,6 +542,7 @@ class _StopTile extends StatelessWidget {
     required this.isCurrent,
     required this.controller,
     required this.actionBusy,
+    required this.awaitingReceipt,
     required this.onPerform,
   });
 
@@ -529,6 +550,7 @@ class _StopTile extends StatelessWidget {
   final bool isCurrent;
   final CourierController controller;
   final bool actionBusy;
+  final bool awaitingReceipt;
   final Future<void> Function(Future<ActionResult> Function() action) onPerform;
 
   String _kindLabel(AppStrings t) => switch (stop.kind) {
@@ -575,7 +597,10 @@ class _StopTile extends StatelessWidget {
         children: [
           InkWell(
             borderRadius: BorderRadius.circular(AppText.radius),
-            onTap: order == null ? null : () => showOrderSheet(context, order.id),
+            // The current stop has its own "Order" button below.
+            onTap: order == null || (isCurrent && !stop.completed)
+                ? null
+                : () => showOrderSheet(context, order.id),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -678,7 +703,12 @@ class _StopTile extends StatelessWidget {
           ),
           if (isCurrent && !stop.completed) ...[
             const SizedBox(height: 6),
-            if (order != null)
+            // While the manifest card or the arrival banner holds the next step,
+            // it is the only primary action on screen.
+            if (awaitingReceipt ||
+                (order != null && controller.geofenceNotice?.orderId == order.id))
+              const SizedBox.shrink()
+            else if (order != null)
               _OrderActionRow(
                 order: order,
                 controller: controller,

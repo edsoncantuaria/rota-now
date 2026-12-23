@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
-import type { Courier, PlanDetail, PlanResult, SavedPlan, StoreRef } from '../lib/types';
+import type { Courier, PlanDetail, PlanResult, Proposal, SavedPlan, StoreRef } from '../lib/types';
+import type { ChangeReply } from '../command/RouteChanges';
 import { RouteCompare } from '../risk/RouteCompare';
 import type { RiskRoute } from '../risk/types';
 import { Button } from '../ui/base';
@@ -24,7 +25,7 @@ export interface PlannerState {
   draft: Draft;
   result: PlanResult | null;
   planId: string | null;
-  sent: { courierId: string; planId: string } | null;
+  sent: { courierId: string; planId: string; proposalId?: string } | null;
 }
 
 export function Planner({
@@ -36,7 +37,7 @@ export function Planner({
   places,
   compare,
   plans,
-  orderCouriers,
+  proposals,
   readOnly,
   onClose,
   onChanged,
@@ -50,7 +51,7 @@ export function Planner({
   places: StoreRef[];
   compare: { result: RiskRoute | null; onResult: (result: RiskRoute | null) => void };
   plans: SavedPlan[];
-  orderCouriers: Record<string, string | null>;
+  proposals: Proposal[];
   readOnly: boolean;
   onClose: () => void;
   onChanged: () => void;
@@ -101,18 +102,17 @@ export function Planner({
     if (!planId) return;
     setBusy(true);
     try {
-      await api(`/api/routes/plans/${planId}/assign`, { body: { courierId } });
-      let skipped = 0;
-      for (const pair of draft.pairs) {
-        if (!pair.orderId) continue;
-        const current = orderCouriers[pair.orderId] ?? null;
-        if (current === courierId) continue;
-        await api(`/api/orders/${pair.orderId}/assign`, {
-          body: { courierId, expectedCourierId: current },
-        }).catch(() => (skipped += 1));
-      }
-      if (skipped) toast(t('planner.busy', { n: skipped }), 'bad');
-      onState((s) => ({ ...s, planId, sent: { courierId, planId } }));
+      // The server hands over the loads with the route, or asks the driver when already out.
+      const reply = await api<ChangeReply>(`/api/routes/plans/${planId}/assign`, {
+        body: { courierId },
+      });
+      if (reply.skipped) toast(t('planner.busy', { n: reply.skipped }), 'bad');
+      if (reply.held) toast(t('planner.held', { n: reply.held }), 'bad');
+      onState((s) => ({
+        ...s,
+        planId,
+        sent: { courierId, planId, proposalId: reply.proposal?.id },
+      }));
       onChanged();
     } catch (error) {
       toast(errorText(error), 'bad');
@@ -187,6 +187,7 @@ export function Planner({
                 result={result}
                 saved={!!state.planId}
                 sent={state.sent}
+                proposal={proposals.find((p) => p.id === state.sent?.proposalId)}
                 couriers={couriers}
                 plans={plans}
                 busy={busy}

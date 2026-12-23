@@ -5,7 +5,7 @@ import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { Button, CopyButton, Field, IconButton, Input } from '../ui/base';
-import { Drawer, Section, useFeedback } from '../ui/overlay';
+import { Drawer, Section, useFeedback, LoadFailed } from '../ui/overlay';
 
 interface Delivery {
   id: string;
@@ -32,14 +32,17 @@ export function IntegrationsPanel({ admin, onClose }: { admin: boolean; onClose:
   const [events, setEvents] = useState<WebhookEvent[]>([...WEBHOOK_EVENTS]);
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
 
   const load = useCallback(async () => {
     const res = await api<{ endpoints: Endpoint[] }>('/api/integrations/webhooks');
     setEndpoints(res.endpoints);
+    setFailure('');
   }, []);
+  const reload = () => void load().catch((error) => setFailure(errorText(error)));
 
   useEffect(() => {
-    if (admin) load().catch((error) => toast(errorText(error), 'bad'));
+    if (admin) reload();
   }, [admin]);
 
   const run = async (action: () => Promise<void>) => {
@@ -123,6 +126,7 @@ export function IntegrationsPanel({ admin, onClose }: { admin: boolean; onClose:
           </div>
         )}
       </Section>
+      {failure && <LoadFailed message={failure} onRetry={reload} />}
       <ul className="divide-y divide-line">
         {endpoints?.length === 0 && <li className="p-4 text-soft">{t('webhook.empty')}</li>}
         {endpoints?.map((endpoint) => (

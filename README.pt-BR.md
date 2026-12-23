@@ -28,6 +28,7 @@ Gestão de logística e distribuição: despacho de frota em mapa vetorial ao vi
 - **Idiomas e temas.** English, Português (Brasil), Español; claro e escuro, com o mapa sincronizado.
 - **Frota em movimento.** Velocidade e rumo por veículo (ou parado, desconhecido, sem sinal) e acompanhamento de um motorista no mapa.
 - **Ciclo fechado.** Falha de entrega com motivo e reagendamento, relatório de pontualidade e utilização por motorista com CSV e webhooks de saída assinados.
+- **Quem decide é o motorista.** Mudança em rota já em execução vira proposta, que o motorista aceita ou recusa; o mapa pode mostrar um motorista só.
 
 ## Início rápido
 

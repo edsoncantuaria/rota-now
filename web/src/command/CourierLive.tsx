@@ -1,5 +1,5 @@
 /* The driver's situation right now: movement, last signal, next stop and open warnings. */
-import { Navigation } from 'lucide-react';
+import { Focus, Navigation } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { formatClock } from '../lib/format';
 import { motionOf, motionText, useNow } from '../lib/motion';
@@ -17,6 +17,8 @@ export function CourierLive({
   alerts,
   following,
   onFollow,
+  focused,
+  onFocus,
   onOrder,
 }: {
   courier: Courier;
@@ -25,6 +27,8 @@ export function CourierLive({
   alerts: Alert[];
   following: boolean;
   onFollow: () => void;
+  focused: boolean;
+  onFocus: () => void;
   onOrder: (id: string) => void;
 }) {
   const { t } = useI18n();
@@ -67,6 +71,18 @@ export function CourierLive({
             </Button>
           ))}
       </div>
+      {active && (
+        <div className="mt-2">
+          {focused ? (
+            <p className="text-xs font-semibold text-route">{t('solo.active')}</p>
+          ) : (
+            <Button className="max-md:!min-h-11" onClick={onFocus}>
+              <Focus size={15} />
+              {t('solo.start')}
+            </Button>
+          )}
+        </div>
+      )}
       <dl className="mt-3 grid grid-cols-[88px_1fr] gap-x-3 gap-y-1">
         <dt className="text-soft">{t('live.nextStop')}</dt>
         <dd className="min-w-0">

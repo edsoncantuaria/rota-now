@@ -1,10 +1,10 @@
-import { ListTodo, LocateFixed } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ListTodo, LocateFixed, Maximize } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessPanel } from '../command/AccessPanel';
 import { AlertsPanel } from '../command/Alerts';
 import { CommandBar, type Panel } from '../command/CommandBar';
 import { CourierDrawer } from '../command/CourierDrawer';
-import { FollowBar } from '../command/FollowBar';
+import { MapState } from '../command/MapState';
 import { HistoryPanel } from '../command/HistoryPanel';
 import { IntegrationsPanel } from '../command/IntegrationsPanel';
 import { ImportOrders } from '../command/ImportOrders';
@@ -90,6 +90,8 @@ export default function Command() {
   const me = useMyLocation();
   const [follow, setFollow] = useState<{ id: string; paused: boolean } | null>(null);
   const [overview, setOverview] = useState(0);
+  /** Focus: the one driver drawn on the map and listed in the queue. Null shows everyone. */
+  const [solo, setSolo] = useState<string | null>(null);
   const now = useNow();
 
   useEffect(() => {
@@ -118,6 +120,8 @@ export default function Command() {
     setSelection(next);
     setReplay(null);
     if (next) setFollow((f) => (f && f.id === next.id ? f : null));
+    // Choosing another driver while focused moves the focus to them.
+    if (next?.kind === 'courier') setSolo((current) => (current ? next.id : current));
     setAlertsOpen(false);
     if (next) {
       setPanel(null);
@@ -138,24 +142,28 @@ export default function Command() {
 
   const orders = data?.orders ?? [];
   const couriers = data?.couriers ?? [];
+  const listed = useMemo(
+    () => (solo ? orders.filter((o) => o.courier?.id === solo) : orders),
+    [data, solo],
+  );
   const counts = useMemo(
     () =>
       Object.fromEntries(
         (['all', 'pending', 'moving', 'late', 'done'] as Filter[]).map((f) => [
           f,
-          orders.filter((o) => matches(o, f)).length,
+          listed.filter((o) => matches(o, f)).length,
         ]),
       ) as Record<Filter, number>,
-    [orders],
+    [listed],
   );
   const visible = useMemo(
     () =>
-      orders
+      listed
         .filter((o) => matches(o, filter))
         .sort(
           (a, b) => Number(b.status === 'late') - Number(a.status === 'late') || a.dueAt - b.dueAt,
         ),
-    [orders, filter],
+    [listed, filter],
   );
   const openAlerts = op.alerts.filter((a) => a.status === 'open' && a.severity !== 'info');
   const unread = useMemo(
@@ -164,33 +172,50 @@ export default function Command() {
   );
 
   const followed = follow ? couriers.find((c) => c.id === follow.id) : undefined;
+  const soloCourier = solo ? couriers.find((c) => c.id === solo) : undefined;
+  /** On a phone the panels would cover the map being followed or focused. */
+  const clearForMap = () => {
+    if (window.innerWidth >= 768) return;
+    setSelection(null);
+    setQueueOpen(false);
+  };
   const startFollow = (id: string) => {
     setFollow({ id, paused: false });
-    // On a phone the panels would cover the map being followed.
-    if (window.innerWidth < 768) {
-      setSelection(null);
-      setQueueOpen(false);
-    }
+    clearForMap();
   };
-  const showOverview = () => {
-    setFollow(null);
+  const startSolo = (id: string) => {
+    setSolo(id);
     setFocus(null);
-    select(null);
+    clearForMap();
+  };
+  const fitView = () => {
+    setFocus(null);
     setOverview((v) => v + 1);
   };
-  // Escape ends the follow first, before it closes any panel.
+  // Clearing the focus leaves a follow running; the camera stays on the followed driver.
+  const showAll = () => {
+    setSolo(null);
+    fitView();
+  };
+  // Escape leaves one thing at a time: the follow, then the open panel, then the focus.
   useEffect(() => {
-    if (!follow) return;
+    if (!follow && !solo) return;
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]')) return;
+      if (!follow && (selection || panel || alertsOpen || replay)) {
+        // A drawer closes itself when the key comes from inside it; from elsewhere, close it here.
+        if (selection && !(event.target as Element).closest('[role="dialog"]')) select(null);
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
-      setFollow(null);
+      if (follow) setFollow(null);
+      else showAll();
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  }, [!!follow]);
+  }, [follow, solo, selection, panel, alertsOpen, replay]);
 
   const selectedOrder =
     selection?.kind === 'order' ? orders.find((o) => o.id === selection.id) : undefined;
@@ -234,6 +259,7 @@ export default function Command() {
         replay,
         replayAt,
         planner: planning ? planner : null,
+        solo,
         visible,
         routes: op.courierRoutes,
         alerts: openAlerts,
@@ -249,6 +275,7 @@ export default function Command() {
       replayAt,
       planning,
       planner,
+      solo,
       visible,
       op.courierRoutes,
       op.alerts,
@@ -270,6 +297,7 @@ export default function Command() {
         focus,
         selectedOrder,
         selectedCourier,
+        soloCourier,
         routes: op.courierRoutes,
       }),
     [
@@ -281,6 +309,7 @@ export default function Command() {
       focus,
       selectedOrder?.id,
       selectedCourier?.id,
+      solo,
       overview,
     ],
   );
@@ -295,6 +324,19 @@ export default function Command() {
     if (ids.length === 0) return toast(t('label.none'), 'bad');
     setLabels({ orderIds: ids.slice(0, 100) });
   };
+
+  // The answer of a driver reaches the dispatcher wherever they are on the board.
+  const awaiting = useRef(new Set<string>());
+  useEffect(() => {
+    for (const p of op.proposals) {
+      if (p.status === 'pending') awaiting.current.add(p.id);
+      else if (awaiting.current.delete(p.id) && p.status !== 'canceled')
+        toast(
+          t('change.settled', { name: p.courierName, status: t(`change.status.${p.status}`) }),
+          p.status === 'accepted' ? 'ok' : 'bad',
+        );
+    }
+  }, [op.proposals]);
 
   const show = (point: LatLng, name: string) => setFocus({ point, name, key: Date.now() });
 
@@ -366,14 +408,26 @@ export default function Command() {
       />
 
       {!selection && (!panel || planning) && !replay && (
-        <Button
-          className="sheet absolute top-[136px] right-3 z-10 !bg-sheet md:right-4 lg:top-[76px]"
-          aria-label={t('location.mine')}
-          onClick={() => void locate()}
-        >
-          <LocateFixed size={16} />
-          <span className="hidden sm:inline">{t('location.mine')}</span>
-        </Button>
+        <div className="absolute top-[136px] right-3 z-10 flex gap-1.5 md:right-4 lg:top-[76px]">
+          {(!follow || follow.paused) && !planning && (
+            <Button
+              className="sheet !bg-sheet max-md:!min-h-11"
+              aria-label={t('location.fit')}
+              onClick={fitView}
+            >
+              <Maximize size={16} />
+              <span className="hidden sm:inline">{t('location.fit')}</span>
+            </Button>
+          )}
+          <Button
+            className="sheet !bg-sheet max-md:!min-h-11"
+            aria-label={t('location.mine')}
+            onClick={() => void locate()}
+          >
+            <LocateFixed size={16} />
+            <span className="hidden sm:inline">{t('location.mine')}</span>
+          </Button>
+        </div>
       )}
 
       {op.failed && (
@@ -394,6 +448,8 @@ export default function Command() {
           couriers={couriers}
           routes={op.courierRoutes}
           allOrders={orders}
+          focused={solo}
+          proposals={op.proposals}
           selected={selection?.id ?? null}
           readOnly={viewer}
           unread={unread}
@@ -410,7 +466,11 @@ export default function Command() {
       {!showQueue && !planning && !selection && !panel && !replay && !follow && (
         <nav
           aria-label={t('queue.title')}
-          className="absolute inset-x-2 bottom-7 z-10 flex justify-center gap-1.5 md:inset-x-auto md:bottom-8 md:left-4"
+          className={
+            solo
+              ? 'absolute inset-x-2 bottom-28 z-10 flex justify-center gap-1.5 md:inset-x-auto md:left-4 xl:bottom-8'
+              : 'absolute inset-x-2 bottom-7 z-10 flex justify-center gap-1.5 md:inset-x-auto md:bottom-8 md:left-4'
+          }
         >
           <Button
             className="sheet !bg-sheet"
@@ -436,15 +496,19 @@ export default function Command() {
           onClose={() => select(null)}
           onChanged={() => void op.refresh()}
           onCourier={(id) => select({ kind: 'courier', id })}
+          proposals={op.proposals.filter((p) => p.orderId === selection.id)}
         />
       )}
-      {follow && followed && !replay && (
-        <FollowBar
-          courier={followed}
-          paused={follow.paused}
-          onResume={() => setFollow({ id: follow.id, paused: false })}
-          onStop={() => setFollow(null)}
-          onOverview={showOverview}
+      {(solo || (follow && followed)) && data && !replay && (
+        <MapState
+          courier={solo ? soloCourier : followed}
+          focused={!!solo}
+          following={follow && followed ? follow : null}
+          stops={op.courierRoutes.find((r) => r.courierId === solo)?.stops.length ?? 0}
+          raised={!!selection || !!panel || showQueue}
+          onResume={() => follow && setFollow({ id: follow.id, paused: false })}
+          onStopFollow={() => setFollow(null)}
+          onShowAll={showAll}
         />
       )}
       {selectedCourier && data && !replay && (
@@ -454,6 +518,9 @@ export default function Command() {
           alerts={openAlerts}
           following={follow?.id === selectedCourier.id}
           onFollow={() => startFollow(selectedCourier.id)}
+          focused={solo === selectedCourier.id}
+          onFocus={() => startSolo(selectedCourier.id)}
+          proposals={op.proposals.filter((p) => p.courierId === selectedCourier.id)}
           courier={selectedCourier}
           orders={orders}
           color={
@@ -482,7 +549,7 @@ export default function Command() {
           places={data?.stores ?? []}
           compare={{ result: comparison, onResult: setComparison }}
           plans={op.plans}
-          orderCouriers={Object.fromEntries(orders.map((o) => [o.id, o.courier?.id ?? null]))}
+          proposals={op.proposals}
           readOnly={viewer}
           onClose={() => openPanel(null)}
           onChanged={() => void op.refresh()}
@@ -542,7 +609,7 @@ export default function Command() {
         />
       )}
 
-      {data && !viewer && !selection && !panel && !replay && !follow && (
+      {data && !viewer && !selection && !panel && !replay && !follow && !solo && (
         <Checklist
           tick={op.tick}
           paired={couriers.some((c) => c.state === 'active')}
@@ -570,6 +637,7 @@ export default function Command() {
         <AlertsPanel
           alerts={op.alerts}
           data={data}
+          proposals={op.proposals}
           readOnly={viewer}
           onOrder={(id) => select({ kind: 'order', id })}
           onPlanner={() => openPanel('planner')}

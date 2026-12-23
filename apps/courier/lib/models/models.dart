@@ -376,6 +376,7 @@ class PlanStop {
     this.marginMin,
     this.legDistanceM = 0,
     this.legDurationS = 0,
+    this.completed = false,
   });
 
   factory PlanStop.fromJson(Object? json) {
@@ -400,6 +401,7 @@ class PlanStop {
       reason: _s(map['reason']),
       legDistanceM: _i(map['legDistanceM']),
       legDurationS: _i(map['legDurationS']),
+      completed: _b(map['completed'], false),
     );
   }
 
@@ -422,6 +424,9 @@ class PlanStop {
   final String reason;
   final int legDistanceM;
   final int legDurationS;
+
+  /// The server already saw this stop done.
+  final bool completed;
 
   bool get terminal => type == 'start' || type == 'end';
 
@@ -504,6 +509,7 @@ class AssignedPlan {
           'serviceMinutes': s.serviceMinutes,
           'feasible': s.feasible,
           'reason': s.reason,
+          'completed': s.completed,
         },
     ],
   };
@@ -657,6 +663,75 @@ class LocalEvent {
   final String? orderId;
   final String detail;
   final int at;
+}
+
+/// Reasons a driver can give when keeping the current route.
+const declineReasons = ['too_far', 'no_capacity', 'unsafe', 'shift_end', 'other'];
+
+/// A change to the route in execution that waits for the driver's answer.
+class RouteProposal {
+  const RouteProposal({
+    required this.id,
+    required this.kind,
+    required this.expiresAt,
+    required this.proposedByName,
+    this.outcome,
+    this.orderLabel,
+    this.stops = const [],
+    this.removed = const [],
+    this.distanceDeltaM,
+    this.durationDeltaS,
+    this.straightEstimate = false,
+  });
+
+  static RouteProposal? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final map = _map(json);
+    final summary = _map(map['summary']);
+    final id = _s(map['id']);
+    if (id.isEmpty) return null;
+    return RouteProposal(
+      id: id,
+      kind: _s(map['kind']),
+      expiresAt: _i(map['expiresAt']),
+      proposedByName: _s(map['proposedByName']),
+      outcome: summary['outcome'] is String ? summary['outcome'] as String : null,
+      orderLabel: summary['orderLabel'] is String ? summary['orderLabel'] as String : null,
+      stops: [
+        for (final s in _list(summary['stops']))
+          (
+            label: _s(_map(s)['label']),
+            change: _s(_map(s)['change']),
+          ),
+      ],
+      removed: [for (final s in _list(summary['removed'])) _s(_map(s)['label'])],
+      distanceDeltaM: _in(summary['distanceDeltaM']),
+      durationDeltaS: _in(summary['durationDeltaS']),
+      straightEstimate: summary['estimate'] == 'straight',
+    );
+  }
+
+  final String id;
+  final String kind; // add_order | remove_order | plan | reorder
+  final int expiresAt;
+  final String proposedByName;
+  final String? outcome;
+  final String? orderLabel;
+
+  /// The route as it would be; `change` is `added`, `moved` or empty.
+  final List<({String label, String change})> stops;
+  final List<String> removed;
+  final int? distanceDeltaM;
+  final int? durationDeltaS;
+  final bool straightEstimate;
+
+  /// Key suffix of the title: what happens to the route.
+  String get titleKind => kind == 'remove_order' ? (outcome ?? 'canceled') : kind;
+
+  List<String> get added => [
+    for (final s in stops)
+      if (s.change == 'added') s.label,
+  ];
 }
 
 /// A numbered, actionable stop shown on the map and in the route list.

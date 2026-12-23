@@ -6,7 +6,6 @@ import type { Env } from '../env';
 import { newId } from '../lib/crypto';
 import { MINUTE } from '../lib/time';
 import { notify } from '../live/notify';
-import { assignOrder, findOrder } from './orders';
 
 export type AlertType =
   | 'sla_risk'
@@ -188,71 +187,34 @@ export async function acknowledgeAlert(
   return dto;
 }
 
-export type ReassignAlertResult =
-  | { ok: true; alert: AlertDto; orderId: string; previousCourierId: string | null }
-  | {
-      ok: false;
-      error:
-        | 'not_found'
-        | 'no_order'
-        | 'invalid_state'
-        | 'conflict'
-        | 'courier_unavailable'
-        | 'courier_busy';
-    };
-
-/** Reassigns the alert's order to another courier and resolves the alert. */
-export async function reassignAlert(
-  db: AppDb,
-  env: Env,
-  businessId: string,
-  alertId: string,
-  courierId: string,
-  now: number,
-): Promise<ReassignAlertResult> {
-  const row = await db
+export async function findAlert(db: AppDb, businessId: string, alertId: string) {
+  return db
     .select()
     .from(alerts)
     .where(and(eq(alerts.id, alertId), eq(alerts.businessId, businessId)))
     .get();
-  if (!row) return { ok: false, error: 'not_found' };
-  if (!row.orderId) return { ok: false, error: 'no_order' };
-  const order = await findOrder(db, businessId, row.orderId);
-  if (!order) return { ok: false, error: 'not_found' };
-  const previousCourierId = order.courierId;
-  const result = await assignOrder(
-    db,
-    businessId,
-    order.id,
-    { courierId, expectedCourierId: order.courierId },
-    now,
-  );
-  if (result !== 'ok') return { ok: false, error: result };
+}
+
+/** Closes an alert that a reassignment has just dealt with. */
+export async function resolveAlert(
+  db: AppDb,
+  env: Env,
+  businessId: string,
+  alertId: string,
+  now: number,
+): Promise<AlertDto | null> {
   await db
     .update(alerts)
     .set({ status: 'resolved', resolvedAt: now, updatedAt: now })
-    .where(eq(alerts.id, alertId));
-  const updated = await db.select().from(alerts).where(eq(alerts.id, alertId)).get();
-  const dto = toAlertDto(updated ?? row);
-  await notify(env, businessId, { type: 'order', orderId: order.id });
+    .where(and(eq(alerts.id, alertId), eq(alerts.businessId, businessId)));
+  const updated = await findAlert(db, businessId, alertId);
+  if (!updated) return null;
+  const dto = toAlertDto(updated);
   await notify(env, businessId, {
     type: 'alert_update',
     alert: dto as unknown as Record<string, unknown>,
   });
-  await notify(
-    env,
-    businessId,
-    { type: 'order_assigned', courierId, orderId: order.id, assignedAt: now },
-    { channels: ['courier'], courierId },
-  );
-  if (previousCourierId && previousCourierId !== courierId)
-    await notify(
-      env,
-      businessId,
-      { type: 'order_canceled', courierId: previousCourierId, orderId: order.id },
-      { channels: ['courier'], courierId: previousCourierId },
-    );
-  return { ok: true, alert: dto, orderId: order.id, previousCourierId };
+  return dto;
 }
 
 /** Emits SLA risk/late alerts from an updated ETA. */

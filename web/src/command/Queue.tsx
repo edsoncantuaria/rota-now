@@ -2,7 +2,7 @@ import { BatteryMedium, PanelLeftClose, Plus } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { formatClock } from '../lib/format';
 import { motionOf, motionText, useNow } from '../lib/motion';
-import type { Courier, Order, Vehicle } from '../lib/types';
+import type { Courier, Order, Proposal, Vehicle } from '../lib/types';
 import { Button, cx, IconButton, Segmented } from '../ui/base';
 import { StatusTag } from '../ui/overlay';
 import { VehicleIcon } from '../ui/VehicleIcon';
@@ -20,6 +20,8 @@ export function Queue({
   couriers,
   routes,
   allOrders,
+  focused,
+  proposals,
   selected,
   readOnly,
   unread,
@@ -37,6 +39,9 @@ export function Queue({
   couriers: Courier[];
   routes: CourierRoute[];
   allOrders: Order[];
+  /** Focused driver: the loads are theirs only. */
+  focused: string | null;
+  proposals: Proposal[];
   selected: string | null;
   readOnly: boolean;
   unread: Set<string>;
@@ -51,6 +56,12 @@ export function Queue({
   const { t } = useI18n();
   const now = useNow();
   const [fleet, setFleet] = useState<Vehicle | 'all'>('all');
+  const waiting = proposals.filter((p) => p.status === 'pending');
+  const awaitingTag = (
+    <span className="rounded-[2px] border border-select px-1.5 text-[11px] leading-5 font-semibold text-select">
+      {t('change.awaiting')}
+    </span>
+  );
   const shownCouriers = couriers.filter((c) => fleet === 'all' || c.vehicle === fleet);
   return (
     <section
@@ -88,6 +99,11 @@ export function Queue({
         </IconButton>
       </div>
       {tab === 'orders' && <FilterChips filter={filter} counts={counts} onFilter={onFilter} />}
+      {focused && (
+        <p className="border-b border-line bg-wash px-3 py-1.5 text-xs" data-testid="queue-focus">
+          {t('solo.queue')}
+        </p>
+      )}
       <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
         {tab === 'orders' && orders.length === 0 && (
           <li className="p-4 text-soft">{t('queue.emptyOrders')}</li>
@@ -111,6 +127,7 @@ export function Queue({
                     {unread.has(order.id) && (
                       <span className="size-2 rounded-full bg-select" title={t('order.chat')} />
                     )}
+                    {waiting.some((p) => p.orderId === order.id) && awaitingTag}
                     <StatusTag status={order.status} />
                   </span>
                 </span>
@@ -168,10 +185,13 @@ export function Queue({
                   type="button"
                   data-testid="queue-courier"
                   aria-current={selected === courier.id}
+                  data-off-map={focused !== null && focused !== courier.id}
                   onClick={() => onCourier(courier.id)}
                   className={cx(
                     'flex w-full items-center gap-3 border-l-2 border-transparent px-3 py-2.5 text-left hover:bg-wash',
                     selected === courier.id && '!border-select bg-wash',
+                    focused === courier.id && '!border-route',
+                    focused !== null && focused !== courier.id && 'opacity-55',
                   )}
                 >
                   <span
@@ -195,6 +215,7 @@ export function Queue({
                         </>
                       )}
                     </span>
+                    {waiting.some((p) => p.courierId === courier.id) && awaitingTag}
                     <GpsBadges flags={courier.gpsFlags} />
                   </span>
                   {courier.battery !== null && (

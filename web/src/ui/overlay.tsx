@@ -75,14 +75,17 @@ export function Modal({
 }) {
   const ref = useDialog(onClose);
   const id = useId();
+  // A stray press outside must not throw away what was typed; X, Cancel and Esc still close.
+  const typed = useRef(false);
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 md:items-center md:p-6"
-      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
+      onPointerDown={(event) => event.target === event.currentTarget && !typed.current && onClose()}
     >
       <div
         ref={ref}
         role={role}
+        onInput={() => (typed.current = true)}
         aria-modal="true"
         aria-labelledby={id}
         className={cx('sheet ticks anim-rise flex max-h-[92dvh] w-full flex-col !bg-sheet', width)}
@@ -102,6 +105,19 @@ export function Modal({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** A panel that could not load says why and offers to try again in place. */
+export function LoadFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-wrap items-center gap-3 p-4" data-testid="load-failed">
+      <p role="alert" className="min-w-0 flex-1">
+        {message}
+      </p>
+      <Button onClick={onRetry}>{t('common.retry')}</Button>
+    </div>
   );
 }
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Driver consent, driver focus and one path per action — 2026-12-22
+
+- Changes to a route in execution are proposed to the driver, who accepts or declines (optional reason); without an answer in 10 minutes the route stays (migration `0010_route_proposals`; contract in `docs/app-contract.md`).
+- Dispatch can show only one driver on the map and queue, independently of following; one bar states both and ends each.
+- Duplicated actions removed: the second JSON export in the menu, the "Optimize routes" shortcut while the planner is open, the "Overview" button of the follow bar, reassigning from an alert while a proposal is pending; in the app, the second sharing control and company button on the account tab and the second step button in the load sheet.
+- Panels that fail to load offer to try again; a press outside no longer discards a dialog with typed data.
+
 ## Operations: speed, follow and closing the delivery loop — 2026-12-22
 
 - Dispatch shows speed and direction per vehicle, or says stopped, unknown or out of signal; a driver can be followed on the map (migration `0009_motion_operations`).

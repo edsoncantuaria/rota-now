@@ -191,6 +191,7 @@ paths:
       requestBody: { $ref: '#/components/requestBodies/Assign' }
       responses:
         '200': { description: Assigned }
+        '202': { $ref: '#/components/responses/WaitingForDriver' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: invalid_state, conflict, courier_unavailable or courier_busy }
   /api/orders/{id}/cancel:
@@ -200,6 +201,7 @@ paths:
       summary: Cancel an open order
       responses:
         '200': { description: Canceled }
+        '202': { $ref: '#/components/responses/WaitingForDriver' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: invalid_state }
   /api/payments/orders/{id}:
@@ -498,6 +500,7 @@ paths:
       requestBody: { $ref: '#/components/requestBodies/Transition' }
       responses:
         '200': { description: '{ok, order}' }
+        '202': { $ref: '#/components/responses/WaitingForDriver' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: invalid_state or conflict }
   /api/orders/{id}/pod:
@@ -664,6 +667,25 @@ paths:
       responses:
         '200': { description: '{courierId, planId, planned, trail, totals}' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/proposals:
+    get:
+      tags: [routing]
+      summary: Route change proposals of the business, newest first (filter by courier or order)
+      parameters:
+        - { name: courierId, in: query, schema: { type: string } }
+        - { name: orderId, in: query, schema: { type: string } }
+      responses:
+        '200': { description: '{now, proposals}' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/proposals/{id}/cancel:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [routing]
+      summary: Withdraw a proposal the driver has not answered
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: proposal_closed }
   /api/alerts:
     get:
       tags: [alerts]
@@ -699,6 +721,7 @@ paths:
       requestBody: { $ref: '#/components/requestBodies/AlertReassign' }
       responses:
         '200': { description: '{ok, alert, orderId}' }
+        '202': { $ref: '#/components/responses/WaitingForDriver' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: no_order, conflict, courier unavailable or busy }
   /api/routes/route:
@@ -763,7 +786,8 @@ paths:
       summary: Send the plan to a courier's app in one click and persist the assignment
       requestBody: { $ref: '#/components/requestBodies/PlanAssign' }
       responses:
-        '200': { description: '{ok, plan}' }
+        '200': { description: '{ok, plan, skipped, held}' }
+        '202': { $ref: '#/components/responses/WaitingForDriver' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: courier_unavailable }
   /api/routes/plans/{id}/reorder:
@@ -774,6 +798,7 @@ paths:
       requestBody: { $ref: '#/components/requestBodies/PlanReorder' }
       responses:
         '200': { description: '{ok, stopIds}' }
+        '202': { $ref: '#/components/responses/WaitingForDriver' }
         '400': { description: invalid_order }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/stores:
@@ -1029,10 +1054,31 @@ paths:
   /api/courier/route:
     get:
       tags: [courier-app]
-      summary: Latest route plan assigned to the courier
+      summary: Latest route plan assigned to the courier and the change waiting for an answer
       security: [{ device: [] }]
       responses:
-        '200': { description: '{plan}' }
+        '200': { description: '{plan, proposal}' }
+  /api/courier/route/proposals/{id}/accept:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Accept a proposed route change; repeating it applies nothing twice
+      security: [{ device: [] }]
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'proposal_closed (answered, expired, withdrawn or replaced) or proposal_stale (the route changed)' }
+  /api/courier/route/proposals/{id}/decline:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [courier-app]
+      summary: Decline a proposed route change; the route stays as it is
+      security: [{ device: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Decline' }
+      responses:
+        '200': { description: '{ok}' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: proposal_closed }
   /api/courier/route/ack:
     post:
       tags: [courier-app]
@@ -1521,7 +1567,20 @@ components:
     Unauthenticated: { description: unauthenticated }
     NotFound: { description: not_found (also for another business's records) }
     TooMany: { description: Rate limit reached }
+    WaitingForDriver:
+      description: >-
+        {ok, pending: true, proposal}. The route is in execution, so nothing changed yet; the driver
+        has 10 minutes to accept before the proposal expires.
   requestBodies:
+    Decline:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              reason: { type: string, enum: [too_far, no_capacity, unsafe, shift_end, other] }
+              note: { type: string, maxLength: 140 }
     Checkin:
       required: false
       content:

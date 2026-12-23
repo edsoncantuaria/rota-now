@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { formatClock } from '../lib/format';
-import type { Alert, LatLng, OrdersResponse } from '../lib/types';
+import type { Alert, LatLng, OrdersResponse, Proposal } from '../lib/types';
 import { Button, cx, Select } from '../ui/base';
 import { useFeedback } from '../ui/overlay';
 import { alertOrderId, alertText } from './alertText';
+import { useChangeNotice, type ChangeReply } from './RouteChanges';
 
 export function AlertsPanel({
   alerts,
   data,
+  proposals,
   readOnly,
   onOrder,
   onPlanner,
@@ -18,6 +20,7 @@ export function AlertsPanel({
 }: {
   alerts: Alert[];
   data: OrdersResponse;
+  proposals: Proposal[];
   readOnly: boolean;
   onOrder: (id: string) => void;
   onPlanner: () => void;
@@ -26,6 +29,7 @@ export function AlertsPanel({
 }) {
   const { t, errorText } = useI18n();
   const { toast } = useFeedback();
+  const notice = useChangeNotice();
   const [reassigning, setReassigning] = useState<string | null>(null);
   const run = async (action: () => Promise<unknown>) => {
     try {
@@ -35,6 +39,8 @@ export function AlertsPanel({
     }
     onChanged();
   };
+  const awaiting = (orderId: string | null) =>
+    !!orderId && proposals.some((p) => p.status === 'pending' && p.orderId === orderId);
   const order = { open: 0, acknowledged: 1, resolved: 2 };
   const severity = (a: Alert) => (a.severity === 'critical' ? 0 : a.severity === 'warning' ? 1 : 2);
   const sorted = [...alerts].sort(
@@ -104,14 +110,23 @@ export function AlertsPanel({
               {alert.type === 'infeasible_window' && (
                 <Button onClick={onPlanner}>{t('alerts.openPlanner')}</Button>
               )}
-              {!readOnly && alert.orderId && alert.severity !== 'info' && (
-                <Button
-                  aria-expanded={reassigning === alert.id}
-                  onClick={() => setReassigning((v) => (v === alert.id ? null : alert.id))}
-                >
-                  {t('alerts.reassign')}
-                </Button>
+              {/* Reassigning now would replace the proposal without saying so. */}
+              {awaiting(alert.orderId) && (
+                <span className="self-center text-xs font-semibold text-select">
+                  {t('change.awaiting')}
+                </span>
               )}
+              {!readOnly &&
+                alert.orderId &&
+                alert.severity !== 'info' &&
+                !awaiting(alert.orderId) && (
+                  <Button
+                    aria-expanded={reassigning === alert.id}
+                    onClick={() => setReassigning((v) => (v === alert.id ? null : alert.id))}
+                  >
+                    {t('alerts.reassign')}
+                  </Button>
+                )}
               {!readOnly && alert.status === 'open' && (
                 <Button
                   variant="quiet"
@@ -134,8 +149,12 @@ export function AlertsPanel({
                     .map((c) => ({ id: c.id, label: c.name }))}
                   onChange={(courierId) => {
                     setReassigning(null);
-                    void run(() =>
-                      api(`/api/alerts/${alert.id}/reassign`, { body: { courierId } }),
+                    void run(async () =>
+                      notice(
+                        await api<ChangeReply>(`/api/alerts/${alert.id}/reassign`, {
+                          body: { courierId },
+                        }),
+                      ),
                     );
                   }}
                 />

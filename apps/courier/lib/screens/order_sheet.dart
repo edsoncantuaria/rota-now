@@ -216,23 +216,12 @@ class _OrderSheetState extends State<OrderSheet> {
     final t = AppStrings.of(context);
     switch (status) {
       case 'assigned':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LoadingButton(
-              key: const Key('actionStartPickup'),
-              label: t('route.enRoutePickup'),
-              icon: Icons.local_shipping_outlined,
-              busy: _busy,
-              onPressed: () => _run(controller.startToPickup, order),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              key: const Key('actionPickup'),
-              onPressed: _busy ? null : () => _run(controller.confirmPickup, order),
-              child: Text(t('route.picked')),
-            ),
-          ],
+        return LoadingButton(
+          key: const Key('actionStartPickup'),
+          label: t('route.enRoutePickup'),
+          icon: Icons.local_shipping_outlined,
+          busy: _busy,
+          onPressed: () => _run(controller.startToPickup, order),
         );
       case 'en_route_pickup':
         return LoadingButton(
@@ -251,37 +240,20 @@ class _OrderSheetState extends State<OrderSheet> {
           onPressed: () => _run(controller.startDelivery, order),
         );
       case 'en_route_dropoff':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LoadingButton(
-              key: const Key('actionArrive'),
-              label: t('route.arrived'),
-              icon: Icons.place_outlined,
-              busy: _busy,
-              onPressed: () => _run(controller.confirmArrival, order),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              key: const Key('actionPod'),
-              onPressed: _busy ? null : () => _openPod(order),
-              icon: const Icon(Icons.assignment_turned_in_outlined, size: 18),
-              label: Text(t('route.deliver')),
-            ),
-          ],
+        return LoadingButton(
+          key: const Key('actionArrive'),
+          label: t('route.arrived'),
+          icon: Icons.place_outlined,
+          busy: _busy,
+          onPressed: () => _run(controller.confirmArrival, order),
         );
       case 'arrived':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LoadingButton(
-              key: const Key('actionPod'),
-              label: t('route.deliver'),
-              icon: Icons.assignment_turned_in_outlined,
-              busy: _busy,
-              onPressed: () => _openPod(order),
-            ),
-          ],
+        return LoadingButton(
+          key: const Key('actionPod'),
+          label: t('route.deliver'),
+          icon: Icons.assignment_turned_in_outlined,
+          busy: _busy,
+          onPressed: () => _openPod(order),
         );
       default:
         return const SizedBox.shrink();

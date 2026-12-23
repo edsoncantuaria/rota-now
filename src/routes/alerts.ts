@@ -2,8 +2,17 @@ import { Hono } from 'hono';
 import { alertReassignInput } from '../domain/validation';
 import { getDb } from '../db/client';
 import type { AppBindings } from '../env';
-import { acknowledgeAlert, listAlerts, reassignAlert, scanAlerts } from '../services/alerts';
+import {
+  acknowledgeAlert,
+  findAlert,
+  listAlerts,
+  resolveAlert,
+  scanAlerts,
+} from '../services/alerts';
+import { findOrder } from '../services/orders';
+import { requestAssign } from '../services/route-changes';
 import { readBody } from './http';
+import { changeContext, replyChange } from './route-changes';
 
 export const alertRoutes = new Hono<AppBindings>();
 
@@ -38,27 +47,23 @@ alertRoutes.post('/:id/acknowledge', async (c) => {
   return c.json({ ok: true, alert });
 });
 
-const REASSIGN_STATUS = {
-  not_found: 404,
-  no_order: 409,
-  invalid_state: 409,
-  conflict: 409,
-  courier_unavailable: 409,
-  courier_busy: 409,
-} as const;
-
 alertRoutes.post('/:id/reassign', async (c) => {
-  const { businessId } = c.get('user');
   const body = await readBody(c, alertReassignInput);
   if ('response' in body) return body.response;
-  const result = await reassignAlert(
-    getDb(c.env),
-    c.env,
-    businessId,
-    c.req.param('id'),
-    body.data.courierId,
-    Date.now(),
+  const ctx = changeContext(c);
+  const alert = await findAlert(ctx.db, ctx.businessId, c.req.param('id'));
+  if (!alert) return c.json({ error: 'not_found' }, 404);
+  if (!alert.orderId) return c.json({ error: 'no_order' }, 409);
+  const order = await findOrder(ctx.db, ctx.businessId, alert.orderId);
+  if (!order) return c.json({ error: 'not_found' }, 404);
+  const outcome = await requestAssign(
+    ctx,
+    order.id,
+    { courierId: body.data.courierId, expectedCourierId: order.courierId },
+    alert.id,
   );
-  if (!result.ok) return c.json({ error: result.error }, REASSIGN_STATUS[result.error]);
-  return c.json({ ok: true, alert: result.alert, orderId: result.orderId });
+  // The alert stays open while the driver has not answered.
+  if (outcome.kind !== 'applied') return replyChange(c, outcome, { orderId: order.id });
+  const resolved = await resolveAlert(ctx.db, ctx.env, ctx.businessId, alert.id, ctx.now);
+  return c.json({ ok: true, alert: resolved, orderId: order.id });
 });

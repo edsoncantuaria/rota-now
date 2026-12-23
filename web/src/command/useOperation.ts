@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import type { LngLat } from '../lib/geo';
 import { useLive } from '../lib/live';
-import type { Alert, OrdersResponse, PlanDetail, Role, SavedPlan } from '../lib/types';
+import type { Alert, OrdersResponse, PlanDetail, Proposal, Role, SavedPlan } from '../lib/types';
 import { COURIER_COLORS, courierSequence, pointsParam, type SequenceStop } from './sequence';
 
 export interface Session {
@@ -23,11 +23,20 @@ export interface CourierRoute {
   coordinates: LngLat[];
 }
 
+/** The route a driver was sent last. */
+const sentPlan = (plans: readonly SavedPlan[], courierId: string): SavedPlan | undefined =>
+  plans
+    .filter((p) => p.assignedCourierId === courierId)
+    .sort((a, b) => (b.assignedAt ?? 0) - (a.assignedAt ?? 0))[0];
+
+const planRevision = (plan: SavedPlan): string => `${plan.id}:${plan.updatedAt ?? 0}`;
+
 /** Everything the Command Center shows, kept current by the dispatch channel. */
 export function useOperation() {
   const [data, setData] = useState<OrdersResponse | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [plans, setPlans] = useState<SavedPlan[]>([]);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
   const [planStops, setPlanStops] = useState<Record<string, PlanDetail>>({});
   const [unread, setUnread] = useState<Unread>({ total: 0, threads: [] });
   const [session, setSession] = useState<Session | null>(null);
@@ -41,12 +50,14 @@ export function useOperation() {
 
   const refresh = useCallback(async () => {
     try {
-      const [orders, alertList, chat, planList] = await Promise.all([
+      const [orders, alertList, chat, planList, changes] = await Promise.all([
         api<OrdersResponse>('/api/orders'),
         api<{ alerts: Alert[] }>('/api/alerts'),
         api<Unread>('/api/chat/unread'),
         api<{ plans: SavedPlan[] }>('/api/routes/plans'),
+        api<{ proposals: Proposal[] }>('/api/proposals'),
       ]);
+      setProposals(changes.proposals);
       setData(orders);
       setAlerts(alertList.alerts.filter((a) => a.status !== 'resolved'));
       setUnread(chat);
@@ -124,14 +135,13 @@ export function useOperation() {
     () => void refresh(),
   );
 
-  // Stop order of the routes already sent to couriers.
+  // Stop order of the routes already sent to couriers; refetched when a sent route changes.
   useEffect(() => {
-    for (const plan of plans) {
-      if (!plan.assignedCourierId) continue;
-      const newest = plans.find((p) => p.assignedCourierId === plan.assignedCourierId);
-      if (newest?.id !== plan.id || planStops[plan.id]) continue;
+    for (const courierId of new Set(plans.map((p) => p.assignedCourierId))) {
+      const plan = courierId ? sentPlan(plans, courierId) : undefined;
+      if (!plan || planStops[planRevision(plan)]) continue;
       api<{ plan: PlanDetail }>(`/api/routes/plans/${plan.id}`).then(
-        (res) => setPlanStops((current) => ({ ...current, [plan.id]: res.plan })),
+        (res) => setPlanStops((current) => ({ ...current, [planRevision(plan)]: res.plan })),
         () => undefined,
       );
     }
@@ -140,11 +150,11 @@ export function useOperation() {
   const sequences = useMemo(() => {
     if (!data) return [];
     return data.couriers.map((courier, index) => {
-      const plan = plans.find((p) => p.assignedCourierId === courier.id);
+      const plan = sentPlan(plans, courier.id);
       const stops = courierSequence(
         courier.id,
         data.orders,
-        plan ? (planStops[plan.id]?.result?.stops ?? []) : [],
+        plan ? (planStops[planRevision(plan)]?.stops ?? []) : [],
       );
       const path = [...(courier.position ? [courier.position] : []), ...stops];
       return {
@@ -188,6 +198,7 @@ export function useOperation() {
     data,
     alerts,
     plans,
+    proposals,
     unread,
     session,
     viewer,

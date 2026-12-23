@@ -39,7 +39,7 @@ courierRoutes.get('/', async (c) => {
   return c.json({
     now,
     couriers: list.map((x) => ({
-      ...toCourierDto(x, ctx.gpsFlags),
+      ...toCourierDto(x, ctx.gpsFlags, ctx.onRoute),
       pointsToday: points.get(x.id) ?? 0,
     })),
   });

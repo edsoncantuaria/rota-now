@@ -26,6 +26,7 @@ import { newId } from '../lib/crypto';
 import { notify } from '../live/notify';
 import { createAlert } from './alerts';
 import { geocodeConfig, searchAddress } from './geocode';
+import { ordersOf, planFinished } from './route-state';
 
 type PlanInput = z.infer<typeof routePlanInput>;
 type OptimizeInput = z.infer<typeof optimizeInput>;
@@ -555,6 +556,7 @@ export async function listPlans(db: AppDb, businessId: string) {
       assignedCourierId: row.assignedCourierId,
       assignedAt: row.assignedAt,
       acknowledgedAt: row.acknowledgedAt,
+      updatedAt: row.updatedAt,
       distanceM: row.distanceM,
       durationS: row.durationS,
       source: row.source,
@@ -704,6 +706,19 @@ export async function courierAssignedPlan(db: AppDb, businessId: string, courier
     .where(eq(routePlanStops.planId, plan.id))
     .orderBy(asc(routePlanStops.seq))
     .all();
+  const byId = await ordersOf(
+    db,
+    businessId,
+    stops.flatMap((s) => (s.orderId ? [s.orderId] : [])),
+  );
+  if (planFinished(stops, byId, courierId)) return null;
+  const done = (stop: (typeof stops)[number]): boolean => {
+    const order = stop.orderId ? byId.get(stop.orderId) : undefined;
+    if (!order) return false;
+    if (stop.type === 'pickup')
+      return !['assigned', 'en_route_pickup', 'pending'].includes(order.status);
+    return order.status === 'delivered' || order.status === 'failed';
+  };
   return {
     id: plan.id,
     name: plan.name,
@@ -722,6 +737,7 @@ export async function courierAssignedPlan(db: AppDb, businessId: string, courier
       lat: stop.lat,
       lng: stop.lng,
       orderId: stop.orderId,
+      completed: done(stop),
       eta: stop.eta,
       serviceStart: stop.serviceStart,
       waitMs: stop.waitMs,

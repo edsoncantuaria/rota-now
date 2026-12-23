@@ -14,6 +14,7 @@ import { couriers, orderEvents, orders, payments, positions, stores } from '../d
 import { toPaymentDto } from '../payments/dto';
 import { shownSpeedKmh, type GpsSignal } from '../domain/gps';
 import { gpsFlags } from './gps';
+import { driversOnRoute } from './route-state';
 
 type OrderRow = typeof orders.$inferSelect;
 type CourierRow = typeof couriers.$inferSelect;
@@ -26,10 +27,12 @@ export interface BusinessContext {
   paid: Map<string, number>;
   /** Open GPS anti-fraud signals per courier. */
   gpsFlags: Map<string, GpsSignal[]>;
+  /** Drivers whose route is in execution. */
+  onRoute: Set<string>;
 }
 
 export async function loadContext(db: AppDb, businessId: string): Promise<BusinessContext> {
-  const [storeRows, courierRows, paidRows, flags] = await Promise.all([
+  const [storeRows, courierRows, paidRows, flags, onRoute] = await Promise.all([
     db.select().from(stores).where(eq(stores.businessId, businessId)).all(),
     db.select().from(couriers).where(eq(couriers.businessId, businessId)).all(),
     db
@@ -39,9 +42,11 @@ export async function loadContext(db: AppDb, businessId: string): Promise<Busine
       .groupBy(payments.orderId)
       .all(),
     gpsFlags(db, businessId, Date.now()),
+    driversOnRoute(db, businessId, Date.now()),
   ]);
   return {
     gpsFlags: flags,
+    onRoute,
     stores: new Map(storeRows.map((s) => [s.id, s])),
     couriers: new Map(courierRows.map((c) => [c.id, c])),
     paid: new Map(
@@ -93,7 +98,11 @@ function remainingM(order: OrderRow, route: LatLng[], point: LatLng | null): num
   return haversineM(point, route[0] as LatLng) + total;
 }
 
-export function toCourierDto(c: CourierRow, flags: Map<string, GpsSignal[]> = new Map()) {
+export function toCourierDto(
+  c: CourierRow,
+  flags: Map<string, GpsSignal[]> = new Map(),
+  onRoute: ReadonlySet<string> = new Set(),
+) {
   return {
     id: c.id,
     name: c.name,
@@ -109,6 +118,7 @@ export function toCourierDto(c: CourierRow, flags: Map<string, GpsSignal[]> = ne
     consentedAt: c.consentedAt,
     inviteExpiresAt: c.inviteExpiresAt,
     gpsFlags: flags.get(c.id) ?? [],
+    onRoute: onRoute.has(c.id),
     photoUrl: c.photoData ? `/api/couriers/${c.id}/photo?v=${c.photoUpdatedAt ?? 0}` : null,
   };
 }
@@ -143,7 +153,7 @@ export function toOrderDto(order: OrderRow, ctx: BusinessContext, now: number) {
     store: { id: store.id, name: store.name, lat: store.lat, lng: store.lng },
     dest: { lat: order.destLat, lng: order.destLng },
     route,
-    courier: courier ? toCourierDto(courier, ctx.gpsFlags) : null,
+    courier: courier ? toCourierDto(courier, ctx.gpsFlags, ctx.onRoute) : null,
     position: point,
     progress,
     paidCents: ctx.paid.get(order.id) ?? 0,

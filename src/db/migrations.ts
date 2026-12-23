@@ -11,6 +11,7 @@ import m0007 from '../../migrations/0007_demo_state.sql';
 import m0008 from '../../migrations/0007_gps_antifraud.sql';
 import m0009 from '../../migrations/0008_courier_credentials.sql';
 import m0010 from '../../migrations/0009_motion_operations.sql';
+import m0011 from '../../migrations/0010_route_proposals.sql';
 
 export interface Migration {
   name: string;
@@ -29,4 +30,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0007_gps_antifraud.sql', sql: m0008 },
   { name: '0008_courier_credentials.sql', sql: m0009 },
   { name: '0009_motion_operations.sql', sql: m0010 },
+  { name: '0010_route_proposals.sql', sql: m0011 },
 ];

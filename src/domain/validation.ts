@@ -351,3 +351,8 @@ export const planAckInput = z.object({ planId: z.string().uuid() });
 export const planReorderInput = z.object({
   stopIds: z.array(z.string().uuid()).min(1).max(200),
 });
+
+export const declineInput = z.object({
+  reason: z.enum(['too_far', 'no_capacity', 'unsafe', 'shift_end', 'other']).optional(),
+  note: z.string().trim().max(140).optional(),
+});

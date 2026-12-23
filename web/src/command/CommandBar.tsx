@@ -33,7 +33,8 @@ import {
   useDismiss,
 } from '../ui/base';
 
-export type Panel = 'planner' | 'history' | 'stores' | 'team' | 'settings' | 'risk' | 'access' | 'integrations';
+export type Panel =
+  'planner' | 'history' | 'stores' | 'team' | 'settings' | 'risk' | 'access' | 'integrations';
 
 export async function signOut(): Promise<void> {
   await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
@@ -81,6 +82,8 @@ export function CommandBar({
   const [menu, setMenu] = useState(false);
   const ref = useDismiss(menu, () => setMenu(false));
   const liveLabel = t(`live.${live}`);
+  // The planner has its own "load open loads"; the shortcut would be a second copy of it.
+  const canOptimize = !readOnly && active !== 'planner';
 
   const item = (icon: ReactNode, key: Key, action: () => void) => (
     <button
@@ -131,138 +134,135 @@ export function CommandBar({
     <header className="pointer-events-none absolute inset-x-2 top-2 z-30 md:inset-x-4 md:top-4">
       {/* One sheet: on phones the sections are its second row. */}
       <div className="sheet ticks pointer-events-auto">
-      <div className="relative z-10 flex h-[52px] items-center gap-1 px-2 md:gap-1.5 md:px-3">
-        <span className="hidden sm:block">
-          <Logo href="/app" />
-        </span>
-        <span className="sm:hidden">
-          <Logo href="/app" compact />
-        </span>
-        {divider('mx-1 hidden lg:block')}
-        {sections('hidden gap-1 lg:flex')}
-        <span className="flex-1" />
-        <span
-          className="flex items-center gap-1.5 px-1.5 text-xs text-soft"
-          role="status"
-          title={liveLabel}
-          data-testid="connection"
-          data-state={live}
-        >
+        <div className="relative z-10 flex h-[52px] items-center gap-1 px-2 md:gap-1.5 md:px-3">
+          <span className="hidden sm:block">
+            <Logo href="/app" />
+          </span>
+          <span className="sm:hidden">
+            <Logo href="/app" compact />
+          </span>
+          {divider('mx-1 hidden lg:block')}
+          {sections('hidden gap-1 lg:flex')}
+          <span className="flex-1" />
           <span
-            aria-hidden="true"
-            className={cx('size-2 rounded-full', live === 'live' ? 'bg-route' : 'bg-warn')}
-          />
-          <span className="sr-only xl:not-sr-only">{liveLabel}</span>
-        </span>
-        {readOnly && (
-          <span className="eyebrow rounded-[2px] border border-line px-1.5 py-0.5">
-            {t('bar.viewerBadge')}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={onSearch}
-          className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[3px] px-2 text-soft hover:bg-wash hover:text-ink md:min-h-10 md:min-w-10 2xl:w-64 2xl:justify-start 2xl:border 2xl:border-line"
-        >
-          <Search size={16} />
-          <span className="sr-only text-[13px] 2xl:not-sr-only 2xl:truncate">
-            {t('bar.search')}
-          </span>
-          <kbd
-            aria-hidden="true"
-            className="num ml-auto hidden rounded-[2px] border border-line px-1 text-[10px] whitespace-nowrap 2xl:block"
+            className="flex items-center gap-1.5 px-1.5 text-xs text-soft"
+            role="status"
+            title={liveLabel}
+            data-testid="connection"
+            data-state={live}
           >
-            Ctrl K
-          </kbd>
-        </button>
-        <IconButton
-          label={`${t('bar.alerts')}: ${alertCount}`}
-          aria-expanded={alertsOpen}
-          onClick={onAlerts}
-          className="relative max-md:!size-11"
-        >
-          <Bell size={17} />
-          {alertCount > 0 && (
-            <span className="num absolute top-0.5 right-0.5 min-w-4 rounded-full bg-danger px-1 text-[10px] leading-4 font-bold text-danger-ink">
-              {alertCount}
+            <span
+              aria-hidden="true"
+              className={cx('size-2 rounded-full', live === 'live' ? 'bg-route' : 'bg-warn')}
+            />
+            <span className="sr-only xl:not-sr-only">{liveLabel}</span>
+          </span>
+          {readOnly && (
+            <span className="eyebrow rounded-[2px] border border-line px-1.5 py-0.5">
+              {t('bar.viewerBadge')}
             </span>
           )}
-        </IconButton>
-        {divider('mx-1 hidden md:block')}
-        {!readOnly && (
-          <>
-            <Button className="!hidden md:!inline-flex" onClick={onOptimize}>
-              <Waypoints size={15} />
-              <span className="sr-only xl:not-sr-only">{t('bar.optimize')}</span>
-            </Button>
-            <Button variant="primary" className="!px-2.5 max-md:!size-11 md:!px-3.5" onClick={onNew}>
-              <Plus size={16} />
-              <span className="hidden sm:inline">{t('bar.newDelivery')}</span>
-              <span className="sr-only sm:hidden">{t('bar.newDelivery')}</span>
-            </Button>
-          </>
-        )}
-        <div ref={ref} className="relative">
-          <IconButton
-            label={t('bar.menu')}
-            aria-haspopup="menu"
-            aria-expanded={menu}
-            className="max-md:!size-11"
-            onClick={() => setMenu((v) => !v)}
+          <button
+            type="button"
+            onClick={onSearch}
+            className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[3px] px-2 text-soft hover:bg-wash hover:text-ink md:min-h-10 md:min-w-10 2xl:w-64 2xl:justify-start 2xl:border 2xl:border-line"
           >
-            <Ellipsis size={18} />
-          </IconButton>
-          {menu && (
-            <div
-              role="menu"
-              aria-label={t('bar.menu')}
-              className="sheet anim-rise absolute right-0 mt-2 max-h-[75dvh] w-60 overflow-auto !bg-sheet p-1"
+            <Search size={16} />
+            <span className="sr-only text-[13px] 2xl:not-sr-only 2xl:truncate">
+              {t('bar.search')}
+            </span>
+            <kbd
+              aria-hidden="true"
+              className="num ml-auto hidden rounded-[2px] border border-line px-1 text-[10px] whitespace-nowrap 2xl:block"
             >
-              {/* Wider screens already have the button in the bar. */}
-              {!readOnly && (
-                <div className="md:hidden">
-                  {item(<Waypoints size={16} />, 'bar.optimize', onOptimize)}
-                </div>
+              Ctrl K
+            </kbd>
+          </button>
+          <IconButton
+            label={`${t('bar.alerts')}: ${alertCount}`}
+            aria-expanded={alertsOpen}
+            onClick={onAlerts}
+            className="relative max-md:!size-11"
+          >
+            <Bell size={17} />
+            {alertCount > 0 && (
+              <span className="num absolute top-0.5 right-0.5 min-w-4 rounded-full bg-danger px-1 text-[10px] leading-4 font-bold text-danger-ink">
+                {alertCount}
+              </span>
+            )}
+          </IconButton>
+          {divider('mx-1 hidden md:block')}
+          {!readOnly && (
+            <>
+              {canOptimize && (
+                <Button className="!hidden md:!inline-flex" onClick={onOptimize}>
+                  <Waypoints size={15} />
+                  <span className="sr-only xl:not-sr-only">{t('bar.optimize')}</span>
+                </Button>
               )}
-              {item(<Tags size={16} />, 'menu.labels', onLabels)}
-              {item(<Store size={16} />, 'menu.stores', () => onPanel('stores'))}
-              {item(<KeyRound size={16} />, 'menu.access', () => onPanel('access'))}
-              {item(<Users size={16} />, 'menu.team', () => onPanel('team'))}
-              {admin &&
-                item(<Webhook size={16} />, 'menu.integrations', () => onPanel('integrations'))}
-              {item(<Settings size={16} />, 'menu.settings', () => onPanel('settings'))}
-              <hr className="my-1 border-line" />
-              {!readOnly && item(<Upload size={16} />, 'menu.import', onImport)}
-              <a
-                role="menuitem"
-                className={buttonClass('quiet', '!w-full !justify-start !px-2.5 !font-normal')}
-                href="/api/orders/export?format=csv"
-                download
+              <Button
+                variant="primary"
+                className="!px-2.5 max-md:!size-11 md:!px-3.5"
+                onClick={onNew}
               >
-                <Download size={16} />
-                {t('menu.exportCsv')}
-              </a>
-              <a
-                role="menuitem"
-                className={buttonClass('quiet', '!w-full !justify-start !px-2.5 !font-normal')}
-                href="/api/orders/export?format=json"
-                download
-              >
-                <Download size={16} />
-                {t('menu.exportJson')}
-              </a>
-              <hr className="my-1 border-line" />
-              <div className="flex items-center justify-between px-1">
-                <LanguagePicker />
-                <ThemeToggle />
-              </div>
-              <hr className="my-1 border-line" />
-              {item(<LogOut size={16} />, 'menu.signOut', () => void signOut())}
-            </div>
+                <Plus size={16} />
+                <span className="hidden sm:inline">{t('bar.newDelivery')}</span>
+                <span className="sr-only sm:hidden">{t('bar.newDelivery')}</span>
+              </Button>
+            </>
           )}
+          <div ref={ref} className="relative">
+            <IconButton
+              label={t('bar.menu')}
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              className="max-md:!size-11"
+              onClick={() => setMenu((v) => !v)}
+            >
+              <Ellipsis size={18} />
+            </IconButton>
+            {menu && (
+              <div
+                role="menu"
+                aria-label={t('bar.menu')}
+                className="sheet anim-rise absolute right-0 mt-2 max-h-[75dvh] w-60 overflow-auto !bg-sheet p-1"
+              >
+                {/* Wider screens already have the button in the bar. */}
+                {canOptimize && (
+                  <div className="md:hidden">
+                    {item(<Waypoints size={16} />, 'bar.optimize', onOptimize)}
+                  </div>
+                )}
+                {item(<Tags size={16} />, 'menu.labels', onLabels)}
+                {item(<Store size={16} />, 'menu.stores', () => onPanel('stores'))}
+                {item(<KeyRound size={16} />, 'menu.access', () => onPanel('access'))}
+                {item(<Users size={16} />, 'menu.team', () => onPanel('team'))}
+                {admin &&
+                  item(<Webhook size={16} />, 'menu.integrations', () => onPanel('integrations'))}
+                {item(<Settings size={16} />, 'menu.settings', () => onPanel('settings'))}
+                <hr className="my-1 border-line" />
+                {!readOnly && item(<Upload size={16} />, 'menu.import', onImport)}
+                <a
+                  role="menuitem"
+                  className={buttonClass('quiet', '!w-full !justify-start !px-2.5 !font-normal')}
+                  href="/api/orders/export?format=csv"
+                  download
+                >
+                  <Download size={16} />
+                  {t('menu.exportCsv')}
+                </a>
+                <hr className="my-1 border-line" />
+                <div className="flex items-center justify-between px-1">
+                  <LanguagePicker />
+                  <ThemeToggle />
+                </div>
+                <hr className="my-1 border-line" />
+                {item(<LogOut size={16} />, 'menu.signOut', () => void signOut())}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-      {sections('flex gap-1 border-t border-line p-1 lg:hidden')}
+        {sections('flex gap-1 border-t border-line p-1 lg:hidden')}
       </div>
     </header>
   );

@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { call, createTestApp, newCourier, signUp, type TestApp } from '../helpers/app';
+import {
+  acceptProposal,
+  call,
+  createTestApp,
+  newCourier,
+  signUp,
+  type TestApp,
+} from '../helpers/app';
 import { createOsrmDouble } from '../helpers/osrm-double';
 
 const START = { lat: -22.9068, lng: -43.1729 };
@@ -289,7 +296,9 @@ describe('routing, optimization and PDPTW plan', () => {
       cookie: account.cookie,
       body: { stopIds: [...ids].reverse() },
     });
-    expect(reordered.status).toBe(200);
+    // The driver has accepted the route, so a new order of stops waits for their answer.
+    expect(reordered.status).toBe(202);
+    expect((await acceptProposal(t, courier)).status).toBe(200);
     expect(
       t.events.some((e) => e.event.type === 'route_reordered' && e.event.planId === planId),
     ).toBe(true);

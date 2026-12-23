@@ -8,7 +8,6 @@ import '../models/models.dart';
 import '../widgets/common.dart';
 import '../widgets/floating_card.dart';
 import '../widgets/vehicles.dart';
-import 'company_sheet.dart';
 
 class AccountTab extends StatelessWidget {
   const AccountTab({super.key});
@@ -237,7 +236,8 @@ class AccountTab extends StatelessWidget {
                             children: [
                               Icon(
                                 switch (event.kind) {
-                                  'route_assigned' => Icons.alt_route,
+                                  'route_assigned' ||
+                                  'route_proposed' => Icons.alt_route,
                                   'geofence' => Icons.place_outlined,
                                   _ => Icons.circle,
                                 },
@@ -250,11 +250,14 @@ class AccountTab extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      event.kind == 'route_assigned'
-                                          ? t('route.newPlanTitle')
-                                          : event.kind == 'geofence'
-                                              ? t('route.geofencePickup')
-                                              : event.kind,
+                                      switch (event.kind) {
+                                        'route_assigned' => t('route.newPlanTitle'),
+                                        'route_proposed' => t('proposal.title'),
+                                        'route_accepted' => t('proposal.accepted'),
+                                        'route_declined' => t('proposal.declined'),
+                                        'geofence' => t('route.geofencePickup'),
+                                        _ => event.kind,
+                                      },
                                       style: AppText.bodyStyle(context, size: 12.5, weight: FontWeight.w600),
                                     ),
                                     Text(
@@ -281,13 +284,6 @@ class AccountTab extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               const FloatingSetting(),
-              OutlinedButton.icon(
-                key: const Key('openCompanies'),
-                onPressed: () => showCompanySheet(context),
-                icon: const Icon(Icons.apartment_outlined, size: 18),
-                label: Text(t('company.title')),
-              ),
-              const SizedBox(height: 8),
               OutlinedButton.icon(
                 key: const Key('leaveButton'),
                 onPressed: () => _leave(context),

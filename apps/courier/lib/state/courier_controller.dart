@@ -112,6 +112,12 @@ class CourierController extends ChangeNotifier {
   String? errorCode;
   CourierHome? home;
   AssignedPlan? assignedPlan;
+
+  /// The change waiting for this driver's answer; never cached, it can end at any moment.
+  RouteProposal? proposal;
+
+  /// Set when a proposal ended without an answer from this phone: `expired` or `withdrawn`.
+  String? proposalEnded;
   GeoPoint? position;
   double? positionAccuracy;
   int? positionAt;
@@ -274,6 +280,8 @@ class CourierController extends ChangeNotifier {
   void _clearOperation() {
     home = null;
     assignedPlan = null;
+    proposal = null;
+    proposalEnded = null;
     plannerRoute = null;
     position = null;
     positionAccuracy = null;
@@ -516,6 +524,7 @@ class CourierController extends ChangeNotifier {
       access = 'active';
       home = parsedHome;
       assignedPlan = parsedPlan;
+      await _receiveProposal(RouteProposal.fromJson(rawRoute['proposal']));
       offline = false;
       errorCode = null;
       final current = vault.selected;
@@ -611,6 +620,53 @@ class CourierController extends ChangeNotifier {
     }
   }
 
+  Future<void> _receiveProposal(RouteProposal? next) async {
+    final previous = proposal;
+    proposal = next;
+    if (next != null) {
+      proposalEnded = null;
+      if (previous?.id != next.id) {
+        await _addLocalEvent('route_proposed', next.orderLabel ?? '', orderId: null);
+      }
+    } else if (previous != null) {
+      proposalEnded = previous.expiresAt <= _clock() ? 'expired' : 'withdrawn';
+    }
+  }
+
+  void dismissProposalEnded() {
+    proposalEnded = null;
+    notifyListeners();
+  }
+
+  /// Returns null when the answer was recorded, otherwise the error code.
+  Future<String?> answerProposal({
+    required bool accept,
+    String? reason,
+    String note = '',
+  }) async {
+    final current = proposal;
+    if (current == null) return 'proposal_closed';
+    String? failure;
+    try {
+      await api.answerProposal(current.id, accept: accept, reason: reason, note: note);
+    } on ApiException catch (error) {
+      // Offline keeps the card: the driver can try again before it expires.
+      if (error.offline) return 'network';
+      failure = error.code;
+    }
+    proposal = null;
+    if (failure == null) {
+      await _addLocalEvent(
+        accept ? 'route_accepted' : 'route_declined',
+        current.orderLabel ?? '',
+        orderId: null,
+      );
+    }
+    notifyListeners();
+    await refresh(silent: true);
+    return failure;
+  }
+
   Future<void> acceptNewRoute() async {
     final plan = assignedPlan;
     if (plan == null) return;
@@ -653,6 +709,7 @@ class CourierController extends ChangeNotifier {
       case 'assignment':
       case 'route_reordered':
       case 'route_ack':
+      case 'route_proposal':
       case 'order':
       case 'courier':
       case 'order_assigned':
@@ -1342,7 +1399,7 @@ class CourierController extends ChangeNotifier {
         final stop = operational[i];
         final rawOrder = planStopOrder(stop);
         final view = rawOrder == null ? null : statusView(rawOrder);
-        var completed = _completedStops.contains('plan:${stop.id}');
+        var completed = stop.completed || _completedStops.contains('plan:${stop.id}');
         if (stop.type == 'pickup' && view != null && view.pickedUp) completed = true;
         if (stop.type == 'dropoff' && view != null && view.status == 'delivered') completed = true;
         stops.add(
@@ -1355,7 +1412,8 @@ class CourierController extends ChangeNotifier {
             orderId: stop.orderId,
             planStopId: stop.id,
             order: view,
-            eta: stop.eta,
+            // Stops added on the road have no estimate.
+            eta: stop.eta > 0 ? stop.eta : null,
             dueBy: stop.dueBy,
             feasible: stop.feasible,
             reason: stop.reason,

@@ -1,5 +1,4 @@
 import { VEHICLES } from '../domain/orders';
-import { and, asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { routePoints } from '../domain/routing';
 import {
@@ -9,18 +8,11 @@ import {
   routePlanInput,
 } from '../domain/validation';
 import { getDb } from '../db/client';
-import { routePlanStops, routePlans } from '../db/schema';
 import type { AppBindings } from '../env';
-import { notify } from '../live/notify';
-import {
-  assignPlan,
-  buildPlan,
-  getPlan,
-  listPlans,
-  optimizeStops,
-  savePlan,
-} from '../services/planning';
+import { buildPlan, getPlan, listPlans, optimizeStops, savePlan } from '../services/planning';
+import { requestPlan, requestReorder } from '../services/route-changes';
 import { readBody } from './http';
+import { changeContext, replyChange } from './route-changes';
 
 export const planningRoutes = new Hono<AppBindings>();
 
@@ -132,82 +124,16 @@ planningRoutes.post('/plans/:id/assign', async (c) => {
   const { businessId } = c.get('user');
   const body = await readBody(c, planAssignInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env);
-  const result = await assignPlan(
-    db,
-    c.env,
-    businessId,
-    c.req.param('id'),
-    body.data.courierId,
-    Date.now(),
-  );
-  if (result !== 'ok') return c.json({ error: result }, result === 'not_found' ? 404 : 409);
-  const plan = await getPlan(db, businessId, c.req.param('id'));
-  return c.json({ ok: true, plan });
+  const planId = c.req.param('id');
+  const outcome = await requestPlan(changeContext(c), planId, body.data.courierId);
+  if (outcome.kind !== 'applied') return replyChange(c, outcome);
+  return replyChange(c, outcome, { plan: await getPlan(getDb(c.env), businessId, planId) });
 });
 
 planningRoutes.post('/plans/:id/reorder', async (c) => {
-  const { businessId } = c.get('user');
   const body = await readBody(c, planReorderInput);
   if ('response' in body) return body.response;
-  const db = getDb(c.env);
-  const planId = c.req.param('id');
-  const plan = await db
-    .select()
-    .from(routePlans)
-    .where(and(eq(routePlans.id, planId), eq(routePlans.businessId, businessId)))
-    .get();
-  if (!plan) return c.json({ error: 'not_found' }, 404);
-  const stops = await db
-    .select()
-    .from(routePlanStops)
-    .where(eq(routePlanStops.planId, planId))
-    .orderBy(asc(routePlanStops.seq))
-    .all();
-  const currentIds = stops.filter((s) => s.type !== 'start' && s.type !== 'end').map((s) => s.id);
-  const requested = body.data.stopIds;
-  if (
-    requested.length !== currentIds.length ||
-    new Set(requested).size !== requested.length ||
-    requested.some((id) => !currentIds.includes(id))
-  )
-    return c.json({ error: 'invalid_order' }, 400);
-  const startStop = stops.find((s) => s.type === 'start');
-  const endStop = stops.find((s) => s.type === 'end');
-  const byId = new Map(stops.map((s) => [s.id, s]));
-  const ordered = [
-    ...(startStop ? [startStop] : []),
-    ...requested.map((id) => byId.get(id) as (typeof stops)[number]),
-    ...(endStop ? [endStop] : []),
-  ];
-  for (let i = 0; i < ordered.length; i += 1) {
-    const stop = ordered[i] as (typeof stops)[number];
-    await db
-      .update(routePlanStops)
-      .set({ seq: i + 1 })
-      .where(eq(routePlanStops.id, stop.id));
-  }
-  const mapped = ordered.map((stop, index) => ({ ...stop, seq: index + 1 }));
-  if (plan.assignedCourierId) {
-    await notify(
-      c.env,
-      businessId,
-      {
-        type: 'route_reordered',
-        courierId: plan.assignedCourierId,
-        planId,
-        stops: mapped.map((s) => ({
-          seq: s.seq,
-          type: s.type,
-          label: s.label,
-          lat: s.lat,
-          lng: s.lng,
-          orderId: s.orderId,
-          eta: s.eta,
-        })),
-      },
-      { channels: ['courier'], courierId: plan.assignedCourierId },
-    );
-  }
-  return c.json({ ok: true, stopIds: requested });
+  const { stopIds } = body.data;
+  const outcome = await requestReorder(changeContext(c), c.req.param('id'), stopIds);
+  return replyChange(c, outcome, { stopIds });
 });

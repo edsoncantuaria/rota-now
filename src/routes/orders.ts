@@ -29,8 +29,6 @@ import { listOccurrences, occurrenceAsset } from '../services/occurrences';
 import { loadContext, toCourierDto, toOrderDetail, toOrderDto } from '../services/order-dto';
 import { paymentSummary } from './payments';
 import {
-  assignOrder,
-  cancelOrder,
   candidatesFor,
   createOrder,
   findOrder,
@@ -41,17 +39,11 @@ import {
 } from '../services/orders';
 import { podOfOrder, readPODAsset } from '../services/pod';
 import { pushTrackingOrder } from '../services/tracking';
+import { requestAssign, requestRemoval } from '../services/route-changes';
 import { readBody } from './http';
+import { changeContext, replyChange } from './route-changes';
 
 export const orderRoutes = new Hono<AppBindings>();
-
-const ASSIGN_STATUS = {
-  not_found: 404,
-  invalid_state: 409,
-  conflict: 409,
-  courier_unavailable: 409,
-  courier_busy: 409,
-} as const;
 
 orderRoutes.get('/', async (c) => {
   const { businessId } = c.get('user');
@@ -64,7 +56,7 @@ orderRoutes.get('/', async (c) => {
     orders: rows.map((o) => toOrderDto(o, ctx, now)),
     couriers: [...ctx.couriers.values()]
       .filter((x) => x.state !== 'removed')
-      .map((x) => toCourierDto(x, ctx.gpsFlags)),
+      .map((x) => toCourierDto(x, ctx.gpsFlags, ctx.onRoute)),
     // One-off pickups belong to their delivery only, not to the list of places.
     stores: [...ctx.stores.values()]
       .filter((s) => s.kind !== 'adhoc' && s.active === 1)
@@ -174,58 +166,14 @@ orderRoutes.get('/:id/candidates', async (c) => {
 });
 
 orderRoutes.post('/:id/assign', async (c) => {
-  const { businessId } = c.get('user');
   const body = await readBody(c, assignInput);
   if ('response' in body) return body.response;
-  const id = c.req.param('id');
-  const db = getDb(c.env);
-  const before = await findOrder(db, businessId, id);
-  const result = await assignOrder(db, businessId, id, body.data, Date.now());
-  if (result !== 'ok') return c.json({ error: result }, ASSIGN_STATUS[result]);
-  const now = Date.now();
-  await notify(c.env, businessId, { type: 'order', orderId: id });
-  await notify(
-    c.env,
-    businessId,
-    {
-      type: 'order_assigned',
-      courierId: body.data.courierId,
-      orderId: id,
-      assignedAt: now,
-    },
-    { channels: ['courier'], courierId: body.data.courierId },
-  );
-  if (before?.courierId && before.courierId !== body.data.courierId)
-    await notify(
-      c.env,
-      businessId,
-      { type: 'order_canceled', courierId: before.courierId, orderId: id },
-      { channels: ['courier'], courierId: before.courierId },
-    );
-  await pushTrackingOrder(db, c.env, id, now);
-  return c.json({ ok: true });
+  return replyChange(c, await requestAssign(changeContext(c), c.req.param('id'), body.data));
 });
 
-orderRoutes.post('/:id/cancel', async (c) => {
-  const { businessId } = c.get('user');
-  const id = c.req.param('id');
-  const db = getDb(c.env);
-  const order = await findOrder(db, businessId, id);
-  const result = await cancelOrder(db, businessId, id, Date.now());
-  if (result !== 'ok') return c.json({ error: result }, result === 'not_found' ? 404 : 409);
-  const now = Date.now();
-  await resolveOrderAlerts(db, businessId, id, now);
-  await notify(c.env, businessId, { type: 'order', orderId: id });
-  if (order?.courierId)
-    await notify(
-      c.env,
-      businessId,
-      { type: 'order_canceled', courierId: order.courierId, orderId: id },
-      { channels: ['courier'], courierId: order.courierId },
-    );
-  await pushTrackingOrder(db, c.env, id, now);
-  return c.json({ ok: true });
-});
+orderRoutes.post('/:id/cancel', async (c) =>
+  replyChange(c, await requestRemoval(changeContext(c), c.req.param('id'), { to: 'canceled' })),
+);
 
 const RESCHEDULE_STATUS = {
   not_found: 404,
@@ -248,12 +196,6 @@ orderRoutes.post('/:id/reschedule', async (c) => {
   return c.json({ ok: true });
 });
 
-const TRANSITION_STATUS = {
-  not_found: 404,
-  invalid_state: 409,
-  conflict: 409,
-} as const;
-
 orderRoutes.post('/:id/transition', async (c) => {
   const { businessId } = c.get('user');
   const body = await readBody(c, statusTransitionInput);
@@ -261,29 +203,43 @@ orderRoutes.post('/:id/transition', async (c) => {
   const id = c.req.param('id');
   const db = getDb(c.env);
   const now = Date.now();
-  const result = await transitionOrder(db, businessId, id, body.data, now);
-  if (result !== 'ok') return c.json({ error: result }, TRANSITION_STATUS[result]);
-  await notify(c.env, businessId, { type: 'order', orderId: id });
-  const order = await findOrder(db, businessId, id);
-  if (order?.courierId) {
-    const target = { channels: ['courier'] as 'courier'[], courierId: order.courierId };
-    if (order.status === 'canceled')
+  const { to, reason, code, note, expectedVersion } = body.data;
+  // Cancel, back to the queue and failure take a stop off the route: the driver may have a say.
+  if (to === 'canceled' || to === 'pending' || to === 'failed') {
+    const outcome = await requestRemoval(
+      changeContext(c, now),
+      id,
+      { to, reason, code, note },
+      expectedVersion,
+    );
+    if (outcome.kind !== 'applied') return replyChange(c, outcome);
+  } else {
+    const result = await transitionOrder(db, businessId, id, body.data, now);
+    if (result !== 'ok') return c.json({ error: result }, TRANSITION_STATUS[result]);
+    await notify(c.env, businessId, { type: 'order', orderId: id });
+    const moved = await findOrder(db, businessId, id);
+    if (moved?.courierId)
       await notify(
         c.env,
         businessId,
-        { type: 'order_canceled', courierId: order.courierId, orderId: id },
-        target,
+        { type: 'order', orderId: id },
+        { channels: ['courier'], courierId: moved.courierId },
       );
-    else await notify(c.env, businessId, { type: 'order', orderId: id }, target);
+    if (moved?.status === 'delivered') await resolveOrderAlerts(db, businessId, id, now);
+    await pushTrackingOrder(db, c.env, id, now);
   }
-  if (order && ['delivered', 'canceled', 'failed'].includes(order.status))
-    await resolveOrderAlerts(db, businessId, id, now);
-  await pushTrackingOrder(db, c.env, id, now);
+  const order = await findOrder(db, businessId, id);
   return c.json({
     ok: true,
     order: order ? await toOrderDtoWithContext(db, businessId, order, now) : null,
   });
 });
+
+const TRANSITION_STATUS = {
+  not_found: 404,
+  invalid_state: 409,
+  conflict: 409,
+} as const;
 
 async function toOrderDtoWithContext(
   db: ReturnType<typeof getDb>,

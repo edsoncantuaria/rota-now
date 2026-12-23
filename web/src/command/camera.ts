@@ -12,6 +12,8 @@ interface FrameInput {
   focus: { point: LatLng; key: number } | null;
   selectedOrder: Order | undefined;
   selectedCourier: Courier | undefined;
+  /** The focused driver, when the map shows only one. */
+  soloCourier?: Courier;
   routes: CourierRoute[];
 }
 
@@ -23,6 +25,7 @@ export function frameFor({
   focus,
   selectedOrder,
   selectedCourier,
+  soloCourier,
   routes,
 }: FrameInput): {
   key: string;
@@ -60,6 +63,13 @@ export function frameFor({
     return {
       key: `courier:${selectedCourier.id}`,
       points: [selectedCourier.position, ...(route?.stops ?? [])],
+    };
+  }
+  if (soloCourier && !planner) {
+    const route = routes.find((r) => r.courierId === soloCourier.id);
+    return {
+      key: `solo:${soloCourier.id}`,
+      points: [...(soloCourier.position ? [soloCourier.position] : []), ...(route?.stops ?? [])],
     };
   }
   const open = data.orders.filter(isOpen);

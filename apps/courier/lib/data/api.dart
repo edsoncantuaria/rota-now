@@ -155,6 +155,21 @@ class CourierApi {
 
   Future<Map<String, dynamic>> routeRaw() => _get('/api/courier/route');
 
+  /// The answer goes straight to the server: it must not wait in the offline queue.
+  Future<void> answerProposal(
+    String id, {
+    required bool accept,
+    String? reason,
+    String note = '',
+  }) => sendRaw(
+    'POST',
+    '/api/courier/route/proposals/${Uri.encodeComponent(id)}/${accept ? 'accept' : 'decline'}',
+    {
+      if (!accept && reason != null) 'reason': reason,
+      if (!accept && note.isNotEmpty) 'note': note,
+    },
+  );
+
   Future<AssignedPlan?> assignedRoute() async {
     final data = await routeRaw();
     final plan = data['plan'];

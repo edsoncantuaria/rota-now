@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { formatClock, formatDistance, formatDuration } from '../lib/format';
-import type { Courier, PlanResult, SavedPlan } from '../lib/types';
+import type { Courier, PlanResult, Proposal, SavedPlan } from '../lib/types';
 import { Button, cx, Select } from '../ui/base';
 import { Section } from '../ui/overlay';
 import { Timeline } from './Timeline';
@@ -10,6 +10,7 @@ export function PlanResultView({
   result,
   saved,
   sent,
+  proposal,
   couriers,
   plans,
   busy,
@@ -19,7 +20,9 @@ export function PlanResultView({
 }: {
   result: PlanResult;
   saved: boolean;
-  sent: { courierId: string; planId: string } | null;
+  sent: { courierId: string; planId: string; proposalId?: string } | null;
+  /** Set when the route was proposed to a driver already out. */
+  proposal: Proposal | undefined;
   couriers: Courier[];
   plans: SavedPlan[];
   busy: boolean;
@@ -76,13 +79,37 @@ export function PlanResultView({
             />
             <Button
               variant="primary"
-              disabled={busy || !courierId}
+              // Sending again while the driver decides would replace the proposal unseen.
+              disabled={
+                busy ||
+                !courierId ||
+                (!!sent?.proposalId &&
+                  sent.courierId === courierId &&
+                  (!proposal || proposal.status === 'pending'))
+              }
               onClick={() => onSend(courierId)}
             >
               {t('planner.send')}
             </Button>
           </div>
-          {sent && (
+          {sent?.proposalId && (
+            <p
+              role="status"
+              data-testid="send-state"
+              data-status={proposal?.status ?? 'pending'}
+              className={cx(
+                'rounded-[3px] border p-2 font-semibold',
+                proposal?.status === 'accepted'
+                  ? 'border-route text-route'
+                  : 'border-select text-select',
+              )}
+            >
+              {!proposal || proposal.status === 'pending'
+                ? t('planner.proposed', { name: sentName })
+                : `${sentName}: ${t(`change.status.${proposal.status}`)}`}
+            </p>
+          )}
+          {sent && !sent.proposalId && (
             <p
               role="status"
               data-testid="send-state"

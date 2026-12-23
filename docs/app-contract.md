@@ -135,3 +135,30 @@ Each episode raises one `gps_fraud` alert. The dispatch board shows the open sig
 ## Vehicle types
 
 `truck`, `van`, `car`, `moto`. `bike` only exists in older records: the app must still read it.
+
+## Route changes on a route in execution
+
+Dispatch does not change the route of a driver who is already out: it proposes, the driver decides.
+
+**When a route is in execution** (any of):
+
+- an open load of the driver is in `en_route_pickup`, `picked_up`, `en_route_dropoff` or `arrived`;
+- the driver has open loads and already delivered or failed one since the earliest open assignment (between two stops, 24 h window);
+- the last route sent to the driver was acknowledged and is not finished (a route made only of free stops counts for 12 h).
+
+Otherwise the change is applied at once, as before. It covers assigning or moving a load, canceling, returning to the queue, recording a failure, sending a planned route and reordering stops. The dispatch call answers `202 {pending: true, proposal}` when a proposal was created.
+
+**Proposal.** `GET /api/courier/route` answers `{plan, proposal}`; `proposal` is `null` or the pending one: `id`, `kind` (`add_order`, `remove_order`, `plan`, `reorder`), `status`, `createdAt`, `expiresAt`, `proposedByName` and `summary` (`orderLabel`, `outcome`, `stops[].{kind,label,change}`, `removed[]`, `distanceDeltaM`, `durationDeltaS`, `estimate` as `streets`, `straight` or `null` when not computable). The live channel sends `{type: 'route_proposal'}` when it changes; the app also reads it on every refresh. There is no push notification: the app has to be open or refresh.
+
+**Answer.**
+
+- `POST /api/courier/route/proposals/{id}/accept`
+- `POST /api/courier/route/proposals/{id}/decline` with optional `{reason, note}`; `reason` is `too_far`, `no_capacity`, `unsafe`, `shift_end` or `other`; `note` up to 140 characters.
+
+The app sends the answer directly, never through the offline queue. `409 proposal_closed`: it expired, was withdrawn or replaced. `409 proposal_stale`: the route changed since the proposal, so nothing was applied. Repeating the same answer is accepted and applies nothing again.
+
+**States.** `pending` → `accepted`, `declined`, `expired`, `canceled` (withdrawn by dispatch), `replaced` (a newer proposal) or `stale`. Without an answer in 10 minutes it expires and the route stays. A driver has at most one pending proposal. Moving a load between two drivers on route asks the current one first and then the new one.
+
+Who proposed, who answered, when, the result and the reason are kept per company and listed by `GET /api/proposals`.
+
+In `plan.stops`, `completed` marks stops already done; stops added on the road have no `eta`.

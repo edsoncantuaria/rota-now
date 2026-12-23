@@ -28,6 +28,7 @@ Gestión de logística y distribución: despacho de flota sobre un mapa vectoria
 - **Idiomas y temas.** English, Português (Brasil), Español; claro y oscuro, con el mapa sincronizado.
 - **Flota en movimiento.** Velocidad y rumbo por vehículo (o detenido, desconocido, sin señal) y seguimiento de un conductor en el mapa.
 - **Ciclo cerrado.** Entrega fallida con motivo y reprogramación, informe de puntualidad y utilización por conductor con CSV y webhooks de salida firmados.
+- **Decide el conductor.** Los cambios en una ruta en curso se proponen al conductor, que acepta o rechaza; el mapa puede mostrar un solo conductor.
 
 ## Inicio rápido
 

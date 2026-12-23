@@ -4,7 +4,7 @@ import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { formatDistance } from '../lib/format';
 import { buttonClass, Segmented } from '../ui/base';
-import { useFeedback } from '../ui/overlay';
+import { LoadFailed } from '../ui/overlay';
 import { VehicleIcon } from '../ui/VehicleIcon';
 import type { Courier } from '../lib/types';
 
@@ -30,23 +30,29 @@ const percent = (value: number | null) => (value === null ? '—' : `${value}%`)
 /** Punctuality and utilization per driver, with the same numbers in the CSV. */
 export function PerformanceReport({ tick }: { tick: number }) {
   const { t, locale, errorText } = useI18n();
-  const { toast } = useFeedback();
+  const [failure, setFailure] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>('7d');
   const [report, setReport] = useState<Performance | null>(null);
 
   useEffect(() => {
     let alive = true;
     api<Performance>(`/api/reports/performance?period=${period}`).then(
-      (res) => alive && setReport(res),
-      (error) => alive && toast(errorText(error), 'bad'),
+      (res) => {
+        if (!alive) return;
+        setReport(res);
+        setFailure('');
+      },
+      (error) => alive && setFailure(errorText(error)),
     );
     return () => {
       alive = false;
     };
-  }, [period, tick]);
+  }, [period, tick, attempt]);
 
   return (
     <div data-testid="performance">
+      {failure && <LoadFailed message={failure} onRetry={() => setAttempt((v) => v + 1)} />}
       <div className="flex flex-col gap-2 border-b border-line p-4">
         <Segmented
           label={t('report.period')}

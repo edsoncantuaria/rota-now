@@ -140,6 +140,17 @@ export async function newCourier(t: TestApp, account: Account, name = 'Davi Aran
   return { id, invite, token, device: `device-${id}` };
 }
 
+/** The driver accepts the change the central is waiting on. */
+export async function acceptProposal(t: TestApp, courier: { token: string }) {
+  const route = await call(t, 'GET', '/api/courier/route', { token: courier.token });
+  const { proposal } = route.json as unknown as { proposal: { id: string } | null };
+  if (!proposal) throw new Error('no pending proposal');
+  return call(t, 'POST', `/api/courier/route/proposals/${proposal.id}/accept`, {
+    token: courier.token,
+    body: {},
+  });
+}
+
 export const assign = (
   t: TestApp,
   account: Account,

@@ -35,6 +35,7 @@ FloatingContent? floatingContent(CourierController controller, AppStrings t) {
     ].join(' · '),
     status: [
       controller.businessName,
+      if (controller.proposal != null) t('proposal.title'),
       if (order != null) t('status.${order.status}'),
       if (!controller.sharing) t('share.short.paused'),
     ].where((part) => part.isNotEmpty).join(' · '),

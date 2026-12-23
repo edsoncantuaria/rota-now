@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  acceptProposal,
   assign,
   call,
   createTestApp,
@@ -168,7 +169,8 @@ describe('public tracking and privacy', () => {
     const otherDetail = await detailOf(account.cookie, other.id);
     expect(
       (await call(t, 'POST', `/api/orders/${other.id}/cancel`, { cookie: account.cookie })).status,
-    ).toBe(200);
+    ).toBe(202);
+    expect((await acceptProposal(t, courier)).status).toBe(200);
     const canceled = await call(t, 'GET', `/api/track/${otherDetail.order.publicToken}`);
     expect((canceled.json as { position: unknown; status: string }).position).toBeNull();
     expect((canceled.json as { status: string }).status).toBe('canceled');
@@ -228,8 +230,12 @@ describe('ETA, SLA alerts and alert actions', () => {
       cookie: account.cookie,
       body: { courierId: replacement.id },
     });
-    expect(reassigned.status).toBe(200);
-    expect(reassigned.json).toMatchObject({ ok: true, alert: { status: 'resolved' } });
+    // The driver carrying the load decides; the alert stays open until then.
+    expect(reassigned.status).toBe(202);
+    expect((await detailOf(account.cookie, order.id)).order.courier?.id).toBe(courier.id);
+    expect((await acceptProposal(t, courier)).status).toBe(200);
+    const late = await call(t, 'GET', '/api/alerts?type=late', { cookie: account.cookie });
+    expect(late.json).toMatchObject({ alerts: [{ id: lateAlert?.id, status: 'resolved' }] });
     const after = await detailOf(account.cookie, order.id);
     expect(after.order.courier?.id).toBe(replacement.id);
   });

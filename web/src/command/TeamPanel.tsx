@@ -4,7 +4,7 @@ import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import type { Role } from '../lib/types';
 import { Button, Field, IconButton, Input, PasswordInput, Select } from '../ui/base';
-import { Drawer, Section, useFeedback } from '../ui/overlay';
+import { Drawer, Section, useFeedback, LoadFailed } from '../ui/overlay';
 
 interface Member {
   id: string;
@@ -25,12 +25,16 @@ export function TeamPanel({ admin, onClose }: { admin: boolean; onClose: () => v
     role: 'dispatcher' as Role,
   });
   const [version, setVersion] = useState(0);
+  const [failure, setFailure] = useState('');
   const options = ROLES.map((id) => ({ id, label: t(`team.${id}`) }));
 
   useEffect(() => {
     api<{ members: Member[] }>('/api/team').then(
-      (res) => setMembers(res.members),
-      (e) => toast(errorText(e), 'bad'),
+      (res) => {
+        setMembers(res.members);
+        setFailure('');
+      },
+      (e) => setFailure(errorText(e)),
     );
   }, [version]);
 
@@ -45,6 +49,7 @@ export function TeamPanel({ admin, onClose }: { admin: boolean; onClose: () => v
 
   return (
     <Drawer title={t('team.title')} onClose={onClose}>
+      {failure && <LoadFailed message={failure} onRetry={() => setVersion((v) => v + 1)} />}
       <ul className="divide-y divide-line border-b border-line">
         {members.map((m) => (
           <li key={m.id} className="flex items-center gap-2 px-4 py-2.5">
