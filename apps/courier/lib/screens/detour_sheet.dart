@@ -41,7 +41,7 @@ Future<void> showDetourSheet(BuildContext context) =>
 
 const _categoryIcons = {
   DetourCategory.traffic: Icons.traffic_outlined,
-  DetourCategory.danger: Icons.warning_amber_rounded,
+  DetourCategory.danger: Icons.warning_amber_outlined,
   DetourCategory.restricted: Icons.do_not_disturb_on_outlined,
   DetourCategory.other: Icons.edit_note,
 };
@@ -202,7 +202,7 @@ class _DetourSheetState extends State<DetourSheet> {
             key: const Key('detourDone'),
             children: [
               Icon(
-                _queued ? Icons.cloud_upload_outlined : Icons.check_circle,
+                _queued ? Icons.cloud_upload_outlined : Icons.check_circle_outline,
                 size: 56,
                 color: _queued ? palette.warn : palette.route,
               ),
@@ -268,7 +268,7 @@ class _DetourSheetState extends State<DetourSheet> {
               key: const Key('detourReason-free_note'),
               onPressed: () => _send('free_note'),
               style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
-              icon: const Icon(Icons.send, size: 20),
+              icon: const Icon(Icons.send_outlined, size: 20),
               label: Text(t('detour.send')),
             ),
             const SizedBox(height: 8),

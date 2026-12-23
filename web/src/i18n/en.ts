@@ -280,7 +280,7 @@ export const en = {
   'planner.return': 'Return to A',
   'planner.endAt': 'End at B',
   'planner.end': 'End point B',
-  'planner.pairs': 'Pickup → delivery',
+  'planner.pairs': 'Pickup and delivery',
   'planner.addPair': 'Add pair',
   'planner.pairOnMap': 'Add pair on map',
   'planner.addSingle': 'Add single stop',

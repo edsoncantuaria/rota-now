@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useExit } from '../ui/useExit';
 import { excessOf, totalCargo } from '../../../src/domain/capacity';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
@@ -32,6 +33,8 @@ export function AlertsPanel({
   const { toast } = useFeedback();
   const notice = useChangeNotice();
   const replace = useReplaceGuard();
+  const root = useRef<HTMLElement>(null);
+  useExit(root, 'drawer-right');
   const [reassigning, setReassigning] = useState<string | null>(null);
   const run = async (action: () => Promise<unknown>) => {
     try {
@@ -50,13 +53,14 @@ export function AlertsPanel({
   );
   return (
     <section
+      ref={root}
       aria-label={t('alerts.title')}
       data-testid="alerts"
       className="sheet ticks anim-rise absolute top-[120px] right-2 left-2 z-30 max-h-[70dvh] overflow-auto !bg-sheet lg:top-[76px] md:right-4 md:left-auto md:w-[408px]"
     >
       <h2 className="eyebrow border-b border-line px-4 py-3">{t('alerts.title')}</h2>
       {sorted.length === 0 && <p className="p-4 text-soft">{t('alerts.empty')}</p>}
-      <ul className="divide-y divide-line">
+      <ul className="stagger divide-y divide-line">
         {sorted.map((alert) => (
           <li
             key={alert.id}

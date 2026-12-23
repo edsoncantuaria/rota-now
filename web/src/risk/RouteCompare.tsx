@@ -88,7 +88,7 @@ export function RouteCompare({
         onClick={compare}
         data-testid="compare-routes"
       >
-        <ShieldCheck size={15} />
+        <ShieldCheck size={16} />
         {busy ? t('risk.comparing') : t('risk.compare')}
       </Button>
       {stops.length > MAX_STOPS && (
@@ -108,7 +108,7 @@ export function RouteCompare({
               className="rounded-[3px] border border-danger p-2.5 text-[13px]"
             >
               <p className="flex items-center gap-1.5 font-semibold text-danger">
-                <ShieldAlert size={15} aria-hidden="true" />
+                <ShieldAlert size={16} aria-hidden="true" />
                 {t('risk.criticalStop')}
               </p>
               {result.safe_pickup_suggestion && (

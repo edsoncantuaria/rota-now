@@ -87,7 +87,7 @@ export function HistoryPanel({
             </div>
           </Section>
           {failure && <LoadFailed message={failure} onRetry={() => setAttempt((v) => v + 1)} />}
-          <ul className="divide-y divide-line">
+          <ul className="stagger divide-y divide-line">
             {items?.length === 0 && <li className="p-4 text-soft">{t('history.empty')}</li>}
             {items?.map((item) => (
               <li key={item.id}>

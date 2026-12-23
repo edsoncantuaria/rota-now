@@ -242,7 +242,7 @@ export function CourierDrawer({
 
       <Section title={t('courier.orders')}>
         {mine.length === 0 && <p className="text-soft">{t('courier.noOrders')}</p>}
-        <ul className="divide-y divide-line">
+        <ul className="stagger divide-y divide-line">
           {mine.map((o) => (
             <li key={o.id}>
               <button
@@ -274,12 +274,12 @@ export function CourierDrawer({
             }
           }}
         >
-          <History size={15} />
+          <History size={16} />
           {t('courier.replay')}
         </Button>
         {mine.length > 0 && (
           <Button className="mt-2" onClick={onLabels}>
-            <Tags size={15} />
+            <Tags size={16} />
             {t('label.manifest')}
           </Button>
         )}

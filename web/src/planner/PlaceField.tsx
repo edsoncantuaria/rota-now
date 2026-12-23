@@ -187,7 +187,7 @@ export function PlaceField({
         <div className="rounded-[6px] border border-line p-2" data-testid={`place-${mode}`}>
           {located ? (
             <p className="flex items-start gap-1.5 text-[13px]">
-              <Check size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-route" />
+              <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-route" />
               <span className="min-w-0" data-testid="place-value">
                 {text}
               </span>
@@ -224,7 +224,7 @@ export function PlaceField({
         </p>
       )}
       {open && (
-        <ul className="anim-rise mt-1 max-h-56 divide-y divide-line overflow-y-auto rounded-[6px] border border-line bg-sheet">
+        <ul className="anim-pop origin-top mt-1 max-h-56 divide-y divide-line overflow-y-auto rounded-[6px] border border-line bg-sheet">
           {places.map((s) => (
             <li key={s.id}>
               <button

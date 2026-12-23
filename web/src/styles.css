@@ -38,6 +38,7 @@
   --danger: #c81e1e;
   --danger-ink: #ffffff;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.4, 0, 1, 1);
   color-scheme: light;
 }
 :root[data-theme='dark'] {
@@ -155,10 +156,25 @@
   }
 }
 
+/*
+ * Motion: transform and opacity only, 150 to 260 ms, never delaying an action. Entrances fill
+ * backwards so the element keeps its own opacity and transform afterwards.
+ */
 @keyframes rise {
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
   }
 }
 @keyframes slide-in {
@@ -167,35 +183,18 @@
     transform: translateX(24px);
   }
 }
+@keyframes slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
 @keyframes slide-up {
   from {
     opacity: 0;
     transform: translateY(32px);
   }
 }
-@keyframes ping-ring {
-  0% {
-    opacity: 0.9;
-    transform: scale(0.7);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.9);
-  }
-}
-.anim-rise {
-  animation: rise 320ms var(--ease) both;
-}
-.anim-drawer {
-  animation: slide-in 320ms var(--ease) both;
-}
-@media (max-width: 767px) {
-  .anim-drawer {
-    animation-name: slide-up;
-  }
-}
-
-/* Motion: transform and opacity only; the reduced-motion rule below turns it all off. */
 @keyframes drop-in {
   from {
     opacity: 0;
@@ -208,25 +207,150 @@
     transform: translateX(16px);
   }
 }
-@keyframes pin-drop {
-  0% {
+@keyframes step-back {
+  from {
     opacity: 0;
-    transform: translateY(-28px) scale(0.85);
+    transform: translateX(-16px);
   }
-  70% {
-    opacity: 1;
-    transform: translateY(3px) scale(1.04);
+}
+@keyframes pin-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
   }
+}
+@keyframes marker-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes ping-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.7);
+  }
+  70%,
   100% {
-    transform: none;
+    opacity: 0;
+    transform: scale(1.7);
   }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes leave-up {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes leave-right {
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes leave-left {
+  to {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+@keyframes leave-down {
+  to {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+/* `both` keeps the panel on its own layer afterwards; without it, software renderers paint a
+   mirrored blank copy of a panel over the map canvas. */
+.anim-rise {
+  animation: rise 220ms var(--ease) both;
+}
+.anim-pop {
+  animation: pop 160ms var(--ease) backwards;
+}
+.anim-fade {
+  animation: fade 180ms var(--ease) backwards;
+}
+.anim-drawer {
+  animation: slide-in 260ms var(--ease) backwards;
+}
+.anim-drawer-left {
+  animation: slide-in-left 260ms var(--ease) backwards;
 }
 .anim-toast {
-  animation: drop-in 260ms var(--ease) both;
+  animation: drop-in 220ms var(--ease) backwards;
+}
+.anim-toast-out {
+  animation: leave-up 160ms var(--ease-out) forwards;
+  pointer-events: none !important;
 }
 .anim-step {
-  animation: step-in 280ms var(--ease) both;
+  animation: step-in 220ms var(--ease) backwards;
 }
+[data-direction='back'] .anim-step {
+  animation-name: step-back;
+}
+
+/* A short cascade for the first rows of a list; the rest arrive with the sixth. */
+.stagger > * {
+  animation: rise 220ms var(--ease) backwards;
+}
+.stagger > :nth-child(2) {
+  animation-delay: 25ms;
+}
+.stagger > :nth-child(3) {
+  animation-delay: 50ms;
+}
+.stagger > :nth-child(4) {
+  animation-delay: 75ms;
+}
+.stagger > :nth-child(5) {
+  animation-delay: 100ms;
+}
+.stagger > :nth-child(n + 6) {
+  animation-delay: 125ms;
+}
+
+/* The inert copy of a closed surface (see ui/useExit). */
+.ghost {
+  pointer-events: none !important;
+  animation: leave 150ms var(--ease-out) forwards !important;
+}
+.ghost * {
+  animation: none !important;
+  pointer-events: none !important;
+}
+.ghost-drawer-right {
+  animation-name: leave-right !important;
+}
+.ghost-drawer-left {
+  animation-name: leave-left !important;
+}
+.ghost-panel {
+  animation-name: leave-down !important;
+}
+@media (max-width: 767px) {
+  .anim-drawer,
+  .anim-drawer-left {
+    animation-name: slide-up;
+  }
+  .ghost-drawer-left,
+  .ghost-drawer-right {
+    animation-name: leave-down !important;
+  }
+}
+
+/* One stroke weight for every icon. */
+.lucide {
+  stroke-width: 1.75;
+  flex-shrink: 0;
+}
+
 .lift {
   transition:
     transform 180ms var(--ease),
@@ -343,7 +467,7 @@
   inset: -4px;
   border-radius: 50%;
   border: 2px solid var(--danger);
-  animation: ping-ring 1.8s var(--ease) infinite;
+  animation: ping-ring 2.4s var(--ease) infinite;
 }
 .mk-halo.is-risk::after {
   border-color: var(--warn);
@@ -394,7 +518,9 @@
   position: absolute;
   inset: -9px;
   pointer-events: none;
-  transition: transform 600ms var(--ease);
+  transition:
+    transform 300ms var(--ease),
+    opacity 200ms var(--ease);
 }
 .mk-courier i::before {
   content: '';
@@ -443,11 +569,29 @@
 
 .mk-pin,
 .mk-me {
-  animation: pin-drop 420ms var(--ease) both;
+  animation: pin-drop 260ms var(--ease) backwards;
+}
+.mk-new {
+  animation: marker-in 220ms var(--ease) backwards;
+}
+.mk-stop .lucide,
+.mk-pin .lucide {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
+}
+.mk-pin {
+  grid-auto-flow: column;
+  gap: 1px;
 }
 .mk-courier svg {
   width: 20px;
   height: 20px;
+}
+.mk-courier b svg {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.5;
 }
 .mk-courier.is-flagged {
   border-color: var(--danger);
@@ -487,7 +631,7 @@
   inset: -9px;
   border-radius: 50%;
   border: 2px solid var(--select);
-  animation: ping-ring 1.8s var(--ease) infinite;
+  animation: ping-ring 2.4s var(--ease) infinite;
 }
 
 input[type='range'].scrub {
@@ -529,8 +673,10 @@ input[type='range'].scrub::-moz-range-thumb {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
   .mk-halo::after,
   .mk-me::after {

@@ -1,4 +1,4 @@
-import { ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { Button, IconButton, Segmented } from '../ui/base';
@@ -24,7 +24,8 @@ function Entry({
   children,
 }: {
   title: string;
-  summary: string[];
+  /** Each line is a stop: whether it is a pickup, and its address. */
+  summary: { pickup: boolean; text: string }[];
   done: boolean;
   testId: 'pair' | 'single';
   onRemove: () => void;
@@ -48,7 +49,7 @@ function Entry({
             </IconButton>
           )}
           <IconButton label={`${t('common.remove')}: ${title}`} onClick={onRemove}>
-            <Trash2 size={15} />
+            <Trash2 size={16} />
           </IconButton>
         </span>
       </div>
@@ -56,11 +57,19 @@ function Entry({
         <div className="flex flex-col gap-2">{children}</div>
       ) : (
         <ul className="text-[13px]">
-          {summary.map((line, index) => (
-            <li key={index} className="truncate">
-              {line}
-            </li>
-          ))}
+          {summary.map((line, index) => {
+            const Arrow = line.pickup ? ArrowUp : ArrowDown;
+            return (
+              <li key={index} className="flex items-center gap-1.5">
+                <Arrow
+                  size={14}
+                  className="text-soft"
+                  aria-label={t(line.pickup ? 'order.pickup' : 'order.dropoff')}
+                />
+                <span className="truncate">{line.text}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </li>
@@ -84,7 +93,10 @@ function PairEntry({
       testId="pair"
       title={t('planner.pair', { n: index + 1 })}
       done={pair.pickup.lat !== null && pair.dropoff.lat !== null && !context.windows}
-      summary={[`↑ ${pair.pickup.text}`, `↓ ${pair.dropoff.text}`]}
+      summary={[
+        { pickup: true, text: pair.pickup.text },
+        { pickup: false, text: pair.dropoff.text },
+      ]}
       onRemove={() => edit((d) => ({ ...d, pairs: d.pairs.filter((p) => p.id !== pair.id) }))}
     >
       {(['pickup', 'dropoff'] as const).map((side) => (
@@ -130,7 +142,7 @@ function SingleEntry({
       testId="single"
       title={title}
       done={single.place.lat !== null && !context.windows}
-      summary={[`${single.type === 'pickup' ? '↑' : '↓'} ${single.place.text}`]}
+      summary={[{ pickup: single.type === 'pickup', text: single.place.text }]}
       onRemove={() => edit((d) => ({ ...d, singles: d.singles.filter((s) => s.id !== single.id) }))}
     >
       <Segmented
@@ -247,7 +259,7 @@ export function StepStops({
                   }))
             }
           >
-            <Plus size={15} />
+            <Plus size={16} />
             {t('planner.addPair')}
           </Button>
           <Button
@@ -261,12 +273,12 @@ export function StepStops({
                   }))
             }
           >
-            <Plus size={15} />
+            <Plus size={16} />
             {t('planner.addSingle')}
           </Button>
         </div>
         <Button variant="quiet" className="mt-1.5 w-full" onClick={onLoadOpen}>
-          <ListPlus size={15} />
+          <ListPlus size={16} />
           {t('planner.loadOpen')}
         </Button>
       </Section>

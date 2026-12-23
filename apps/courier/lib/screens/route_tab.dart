@@ -7,6 +7,7 @@ import '../core/theme.dart';
 import '../models/models.dart';
 import '../state/courier_controller.dart';
 import '../widgets/app_map.dart';
+import '../widgets/appear.dart';
 import '../widgets/common.dart';
 import '../widgets/alert_card.dart';
 import '../widgets/floating_card.dart';
@@ -221,11 +222,17 @@ class _RouteTabState extends State<RouteTab> {
                               const SizedBox(height: 8),
                             ],
                             if (proposal != null) ...[
-                              ProposalCard(key: ValueKey(proposal.id), proposal: proposal),
+                              Appear(
+                                key: ValueKey(proposal.id),
+                                child: ProposalCard(proposal: proposal),
+                              ),
                               const SizedBox(height: 8),
                             ] else if (controller.proposalEnded != null) ...[
                               NoticeCard(
                                 key: const Key('proposalEnded'),
+                                icon: controller.proposalEnded == 'expired'
+                                    ? Icons.timer_off_outlined
+                                    : Icons.undo,
                                 title: t('proposal.${controller.proposalEnded}'),
                                 message: t('proposal.kept'),
                                 onDismiss: controller.dismissProposalEnded,
@@ -233,41 +240,43 @@ class _RouteTabState extends State<RouteTab> {
                               const SizedBox(height: 8),
                             ],
                             if (showNewPlan) ...[
-                              SheetPanel(
-                                key: const Key('newRouteCard'),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Icon(Icons.alt_route, size: 20, color: palette.select),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            t('route.newPlanTitle'),
-                                            style: AppText.displayStyle(context, size: 16),
+                              Appear(
+                                child: SheetPanel(
+                                  key: const Key('newRouteCard'),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(Icons.alt_route, size: 20, color: palette.select),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              t('route.newPlanTitle'),
+                                              style: AppText.displayStyle(context, size: 16),
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      t('route.newPlanBody', {
-                                        'name': plan.name,
-                                        'n': plan.operationalStops.length,
-                                      }),
-                                      style: AppText.bodyStyle(context, size: 13, color: palette.soft),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    LoadingButton(
-                                      key: const Key('acceptRoute'),
-                                      label: t('route.confirmReceipt'),
-                                      busyLabel: t('route.confirming'),
-                                      icon: Icons.done_all,
-                                      busy: _accepting,
-                                      onPressed: _acceptRoute,
-                                    ),
-                                  ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        t('route.newPlanBody', {
+                                          'name': plan.name,
+                                          'n': plan.operationalStops.length,
+                                        }),
+                                        style: AppText.bodyStyle(context, size: 13, color: palette.soft),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      LoadingButton(
+                                        key: const Key('acceptRoute'),
+                                        label: t('route.confirmReceipt'),
+                                        busyLabel: t('route.confirming'),
+                                        icon: Icons.done_all,
+                                        busy: _accepting,
+                                        onPressed: _acceptRoute,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 8),
@@ -515,14 +524,18 @@ class _RouteBody extends StatelessWidget {
           ),
           const SizedBox(height: 8),
         ],
-        for (final stop in route.stops)
-          _StopTile(
-            stop: stop,
-            isCurrent: current != null && stop.key == current!.key,
-            controller: controller,
-            actionBusy: actionBusy,
-            awaitingReceipt: awaitingReceipt,
-            onPerform: onPerform,
+        for (final (index, stop) in route.stops.indexed)
+          Appear(
+            key: ValueKey('appear-${stop.key}'),
+            index: index,
+            child: _StopTile(
+              stop: stop,
+              isCurrent: current != null && stop.key == current!.key,
+              controller: controller,
+              actionBusy: actionBusy,
+              awaitingReceipt: awaitingReceipt,
+              onPerform: onPerform,
+            ),
           ),
         if (current == null)
           Padding(

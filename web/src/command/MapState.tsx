@@ -107,12 +107,12 @@ export function MapState({
           </span>
           <span className="flex w-full justify-end gap-1.5">
             <Button className="max-md:!min-h-11" onClick={onStopFollow}>
-              <X size={15} />
+              <X size={16} />
               {t('follow.stop')}
             </Button>
             {paused && (
               <Button variant="primary" className="max-md:!min-h-11" onClick={onResume}>
-                <Play size={15} />
+                <Play size={16} />
                 {t('follow.resume')}
               </Button>
             )}
@@ -135,7 +135,7 @@ export function MapState({
             )}
           </span>
           <Button className="shrink-0 max-md:!min-h-11" onClick={onShowAll}>
-            <Users size={15} />
+            <Users size={16} />
             {t('solo.clear')}
           </Button>
         </div>

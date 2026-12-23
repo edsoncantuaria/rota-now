@@ -183,10 +183,10 @@ class _LabelScanScreenState extends State<LabelScanScreen> {
     final check = _check!;
     final vars = {'label': order.label, 'other': check.other?.label ?? ''};
     final (String kind, IconData icon, Color color) = switch (check.verdict) {
-      LabelVerdict.match => ('match', Icons.check_circle, palette.route),
-      LabelVerdict.otherLoad => ('other', Icons.cancel, palette.danger),
-      LabelVerdict.unassigned => ('unassigned', Icons.cancel, palette.danger),
-      LabelVerdict.notRotaNow => ('foreign', Icons.help, palette.warn),
+      LabelVerdict.match => ('match', Icons.check_circle_outline, palette.route),
+      LabelVerdict.otherLoad => ('other', Icons.cancel_outlined, palette.danger),
+      LabelVerdict.unassigned => ('unassigned', Icons.cancel_outlined, palette.danger),
+      LabelVerdict.notRotaNow => ('foreign', Icons.help_outline, palette.warn),
       LabelVerdict.noCode => ('noCode', Icons.sync_problem, palette.warn),
     };
     final matched = check.verdict == LabelVerdict.match;

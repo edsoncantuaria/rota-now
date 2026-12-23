@@ -52,7 +52,7 @@ export function TeamPanel({ admin, onClose }: { admin: boolean; onClose: () => v
   return (
     <Drawer title={t('team.title')} onClose={onClose}>
       {failure && <LoadFailed message={failure} onRetry={() => setVersion((v) => v + 1)} />}
-      <ul className="divide-y divide-line border-b border-line">
+      <ul className="stagger divide-y divide-line border-b border-line">
         {members.map((m) => (
           <li key={m.id} className="flex items-center gap-2 px-4 py-2.5">
             <div className="min-w-0 flex-1">
@@ -87,7 +87,7 @@ export function TeamPanel({ admin, onClose }: { admin: boolean; onClose: () => v
                         await run(() => api(`/api/team/${m.id}`, { method: 'DELETE' }));
                     }}
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={16} />
                   </IconButton>
                 )}
               </>

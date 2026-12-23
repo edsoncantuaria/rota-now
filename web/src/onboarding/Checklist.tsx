@@ -1,9 +1,11 @@
-import { Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide';
+import { Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n, type Key } from '../i18n';
 import { api } from '../lib/api';
 import { useStoredFlag } from '../lib/prefs';
 import { Button, cx } from '../ui/base';
+import { StateIcon } from '../ui/StateIcon';
 
 interface Place {
   origin: string;
@@ -68,10 +70,10 @@ export function Checklist({
             {done}/{steps.length}
           </span>
         </span>
-        {!complete && (open ? <ChevronDown size={16} /> : <ChevronUp size={16} />)}
+        {!complete && <StateIcon icon={open ? ChevronDown : ChevronUp} />}
       </button>
       {open && (
-        <ol className="border-t border-line p-2">
+        <ol className="stagger border-t border-line p-2">
           {steps.map((step, index) => (
             <li key={step.key} className="flex items-center gap-2 py-1">
               <span

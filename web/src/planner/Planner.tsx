@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import type {
@@ -157,6 +157,9 @@ export function Planner({
     onState((s) => ({ ...s, step }));
   };
   const step: Step = readOnly ? 3 : state.step;
+  // The step slides in from the side it comes from.
+  const shown = useRef({ step, back: false });
+  if (shown.current.step !== step) shown.current = { step, back: step < shown.current.step };
   const reachable: Step = result ? 3 : startReady(draft) ? 2 : 1;
   const context: FieldContext = { windows: draft.windows, places, picking, onPicking };
 
@@ -164,61 +167,63 @@ export function Planner({
     <Drawer title={t('planner.title')} onClose={onClose} side="left">
       {!readOnly && <Stepper step={step} reachable={reachable} onStep={go} />}
 
-      {step === 1 && (
-        <StepStart draft={draft} context={context} edit={edit} onContinue={() => go(2)} />
-      )}
+      <div data-direction={shown.current.back ? 'back' : 'forward'}>
+        {step === 1 && (
+          <StepStart draft={draft} context={context} edit={edit} onContinue={() => go(2)} />
+        )}
 
-      {step === 2 && (
-        <StepStops
-          draft={draft}
-          context={context}
-          edit={edit}
-          busy={busy}
-          problem={problem}
-          onLoadOpen={onLoadOpen}
-          onBack={() => go(1)}
-          onCalculate={() => void calculate()}
-        />
-      )}
+        {step === 2 && (
+          <StepStops
+            draft={draft}
+            context={context}
+            edit={edit}
+            busy={busy}
+            problem={problem}
+            onLoadOpen={onLoadOpen}
+            onBack={() => go(1)}
+            onCalculate={() => void calculate()}
+          />
+        )}
 
-      {step === 3 && (
-        <div className="anim-step">
-          {result && (
-            <>
-              <Section title={t('risk.compareTitle')}>
-                <RouteCompare
-                  stops={result.stops.map(({ lat, lng, label }) => ({ lat, lng, label }))}
-                  vehicle={draft.vehicle}
+        {step === 3 && (
+          <div className="anim-step">
+            {result && (
+              <>
+                <Section title={t('risk.compareTitle')}>
+                  <RouteCompare
+                    stops={result.stops.map(({ lat, lng, label }) => ({ lat, lng, label }))}
+                    vehicle={draft.vehicle}
+                    readOnly={readOnly}
+                    result={compare.result}
+                    onResult={compare.onResult}
+                    auto
+                  />
+                </Section>
+                <PlanResultView
+                  result={result}
+                  loads={orders.filter((o) => draft.pairs.some((p) => p.orderId === o.id))}
+                  saved={!!state.planId}
+                  sent={state.sent}
+                  proposal={proposals.find((p) => p.id === state.sent?.proposalId)}
+                  couriers={couriers}
+                  plans={plans}
+                  busy={busy}
                   readOnly={readOnly}
-                  result={compare.result}
-                  onResult={compare.onResult}
-                  auto
+                  onSave={async () => {
+                    if (await persist()) toast(t('planner.planSaved'));
+                  }}
+                  onSend={send}
                 />
-              </Section>
-              <PlanResultView
-                result={result}
-                loads={orders.filter((o) => draft.pairs.some((p) => p.orderId === o.id))}
-                saved={!!state.planId}
-                sent={state.sent}
-                proposal={proposals.find((p) => p.id === state.sent?.proposalId)}
-                couriers={couriers}
-                plans={plans}
-                busy={busy}
-                readOnly={readOnly}
-                onSave={async () => {
-                  if (await persist()) toast(t('planner.planSaved'));
-                }}
-                onSend={send}
-              />
-            </>
-          )}
-          {!readOnly && (
-            <StepFooter problem={problem}>
-              <Button onClick={() => go(2)}>{t('common.back')}</Button>
-            </StepFooter>
-          )}
-        </div>
-      )}
+              </>
+            )}
+            {!readOnly && (
+              <StepFooter problem={problem}>
+                <Button onClick={() => go(2)}>{t('common.back')}</Button>
+              </StepFooter>
+            )}
+          </div>
+        )}
+      </div>
 
       {(step === 1 || readOnly) && plans.length > 0 && (
         <SavedPlans plans={plans} onOpen={openSaved} />

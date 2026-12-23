@@ -117,9 +117,12 @@ class CourierMap extends StatefulWidget {
   State<CourierMap> createState() => _CourierMapState();
 }
 
-class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateMixin {
+class _CourierMapState extends State<CourierMap> with TickerProviderStateMixin {
   final MapController _map = MapController();
   late final AnimationController _motion;
+  late final AnimationController _camera;
+  MapCamera? _cameraFrom;
+  MapCamera? _cameraTo;
   GeoPoint? _from;
   GeoPoint? _to;
 
@@ -130,6 +133,8 @@ class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateM
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..addListener(() => setState(() {}));
+    _camera = AnimationController(vsync: this, duration: const Duration(milliseconds: 300))
+      ..addListener(_moveCamera);
     _from = widget.courierPosition;
     _to = widget.courierPosition;
     WidgetsBinding.instance.addPostFrameCallback((_) => _fitToContent(force: true));
@@ -163,8 +168,25 @@ class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateM
       }
     }
     if (oldWidget.fitKey != widget.fitKey && widget.fitKey != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _fitToContent(force: true));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _fitToContent(force: true, animate: true),
+      );
     }
+  }
+
+  void _moveCamera() {
+    final from = _cameraFrom;
+    final to = _cameraTo;
+    if (from == null || to == null) return;
+    final t = Curves.easeInOutCubic.transform(_camera.value);
+    double mix(double a, double b) => a + (b - a) * t;
+    _map.move(
+      LatLng(
+        mix(from.center.latitude, to.center.latitude),
+        mix(from.center.longitude, to.center.longitude),
+      ),
+      mix(from.zoom, to.zoom),
+    );
   }
 
   GeoPoint? _currentPosition() {
@@ -175,7 +197,7 @@ class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateM
     return interpolatePoint(from, to, t);
   }
 
-  void _fitToContent({bool force = false}) {
+  void _fitToContent({bool force = false, bool animate = false}) {
     if (!mounted) return;
     final points = <LatLng>[
       for (final stop in widget.stops) _latLng(stop.point),
@@ -192,18 +214,25 @@ class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateM
       _map.move(points.first, widget.initialZoom + 1);
       return;
     }
-    _map.fitCamera(
-      CameraFit.coordinates(
-        coordinates: points,
-        padding: widget.fitPadding,
-        maxZoom: 16.5,
-      ),
+    final fit = CameraFit.coordinates(
+      coordinates: points,
+      padding: widget.fitPadding,
+      maxZoom: 16.5,
     );
+    _camera.stop();
+    if (!animate || AppMotion.reduced(context)) {
+      _map.fitCamera(fit);
+      return;
+    }
+    _cameraFrom = _map.camera;
+    _cameraTo = fit.fit(_map.camera);
+    _camera.forward(from: 0);
   }
 
   @override
   void dispose() {
     _motion.dispose();
+    _camera.dispose();
     _map.dispose();
     super.dispose();
   }
@@ -292,6 +321,10 @@ class _CourierMapState extends State<CourierMap> with SingleTickerProviderStateM
             interactionOptions: const InteractionOptions(
               flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
             ),
+            // A hand on the map wins over a camera still on its way.
+            onPositionChanged: (camera, hasGesture) {
+              if (hasGesture) _camera.stop();
+            },
             onTap: widget.onTap == null
                 ? null
                 : (tapPosition, latLng) => widget.onTap!(GeoPoint(latLng.latitude, latLng.longitude)),

@@ -14,7 +14,7 @@ export function GpsBadges({ flags }: { flags: GpsSignal[] }) {
           data-testid={`gps-${flag}`}
           className="anim-rise inline-flex items-center gap-1 rounded-[4px] border border-danger px-1.5 text-[11px] leading-5 font-semibold text-danger"
         >
-          <ShieldAlert size={11} aria-hidden="true" />
+          <ShieldAlert size={12} aria-hidden="true" />
           {t(`gps.${flag}`)}
         </span>
       ))}

@@ -45,21 +45,21 @@ export function usePaletteActions({
   const writing = viewer
     ? []
     : [
-        action('new', t('bar.newDelivery'), <Plus size={15} />, onNew),
-        action('optimize', t('bar.optimize'), <Waypoints size={15} />, onOptimize),
-        action('import', t('menu.import'), <Upload size={15} />, onImport),
+        action('new', t('bar.newDelivery'), <Plus size={16} />, onNew),
+        action('optimize', t('bar.optimize'), <Waypoints size={16} />, onOptimize),
+        action('import', t('menu.import'), <Upload size={16} />, onImport),
       ];
   return [
     ...writing,
-    action('planner', t('menu.planner'), <Route size={15} />, () => onPanel('planner')),
-    action('history', t('menu.history'), <History size={15} />, () => onPanel('history')),
-    action('stores', t('menu.stores'), <Store size={15} />, () => onPanel('stores')),
-    action('team', t('menu.team'), <Users size={15} />, () => onPanel('team')),
-    action('settings', t('menu.settings'), <Settings size={15} />, () => onPanel('settings')),
-    action('integrations', t('menu.integrations'), <Webhook size={15} />, () =>
+    action('planner', t('menu.planner'), <Route size={16} />, () => onPanel('planner')),
+    action('history', t('menu.history'), <History size={16} />, () => onPanel('history')),
+    action('stores', t('menu.stores'), <Store size={16} />, () => onPanel('stores')),
+    action('team', t('menu.team'), <Users size={16} />, () => onPanel('team')),
+    action('settings', t('menu.settings'), <Settings size={16} />, () => onPanel('settings')),
+    action('integrations', t('menu.integrations'), <Webhook size={16} />, () =>
       onPanel('integrations'),
     ),
-    action('theme', t('palette.themeAction'), <Sun size={15} />, () =>
+    action('theme', t('palette.themeAction'), <Sun size={16} />, () =>
       setTheme(theme === 'dark' ? 'light' : 'dark'),
     ),
     ...LOCALES.map((l) =>
@@ -70,7 +70,7 @@ export function usePaletteActions({
         () => setLocale(l.id),
       ),
     ),
-    action('out', t('menu.signOut'), <LogOut size={15} />, () => void signOut()),
+    action('out', t('menu.signOut'), <LogOut size={16} />, () => void signOut()),
   ];
 }
 

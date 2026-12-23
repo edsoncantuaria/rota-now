@@ -44,7 +44,7 @@ export function Stepper({
                   id > step && 'border-line',
                 )}
               >
-                {id < step ? <Check size={13} aria-hidden="true" /> : id}
+                {id < step ? <Check size={14} aria-hidden="true" /> : id}
               </span>
               <span className="truncate">{t(label)}</span>
             </button>

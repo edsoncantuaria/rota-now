@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, Check, MapPin, TriangleAlert } from 'lucide-react';
 import maplibregl, { type GeoJSONSource, type Map as MapLibre } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -6,7 +7,7 @@ import { useTheme } from '../lib/prefs';
 import { FLEET } from '../lib/vehicles';
 import { VehicleIcon } from '../ui/VehicleIcon';
 import type { AppConfig, LatLng, Vehicle } from '../lib/types';
-import { reducedMotion, syncMarkers, type Held } from './markers';
+import { GLIDE_MS, reducedMotion, syncMarkers, type Held, type MarkIcon } from './markers';
 import { registerPmtiles, tintStyle } from './style';
 import { drawZones, zoneTooltip } from './zones';
 
@@ -14,6 +15,7 @@ export interface MapStop extends LatLng {
   id: string;
   label: string;
   text: string;
+  icon?: MarkIcon;
   kind: 'pickup' | 'dropoff' | 'open';
   color?: string | undefined;
   alert?: 'late' | 'risk' | undefined;
@@ -48,6 +50,7 @@ export interface MapLine {
 export interface MapPin extends LatLng {
   id: string;
   text: string;
+  icon?: MarkIcon;
   label: string;
   bad?: boolean;
   /** Deliveries are round, pickups and terminals square, as in the timeline. */
@@ -103,6 +106,15 @@ export interface MapViewProps {
 
 const RIO: LngLat = [-43.178, -22.915];
 
+/** Icons the HTML markers draw, keyed by the name a stop or pin asks for. */
+const MARK_ICONS = {
+  check: Check,
+  up: ArrowUp,
+  down: ArrowDown,
+  place: MapPin,
+  alert: TriangleAlert,
+} satisfies Record<MarkIcon, typeof Check>;
+
 export function MapView(props: MapViewProps) {
   const { t } = useI18n();
   const { theme } = useTheme();
@@ -113,6 +125,7 @@ export function MapView(props: MapViewProps) {
   const [failed, setFailed] = useState(false);
   const markers = useRef(new Map<string, Held>());
   const icons = useRef<HTMLSpanElement>(null);
+  const following = useRef(false);
   const latest = useRef(props);
   latest.current = props;
   const styleUrl = props.config
@@ -306,7 +319,13 @@ export function MapView(props: MapViewProps) {
   useEffect(() => {
     const instance = map.current;
     const target = props.follow;
-    if (!instance || !target) return;
+    if (!instance || !target) {
+      following.current = false;
+      return;
+    }
+    // While already following, the camera moves at the marker's own pace so the two stay together.
+    const tracking = following.current;
+    following.current = true;
     const pad = latest.current.padding;
     const small = instance.getContainer().clientWidth < 768;
     instance.easeTo({
@@ -314,7 +333,8 @@ export function MapView(props: MapViewProps) {
       zoom: Math.max(instance.getZoom(), 15),
       // Centres in the part of the map the panels leave free.
       offset: pad && !small ? [(pad.left - pad.right) / 2, 0] : [0, 0],
-      duration: reducedMotion() ? 0 : 700,
+      duration: reducedMotion() ? 0 : tracking ? GLIDE_MS : 450,
+      ...(tracking ? { easing: (t: number) => t } : {}),
     });
   }, [props.follow?.lat, props.follow?.lng, styleTick]);
 
@@ -332,10 +352,13 @@ export function MapView(props: MapViewProps) {
       data-ready={styleTick > 0}
     >
       <div ref={host} style={{ position: 'absolute', inset: 0 }} />
-      {/* Vehicle icons the HTML markers copy. */}
+      {/* Icons the HTML markers copy. */}
       <span ref={icons} hidden>
         {([...FLEET, 'bike'] as const).map((vehicle) => (
           <VehicleIcon key={vehicle} vehicle={vehicle} />
+        ))}
+        {Object.entries(MARK_ICONS).map(([name, Icon]) => (
+          <Icon key={name} data-mark={name} />
         ))}
       </span>
       {failed && (

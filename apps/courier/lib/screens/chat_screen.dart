@@ -142,7 +142,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                   IconButton.filled(
                     key: const Key('chatSend'),
                     onPressed: _sending ? null : _send,
-                    icon: const Icon(Icons.send_rounded, size: 18),
+                    icon: const Icon(Icons.send_outlined, size: 18),
                     tooltip: t('chat.send'),
                   ),
                 ],

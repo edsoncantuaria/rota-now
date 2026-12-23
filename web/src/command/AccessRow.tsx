@@ -1,8 +1,10 @@
+import { ChevronDown, ChevronUp } from 'lucide';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import type { CourierState } from '../lib/types';
 import { Button, cx } from '../ui/base';
+import { StateIcon } from '../ui/StateIcon';
 
 export type AccessAction = 'approve' | 'suspend' | 'reactivate' | 'revoke';
 
@@ -98,6 +100,7 @@ export function AccessRow({
           ))}
         <Button variant="quiet" aria-expanded={history !== null} onClick={toggleHistory}>
           {t('access.history')}
+          <StateIcon icon={history !== null ? ChevronUp : ChevronDown} />
         </Button>
       </div>
       {failure && (

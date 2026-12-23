@@ -127,7 +127,8 @@ export default function Track({ token }: { token: string }) {
             pins={[
               {
                 id: 'dest',
-                text: good ? '✓' : 'B',
+                text: good ? '' : 'B',
+                ...(good ? { icon: 'check' as const } : {}),
                 label: snapshot.destination.address,
                 ...snapshot.destination,
               },
@@ -155,8 +156,9 @@ export default function Track({ token }: { token: string }) {
               {t('track.hello', { name: snapshot.customer })}
             </p>
             <h1
+              key={snapshot.status}
               className={cx(
-                'mt-1 text-[28px] leading-tight font-bold',
+                'anim-rise mt-1 text-[28px] leading-tight font-bold',
                 good && 'text-route',
                 bad && 'text-danger',
               )}
@@ -225,7 +227,7 @@ export default function Track({ token }: { token: string }) {
           </section>
           <section className="border-t border-line px-5 py-4">
             <h2 className="eyebrow mb-2">{t('order.timeline')}</h2>
-            <ol data-testid="track-timeline">
+            <ol className="stagger" data-testid="track-timeline">
               {[...snapshot.timeline].reverse().map((event, index) => (
                 <li
                   key={`${event.type}-${event.at}-${index}`}

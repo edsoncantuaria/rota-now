@@ -133,15 +133,23 @@ export function buildScene({
         id: string,
         text: string,
         place: { lat: number | null; lng: number | null; text: string },
+        icon?: 'up' | 'down',
       ) => {
         if (place.lat !== null && place.lng !== null)
-          pins.push({ id, text, label: place.text || text, lat: place.lat, lng: place.lng });
+          pins.push({
+            id,
+            text,
+            label: place.text || text,
+            lat: place.lat,
+            lng: place.lng,
+            ...(icon ? { icon } : {}),
+          });
       };
       add('a', 'A', draft.start);
       if (draft.endMode === 'end') add('b', 'B', draft.end);
       draft.pairs.forEach((p, i) => {
-        add(`p${p.id}`, `↑${i + 1}`, p.pickup);
-        add(`d${p.id}`, `↓${i + 1}`, p.dropoff);
+        add(`p${p.id}`, String(i + 1), p.pickup, 'up');
+        add(`d${p.id}`, String(i + 1), p.dropoff, 'down');
       });
       draft.singles.forEach((s, i) => add(`s${s.id}`, `S${i + 1}`, s.place));
     }
@@ -193,7 +201,8 @@ export function buildScene({
     stops.push({
       id: `${order.id}:dropoff`,
       label: t('map.stop', { n: order.label, label: order.customer }),
-      text: done ? '✓' : '?',
+      text: done ? '' : '?',
+      ...(done ? { icon: 'check' as const } : {}),
       kind: 'open',
       alert: alertOf(order.id),
       selected: selection?.id === order.id,
@@ -229,6 +238,7 @@ export function buildScene({
         ...order.dest,
       });
   }
-  if (focus?.name) pins.push({ id: 'focus', text: '•', label: focus.name, ...focus.point });
+  if (focus?.name)
+    pins.push({ id: 'focus', text: '', icon: 'place', label: focus.name, ...focus.point });
   return { stops, lines, pins, rings, couriers: pinsCouriers };
 }

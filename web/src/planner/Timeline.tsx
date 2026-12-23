@@ -17,7 +17,7 @@ export function planReason(stop: PlanStop, t: ReturnType<typeof useI18n>['t']): 
 export function Timeline({ stops }: { stops: PlanStop[] }) {
   const { t } = useI18n();
   return (
-    <ol data-testid="timeline">
+    <ol className="stagger" data-testid="timeline">
       {stops.map((stop, index) => {
         const terminal = stop.type === 'start' || stop.type === 'end';
         const label =

@@ -163,7 +163,7 @@ export function OrderDrawer({
               className="num inline-flex items-center gap-1.5 underline"
               href={telHref(order.customerPhone)}
             >
-              <Phone size={13} />
+              <Phone size={14} />
               {maskPhone(order.customerPhone)}
             </a>
           </dd>
@@ -296,7 +296,7 @@ export function OrderDrawer({
 
       <Section title={t('label.title')}>
         <Button onClick={onLabel} data-testid="open-label">
-          <Tag size={15} />
+          <Tag size={16} />
           {t('label.open')}
         </Button>
       </Section>
@@ -309,7 +309,7 @@ export function OrderDrawer({
           <div className="flex gap-2">
             <CopyButton value={trackUrl} label={t('common.copy')} />
             <a className={buttonClass()} href={order.trackPath!} target="_blank" rel="noreferrer">
-              <ExternalLink size={15} />
+              <ExternalLink size={16} />
               {t('common.open')}
             </a>
           </div>

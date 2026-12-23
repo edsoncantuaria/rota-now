@@ -153,7 +153,7 @@ export function SavedPlans({
   const { t, locale } = useI18n();
   return (
     <Section title={t('planner.saved')}>
-      <ul className="divide-y divide-line">
+      <ul className="stagger divide-y divide-line">
         {plans.slice(0, 8).map((plan) => (
           <li key={plan.id}>
             <button

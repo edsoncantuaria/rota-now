@@ -81,7 +81,7 @@ export function ImportOrders({
           ]}
         />
         <label className={cx(buttonClass(), 'focus-within:outline-2 focus-within:outline-select')}>
-          <Upload size={15} />
+          <Upload size={16} />
           {t('import.file')}
           <input
             type="file"
@@ -103,7 +103,7 @@ export function ImportOrders({
           download="rotanow-orders-template.csv"
           href={`data:text/csv;charset=utf-8,${encodeURIComponent(`\uFEFF${CSV_TEMPLATES[locale]}`)}`}
         >
-          <Download size={15} />
+          <Download size={16} />
           {t('import.template')}
         </a>
       </div>

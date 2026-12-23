@@ -4,6 +4,7 @@ import '../app_scope.dart';
 import '../core/i18n.dart';
 import '../core/theme.dart';
 import '../state/courier_controller.dart';
+import '../widgets/appear.dart';
 import '../widgets/common.dart';
 import 'account_tab.dart';
 import 'chat_screen.dart';
@@ -188,12 +189,16 @@ class _HomeShellState extends State<HomeShell> {
             child: ListenableBuilder(
               listenable: controller,
               builder: (context, _) {
-                return switch (_index) {
-                  0 => const RouteTab(),
-                  1 => PlannerTab(onStartNavigation: () => setState(() => _index = 0)),
-                  2 => const ChatTab(),
-                  _ => const AccountTab(),
-                };
+                // The tab left is dropped at once; only the one chosen comes in.
+                return Appear(
+                  key: ValueKey(_index),
+                  child: switch (_index) {
+                    0 => const RouteTab(),
+                    1 => PlannerTab(onStartNavigation: () => setState(() => _index = 0)),
+                    2 => const ChatTab(),
+                    _ => const AccountTab(),
+                  },
+                );
               },
             ),
           ),

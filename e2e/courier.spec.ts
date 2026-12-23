@@ -71,6 +71,34 @@ test('courier positions move the pin live, without a reload', async ({ page }) =
   await expect(pin).toHaveAttribute('data-lat', '-22.91500', { timeout: 8_000 });
 });
 
+test('a slower reload never puts a driver back where they were', async ({ page }) => {
+  const courier = await newCourier(page);
+  await openBoard(page);
+  await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
+  const pin = page.getByTestId('map-courier');
+  await expect(pin).toHaveAttribute('data-lat', '-22.90680');
+
+  // The next reload reads the old position and only answers after the driver has moved.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let read = () => {};
+  const wasRead = new Promise<void>((resolve) => (read = resolve));
+  await page.route('**/api/orders', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    read();
+    await held;
+    await route.fulfill({ response });
+  });
+  await newOrder(page, 'Late Reload');
+  await wasRead;
+  await sendPosition(page.request, courier, { lat: -22.915, lng: -43.176 });
+  await expect(pin).toHaveAttribute('data-lat', '-22.91500');
+  release();
+  await expect(page.getByTestId('queue-order').filter({ hasText: 'Late Reload' })).toBeVisible();
+  await expect(pin).toHaveAttribute('data-lat', '-22.91500');
+});
+
 test('replays the planned route against what was traveled', async ({ page }) => {
   const courier = await newCourier(page);
   const order = await newOrder(page);

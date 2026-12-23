@@ -120,7 +120,7 @@ export function SettingsPanel({ admin, onClose }: { admin: boolean; onClose: () 
       <Section title={t('settings.data')}>
         <div className="flex flex-wrap gap-2">
           <a className={buttonClass()} href="/api/account/export" download>
-            <Download size={15} />
+            <Download size={16} />
             {t('settings.export')}
           </a>
           {admin && (

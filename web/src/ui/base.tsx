@@ -1,4 +1,5 @@
-import { Check, ChevronDown, Copy, Eye, EyeOff, Moon, Sun, X } from 'lucide-react';
+import { Check as CheckNode, ChevronDown, ChevronUp, Copy, Eye, EyeOff, Moon, Sun } from 'lucide';
+import { Check, X } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -12,6 +13,7 @@ import { LOCALES, useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { useTheme } from '../lib/prefs';
 import { onLink } from '../lib/router';
+import { StateIcon } from './StateIcon';
 
 export const cx = (...parts: (string | false | null | undefined)[]): string =>
   parts.filter(Boolean).join(' ');
@@ -120,7 +122,7 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
         className="absolute top-0 right-0"
         onClick={() => setVisible((v) => !v)}
       >
-        {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+        <StateIcon icon={visible ? EyeOff : Eye} size={18} />
       </IconButton>
     </div>
   );
@@ -230,16 +232,13 @@ export function Select({
         <span className={cx('truncate', !current && 'text-soft')}>
           {current?.label ?? placeholder}
         </span>
-        <ChevronDown
-          size={16}
-          className={cx('shrink-0 transition-transform', open && 'rotate-180')}
-        />
+        <StateIcon icon={open ? ChevronUp : ChevronDown} />
       </button>
       {open && (
         <ul
           role="listbox"
           aria-label={label}
-          className="sheet anim-rise absolute z-30 mt-1 max-h-56 w-full min-w-44 overflow-auto p-1"
+          className="sheet anim-pop absolute z-30 origin-top mt-1 max-h-56 w-full min-w-44 overflow-auto p-1"
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown') {
               event.preventDefault();
@@ -267,7 +266,7 @@ export function Select({
                 {option.meta && (
                   <span className="num shrink-0 text-xs text-soft">{option.meta}</span>
                 )}
-                {option.id === value && <Check size={15} className="shrink-0 text-route" />}
+                {option.id === value && <Check size={16} className="shrink-0 text-route" />}
               </button>
             </li>
           ))}
@@ -309,7 +308,7 @@ export function ThemeToggle() {
       label={t('theme.toggle')}
       onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
     >
-      {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+      <StateIcon icon={theme === 'dark' ? Sun : Moon} size={18} />
     </IconButton>
   );
 }
@@ -360,7 +359,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
         }
       }}
     >
-      {done ? <Check size={15} /> : <Copy size={15} />}
+      <StateIcon icon={done ? CheckNode : Copy} />
       <span aria-live="polite">{done ? t('common.copied') : label}</span>
     </Button>
   );

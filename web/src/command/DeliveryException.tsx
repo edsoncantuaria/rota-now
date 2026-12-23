@@ -33,12 +33,12 @@ export function DeliveryException({
     <Section title={t('exception.title')}>
       {failed ? (
         <Button variant="primary" onClick={() => setOpen(true)}>
-          <CalendarClock size={15} />
+          <CalendarClock size={16} />
           {t('exception.reschedule')}
         </Button>
       ) : (
         <Button onClick={() => setOpen(true)}>
-          <PackageX size={15} />
+          <PackageX size={16} />
           {t('exception.fail')}
         </Button>
       )}

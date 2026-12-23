@@ -281,7 +281,7 @@ export const es: Dictionary = {
   'planner.return': 'Volver a A',
   'planner.endAt': 'Terminar en B',
   'planner.end': 'Punto final B',
-  'planner.pairs': 'Recogida → entrega',
+  'planner.pairs': 'Recogida y entrega',
   'planner.addPair': 'Añadir par',
   'planner.pairOnMap': 'Par en el mapa',
   'planner.addSingle': 'Parada suelta',

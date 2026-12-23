@@ -7,7 +7,8 @@ import { Button, cx, IconButton, Segmented } from '../ui/base';
 import { StatusTag } from '../ui/overlay';
 import { VehicleIcon } from '../ui/VehicleIcon';
 import { FLEET } from '../lib/vehicles';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useExit } from '../ui/useExit';
 import { FilterChips } from './FilterChips';
 import type { Filter } from './filters';
 import { GpsBadges } from './GpsBadges';
@@ -55,16 +56,19 @@ export function Queue({
 }) {
   const { t } = useI18n();
   const now = useNow();
+  const root = useRef<HTMLElement>(null);
+  useExit(root, 'panel');
   const [fleet, setFleet] = useState<Vehicle | 'all'>('all');
   const waiting = proposals.filter((p) => p.status === 'pending');
   const awaitingTag = (
-    <span className="rounded-[2px] border border-select px-1.5 text-[11px] leading-5 font-semibold text-select">
+    <span className="anim-pop rounded-[2px] border border-select px-1.5 text-[11px] leading-5 font-semibold text-select">
       {t('change.awaiting')}
     </span>
   );
   const shownCouriers = couriers.filter((c) => fleet === 'all' || c.vehicle === fleet);
   return (
     <section
+      ref={root}
       aria-label={t('queue.title')}
       data-testid="queue"
       className="sheet ticks anim-rise absolute inset-x-0 bottom-0 z-10 flex max-h-[58dvh] flex-col md:top-[128px] md:right-auto md:bottom-8 md:left-4 md:max-h-none md:w-[332px] lg:top-[76px]"
@@ -95,7 +99,7 @@ export function Queue({
           ]}
         />
         <IconButton label={t('queue.hide')} onClick={onHide}>
-          <PanelLeftClose size={17} />
+          <PanelLeftClose size={18} />
         </IconButton>
       </div>
       {tab === 'orders' && <FilterChips filter={filter} counts={counts} onFilter={onFilter} />}
@@ -104,7 +108,7 @@ export function Queue({
           {t('solo.queue')}
         </p>
       )}
-      <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
+      <ul className="stagger min-h-0 flex-1 divide-y divide-line overflow-y-auto">
         {tab === 'orders' && orders.length === 0 && (
           <li className="p-4 text-soft">{t('queue.emptyOrders')}</li>
         )}
@@ -235,7 +239,7 @@ export function Queue({
       {tab === 'couriers' && !readOnly && (
         <div className="border-t border-line p-2">
           <Button className="w-full" onClick={onAddCourier}>
-            <Plus size={15} />
+            <Plus size={16} />
             {t('queue.addCourier')}
           </Button>
         </div>

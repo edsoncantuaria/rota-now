@@ -824,7 +824,7 @@ class _PlaceEditorState extends State<_PlaceEditor> {
                     hintText: t('planner.placeHint'),
                     isDense: true,
                     prefixIcon: widget.place.located
-                        ? Icon(Icons.place, size: 18, color: palette.route)
+                        ? Icon(Icons.place_outlined, size: 18, color: palette.route)
                         : null,
                   ),
                   onChanged: (value) {

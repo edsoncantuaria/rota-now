@@ -118,7 +118,7 @@ export function RiskPanel({
 
       <Section title={t('risk.manual')}>
         {zones.length === 0 && <p className="text-soft">{t('risk.manualEmpty')}</p>}
-        <ul className="divide-y divide-line">
+        <ul className="stagger divide-y divide-line">
           {zones.map((zone) => (
             <li key={zone.id} className="flex items-center gap-2 py-1.5">
               <button
@@ -137,7 +137,7 @@ export function RiskPanel({
                   label={`${t('common.remove')}: ${zone.name}`}
                   onClick={() => void remove(zone)}
                 >
-                  <Trash2 size={15} />
+                  <Trash2 size={16} />
                 </IconButton>
               )}
             </li>
@@ -145,7 +145,7 @@ export function RiskPanel({
         </ul>
         {!readOnly && !drawing && (
           <Button className="mt-2" onClick={() => onDrawing([])}>
-            <PencilLine size={15} />
+            <PencilLine size={16} />
             {t('risk.draw')}
           </Button>
         )}
@@ -188,7 +188,7 @@ export function RiskPanel({
                 disabled={drawing.length === 0}
                 onClick={() => onDrawing(drawing.slice(0, -1))}
               >
-                <Undo2 size={15} />
+                <Undo2 size={16} />
                 {t('risk.undo')}
               </Button>
               <Button variant="quiet" onClick={() => onDrawing(null)}>
@@ -201,7 +201,7 @@ export function RiskPanel({
 
       <Section title={t('risk.events')}>
         {events.length === 0 && <p className="text-soft">{t('risk.eventsEmpty')}</p>}
-        <ul className="divide-y divide-line">
+        <ul className="stagger divide-y divide-line">
           {events.map((event) => (
             <li key={event.id} className="py-2">
               <button

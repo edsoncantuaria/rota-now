@@ -148,12 +148,12 @@ export function LogoSection({ canEdit, onChanged }: { canEdit: boolean; onChange
           />
           <div className="flex flex-wrap gap-1.5">
             <Button disabled={busy} onClick={() => picker.current?.click()}>
-              <ImageUp size={15} />
+              <ImageUp size={16} />
               {logo ? t('logo.replace') : t('logo.upload')}
             </Button>
             {logo && (
               <Button variant="quiet" disabled={busy} onClick={() => void askRemove()}>
-                <Trash2 size={15} />
+                <Trash2 size={16} />
                 {t('logo.remove')}
               </Button>
             )}

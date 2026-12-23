@@ -1,7 +1,6 @@
 import {
   Bell,
   Download,
-  Ellipsis,
   History,
   KeyRound,
   Webhook,
@@ -18,6 +17,7 @@ import {
   Users,
   Waypoints,
 } from 'lucide-react';
+import { Ellipsis, X } from 'lucide';
 import { useState, type ReactNode } from 'react';
 import { useI18n, type Key } from '../i18n';
 import { api } from '../lib/api';
@@ -32,6 +32,7 @@ import {
   ThemeToggle,
   useDismiss,
 } from '../ui/base';
+import { StateIcon } from '../ui/StateIcon';
 
 export type Panel =
   'planner' | 'history' | 'stores' | 'team' | 'settings' | 'risk' | 'access' | 'integrations';
@@ -118,7 +119,7 @@ export function CommandBar({
           {active === panel && (
             <span
               aria-hidden="true"
-              className="anim-rise absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-route"
+              className="anim-fade absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-route"
             />
           )}
         </button>
@@ -184,7 +185,7 @@ export function CommandBar({
             onClick={onAlerts}
             className="relative max-md:!size-11"
           >
-            <Bell size={17} />
+            <Bell size={18} />
             {alertCount > 0 && (
               <span className="num absolute top-0.5 right-0.5 min-w-4 rounded-full bg-danger px-1 text-[10px] leading-4 font-bold text-danger-ink">
                 {alertCount}
@@ -196,7 +197,7 @@ export function CommandBar({
             <>
               {canOptimize && (
                 <Button className="!hidden md:!inline-flex" onClick={onOptimize}>
-                  <Waypoints size={15} />
+                  <Waypoints size={16} />
                   <span className="sr-only xl:not-sr-only">{t('bar.optimize')}</span>
                 </Button>
               )}
@@ -219,13 +220,13 @@ export function CommandBar({
               className="max-md:!size-11"
               onClick={() => setMenu((v) => !v)}
             >
-              <Ellipsis size={18} />
+              <StateIcon icon={menu ? X : Ellipsis} size={18} />
             </IconButton>
             {menu && (
               <div
                 role="menu"
                 aria-label={t('bar.menu')}
-                className="sheet anim-rise absolute right-0 mt-2 max-h-[75dvh] w-60 overflow-auto !bg-sheet p-1"
+                className="sheet anim-pop origin-top-right absolute right-0 mt-2 max-h-[75dvh] w-60 overflow-auto !bg-sheet p-1"
               >
                 {/* Wider screens already have the button in the bar. */}
                 {canOptimize && (

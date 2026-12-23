@@ -109,7 +109,7 @@ export function StoresPanel({
           {t('stores.empty')}
         </p>
       )}
-      <ul className="divide-y divide-line border-b border-line">
+      <ul className="stagger divide-y divide-line border-b border-line">
         {stores.map((store) => (
           <li key={store.id} className="px-4 py-3">
             <div className="flex items-start justify-between gap-2">
@@ -153,13 +153,13 @@ export function StoresPanel({
                     label={`${t('common.edit')}: ${store.name}`}
                     onClick={() => edit(store)}
                   >
-                    <Pencil size={15} />
+                    <Pencil size={16} />
                   </IconButton>
                   <IconButton
                     label={`${t('common.remove')}: ${store.name}`}
                     onClick={() => void remove(store)}
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={16} />
                   </IconButton>
                 </span>
               )}
@@ -181,7 +181,7 @@ export function StoresPanel({
                             )
                           }
                         >
-                          <Trash2 size={15} />
+                          <Trash2 size={16} />
                         </IconButton>
                       )}
                     </li>

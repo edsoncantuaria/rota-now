@@ -66,7 +66,7 @@ export function CourierLive({
             <span className="text-xs font-semibold text-route">{t('follow.active')}</span>
           ) : (
             <Button variant="primary" onClick={onFollow}>
-              <Navigation size={15} />
+              <Navigation size={16} />
               {t('follow.start')}
             </Button>
           ))}
@@ -77,7 +77,7 @@ export function CourierLive({
             <p className="text-xs font-semibold text-route">{t('solo.active')}</p>
           ) : (
             <Button className="max-md:!min-h-11" onClick={onFocus}>
-              <Focus size={15} />
+              <Focus size={16} />
               {t('solo.start')}
             </Button>
           )}

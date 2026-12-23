@@ -86,12 +86,12 @@ export function PerformanceReport({ tick }: { tick: number }) {
           {t('history.csv')}
         </a>
       </div>
-      <ul className="divide-y divide-line">
+      <ul className="stagger divide-y divide-line">
         {report?.drivers.length === 0 && <li className="p-4 text-soft">{t('report.empty')}</li>}
         {report?.drivers.map((driver) => (
           <li key={driver.courierId} className="px-4 py-2.5">
             <p className="flex items-center gap-2 font-semibold">
-              <VehicleIcon vehicle={driver.vehicle} size={15} />
+              <VehicleIcon vehicle={driver.vehicle} size={16} />
               {driver.name}
             </p>
             <p className="text-xs text-soft">

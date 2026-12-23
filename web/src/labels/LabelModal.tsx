@@ -147,11 +147,11 @@ export function LabelModal({
           )}
           <div className="flex flex-wrap items-center gap-1.5">
             <Button variant="primary" disabled={!labels} onClick={() => window.print()}>
-              <Printer size={15} />
+              <Printer size={16} />
               {t('label.browserPrint')}
             </Button>
             <Button disabled={!labels} onClick={download}>
-              <Download size={15} />
+              <Download size={16} />
               {t('label.download')}
             </Button>
             {labels && <CopyButton value={zpl} label={t('label.copy')} />}

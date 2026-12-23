@@ -127,7 +127,7 @@ export function IntegrationsPanel({ admin, onClose }: { admin: boolean; onClose:
         )}
       </Section>
       {failure && <LoadFailed message={failure} onRetry={reload} />}
-      <ul className="divide-y divide-line">
+      <ul className="stagger divide-y divide-line">
         {endpoints?.length === 0 && <li className="p-4 text-soft">{t('webhook.empty')}</li>}
         {endpoints?.map((endpoint) => (
           <li key={endpoint.id} className="px-4 py-3" data-testid="webhook-endpoint">
@@ -149,7 +149,7 @@ export function IntegrationsPanel({ admin, onClose }: { admin: boolean; onClose:
                   })
                 }
               >
-                <Send size={15} />
+                <Send size={16} />
               </IconButton>
               <IconButton
                 label={t('common.remove')}
@@ -167,7 +167,7 @@ export function IntegrationsPanel({ admin, onClose }: { admin: boolean; onClose:
                     );
                 }}
               >
-                <Trash2 size={15} />
+                <Trash2 size={16} />
               </IconButton>
             </div>
             <p className="text-xs text-soft">

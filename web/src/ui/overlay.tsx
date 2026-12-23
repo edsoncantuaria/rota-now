@@ -11,6 +11,7 @@ import {
 import { X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../i18n';
+import { useExit } from './useExit';
 import { Button, CloseButton, cx } from './base';
 
 const FOCUSABLE =
@@ -77,9 +78,12 @@ export function Modal({
   const id = useId();
   // A stray press outside must not throw away what was typed; X, Cancel and Esc still close.
   const typed = useRef(false);
+  const backdrop = useRef<HTMLDivElement>(null);
+  useExit(backdrop, 'modal');
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 md:items-center md:p-6"
+      ref={backdrop}
+      className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-black/45 md:items-center md:p-6"
       onPointerDown={(event) => event.target === event.currentTarget && !typed.current && onClose()}
     >
       <div
@@ -139,6 +143,7 @@ export function Drawer({
 }) {
   const ref = useRef<HTMLElement>(null);
   const id = useId();
+  useExit(ref, side === 'left' ? 'drawer-left' : 'drawer-right');
   useEffect(() => {
     ref.current?.focus({ preventScroll: true });
   }, []);
@@ -152,7 +157,8 @@ export function Drawer({
         if (event.key === 'Escape') onClose();
       }}
       className={cx(
-        'sheet ticks anim-drawer absolute z-20 flex flex-col !bg-sheet outline-none',
+        'sheet ticks absolute z-20 flex flex-col !bg-sheet outline-none',
+        side === 'left' ? 'anim-drawer-left' : 'anim-drawer',
         'inset-x-0 bottom-0 max-h-[76dvh] md:top-[128px] md:bottom-8 md:max-h-none md:w-[408px] lg:top-[76px]',
         side === 'right' ? 'md:right-4 md:left-auto' : 'md:right-auto md:left-4',
       )}
@@ -198,6 +204,7 @@ interface Toast {
   id: number;
   text: string;
   tone: 'ok' | 'bad';
+  leaving?: boolean;
 }
 interface Question {
   title: string;
@@ -224,7 +231,7 @@ function ToastCard({ toast, onClose }: { toast: Toast; onClose: (id: number) => 
   const [held, setHeld] = useState(false);
   const { t } = useI18n();
   useEffect(() => {
-    if (held) return;
+    if (held || toast.leaving) return;
     const timer = window.setTimeout(() => onClose(toast.id), toast.tone === 'ok' ? 5000 : 8000);
     return () => window.clearTimeout(timer);
   }, [held, toast, onClose]);
@@ -236,7 +243,8 @@ function ToastCard({ toast, onClose }: { toast: Toast; onClose: (id: number) => 
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
       className={cx(
-        'anim-toast pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-[6px] border py-1 pr-1 pl-4 text-[13px] font-semibold shadow-lg',
+        toast.leaving ? 'anim-toast-out' : 'anim-toast',
+        'pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-[6px] border py-1 pr-1 pl-4 text-[13px] font-semibold shadow-lg',
         toast.tone === 'ok'
           ? 'border-ink bg-ink text-paper'
           : 'border-danger bg-danger text-danger-ink',
@@ -249,7 +257,7 @@ function ToastCard({ toast, onClose }: { toast: Toast; onClose: (id: number) => 
         className="grid size-10 shrink-0 place-items-center rounded-[4px] hover:opacity-70"
         onClick={() => onClose(toast.id)}
       >
-        <X size={17} />
+        <X size={18} />
       </button>
     </div>
   );
@@ -260,10 +268,11 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [question, setQuestion] = useState<Question | null>(null);
   const next = useRef(0);
-  const dismiss = useCallback(
-    (id: number) => setToasts((list) => list.filter((item) => item.id !== id)),
-    [],
-  );
+  // The toast is marked first so it can leave the screen, then dropped.
+  const dismiss = useCallback((id: number) => {
+    setToasts((list) => list.map((item) => (item.id === id ? { ...item, leaving: true } : item)));
+    window.setTimeout(() => setToasts((list) => list.filter((item) => item.id !== id)), 160);
+  }, []);
   const toast = useCallback((text: string, tone: 'ok' | 'bad' = 'ok') => {
     const id = (next.current += 1);
     setToasts((list) => [...list.slice(-2), { id, text, tone }]);

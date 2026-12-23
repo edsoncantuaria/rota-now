@@ -1,11 +1,32 @@
 /* Route changes waiting for a driver, and how the previous ones ended. */
+import {
+  Ban,
+  CircleCheck,
+  CircleX,
+  Clock,
+  Replace,
+  TimerOff,
+  TriangleAlert,
+  ArrowRight,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useI18n, type Key } from '../i18n';
 import { api } from '../lib/api';
 import { formatClock, formatDistance, formatDuration } from '../lib/format';
-import type { Proposal } from '../lib/types';
+import type { Proposal, ProposalStatus } from '../lib/types';
 import { Button, cx } from '../ui/base';
 import { Section, useFeedback } from '../ui/overlay';
+
+const STATUS_ICON: Record<ProposalStatus, [LucideIcon, string]> = {
+  pending: [Clock, 'text-select'],
+  accepted: [CircleCheck, 'text-route'],
+  declined: [CircleX, 'text-danger'],
+  expired: [TimerOff, 'text-warn-ink'],
+  canceled: [Ban, 'text-soft'],
+  replaced: [Replace, 'text-soft'],
+  stale: [TriangleAlert, 'text-warn-ink'],
+};
 
 /** A reply that says the change now waits for the driver. */
 export interface ChangeReply {
@@ -71,6 +92,7 @@ function ChangeCard({
   const [busy, setBusy] = useState(false);
   const { summary, status } = proposal;
   const pending = status === 'pending';
+  const [StatusIcon, statusTone] = STATUS_ICON[status];
   const added = summary.stops.filter((s) => s.change === 'added').map((s) => s.label);
   const removed = summary.removed.map((s) => s.label);
   const moved = summary.stops.filter((s) => s.change === 'moved').length;
@@ -100,7 +122,11 @@ function ChangeCard({
       )}
     >
       <p className="font-semibold">{proposalTitle(proposal, t)}</p>
-      <p className={cx('text-xs font-semibold', pending ? 'text-select' : 'text-soft')}>
+      <p
+        key={status}
+        className={cx('anim-pop text-xs font-semibold', pending ? 'text-select' : 'text-soft')}
+      >
+        <StatusIcon size={14} aria-hidden="true" className={cx('mr-1 inline', statusTone)} />
         {t(`change.status.${status}`)}
         {pending && ` · ${t('change.expires', { time: formatClock(proposal.expiresAt) })}`}
         {!pending &&
@@ -141,7 +167,12 @@ function ChangeCard({
           name: proposal.proposedByName,
           time: formatClock(proposal.createdAt),
         })}
-        {proposal.courierName && ` → ${proposal.courierName}`}
+        {proposal.courierName && (
+          <>
+            <ArrowRight size={12} aria-hidden="true" className="mx-1 inline" />
+            {proposal.courierName}
+          </>
+        )}
       </p>
       {status !== 'accepted' && !pending && (
         <p className="text-[11px] text-soft">{t('change.kept')}</p>
@@ -168,7 +199,7 @@ export function RouteChanges({
   if (proposals.length === 0) return null;
   return (
     <Section title={t('change.title')}>
-      <ul className="flex flex-col gap-2">
+      <ul className="stagger flex flex-col gap-2">
         {proposals.slice(0, 4).map((proposal) => (
           <ChangeCard
             key={proposal.id}

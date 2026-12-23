@@ -1,5 +1,11 @@
 # Changelog
 
+## Motion and icons — 2026-12-23
+
+- Short entrances for panels, drawers, dialogs, lists, planner steps (in the direction of travel), toasts and route change states, with exits that never hold an action back. Everything is off under reduced motion.
+- On the map, a driver marker is updated in place and the following camera moves at the marker's pace; in the app, the camera eases to a new route.
+- One icon set and stroke weight on the web, no more text glyphs used as icons, and morphing state icons (menu, chevrons, password, theme, play, copy).
+
 ## Driver consent, driver focus and one path per action — 2026-12-22
 
 - Changes to a route in execution are proposed to the driver, who accepts or declines (optional reason); without an answer in 10 minutes the route stays (migration `0010_route_proposals`; contract in `docs/app-contract.md`).

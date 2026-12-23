@@ -31,6 +31,40 @@ const sentPlan = (plans: readonly SavedPlan[], courierId: string): SavedPlan | u
 
 const planRevision = (plan: SavedPlan): string => `${plan.id}:${plan.updatedAt ?? 0}`;
 
+interface Position {
+  courierId: string;
+  lat: number;
+  lng: number;
+  at: number;
+  speedKmh: number | null;
+  heading: number | null;
+  battery: number | null;
+}
+
+/** The list with one driver where the live channel last put them. */
+const moved = (data: OrdersResponse, e: Position): OrdersResponse => {
+  const move = <T extends OrdersResponse['couriers'][number]>(c: T): T =>
+    c.id === e.courierId
+      ? {
+          ...c,
+          position: {
+            lat: e.lat,
+            lng: e.lng,
+            at: e.at,
+            speedKmh: e.speedKmh,
+            heading: e.heading,
+          },
+          lastSeenAt: e.at,
+          battery: e.battery ?? c.battery,
+        }
+      : c;
+  return {
+    ...data,
+    couriers: data.couriers.map(move),
+    orders: data.orders.map((o) => (o.courier ? { ...o, courier: move(o.courier) } : o)),
+  };
+};
+
 /** Everything the Command Center shows, kept current by the dispatch channel. */
 export function useOperation() {
   const [data, setData] = useState<OrdersResponse | null>(null);
@@ -45,10 +79,13 @@ export function useOperation() {
   const [failed, setFailed] = useState(false);
   const requested = useRef(new Set<string>());
   const queued = useRef(0);
+  /** Positions heard recently, so a slower reload cannot put a driver back where they were. */
+  const heard = useRef<(Position & { heardAt: number })[]>([]);
 
   const viewer = session?.role === 'viewer';
 
   const refresh = useCallback(async () => {
+    const startedAt = performance.now();
     try {
       const [orders, alertList, chat, planList, changes] = await Promise.all([
         api<OrdersResponse>('/api/orders'),
@@ -58,7 +95,7 @@ export function useOperation() {
         api<{ proposals: Proposal[] }>('/api/proposals'),
       ]);
       setProposals(changes.proposals);
-      setData(orders);
+      setData(heard.current.filter((e) => e.heardAt >= startedAt).reduce(moved, orders));
       setAlerts(alertList.alerts.filter((a) => a.status !== 'resolved'));
       setUnread(chat);
       setPlans(planList.plans);
@@ -96,38 +133,13 @@ export function useOperation() {
     (event) => {
       if (event.type === 'hello') return;
       if (event.type === 'position') {
-        const e = event as unknown as {
-          courierId: string;
-          lat: number;
-          lng: number;
-          at: number;
-          speedKmh: number | null;
-          heading: number | null;
-          battery: number | null;
-        };
-        setData((current) => {
-          if (!current) return current;
-          const move = <T extends OrdersResponse['couriers'][number]>(c: T): T =>
-            c.id === e.courierId
-              ? {
-                  ...c,
-                  position: {
-                    lat: e.lat,
-                    lng: e.lng,
-                    at: e.at,
-                    speedKmh: e.speedKmh,
-                    heading: e.heading,
-                  },
-                  lastSeenAt: e.at,
-                  battery: e.battery ?? c.battery,
-                }
-              : c;
-          return {
-            ...current,
-            couriers: current.couriers.map(move),
-            orders: current.orders.map((o) => (o.courier ? { ...o, courier: move(o.courier) } : o)),
-          };
-        });
+        const e = event as unknown as Position;
+        const now = performance.now();
+        heard.current = [
+          ...heard.current.filter((old) => now - old.heardAt < 60_000),
+          { ...e, heardAt: now },
+        ];
+        setData((current) => current && moved(current, e));
         return;
       }
       refreshSoon();

@@ -56,7 +56,7 @@ export function AccessPanel({
       <p className="border-b border-line px-4 py-2.5 text-xs text-soft">{t('access.lead')}</p>
       {failure && <LoadFailed message={failure} onRetry={() => setVersion((v) => v + 1)} />}
       {entries?.length === 0 && <p className="px-4 py-3 text-soft">{t('queue.emptyCouriers')}</p>}
-      <ul className="divide-y divide-line">
+      <ul className="stagger divide-y divide-line">
         {entries?.map((entry) => (
           <AccessRow
             key={`${entry.id}:${entry.state}`}

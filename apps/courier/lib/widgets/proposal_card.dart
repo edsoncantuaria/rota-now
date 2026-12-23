@@ -28,7 +28,9 @@ class _ProposalCardState extends State<ProposalCard> {
     final t = AppStrings.of(context);
     final error = await controller.answerProposal(accept: true);
     messenger?.showSnackBar(
-      SnackBar(content: Text(error == null ? t('proposal.accepted') : t.errorText(error))),
+      error == null
+          ? stateSnackBar(Icons.check_circle_outline, t('proposal.accepted'))
+          : stateSnackBar(Icons.error_outline, t.errorText(error)),
     );
     if (mounted) setState(() => _busy = false);
   }
@@ -166,7 +168,9 @@ class _DeclineSheetState extends State<_DeclineSheet> {
     }
     navigator.pop();
     messenger?.showSnackBar(
-      SnackBar(content: Text(error == null ? t('proposal.declined') : t.errorText(error))),
+      error == null
+          ? stateSnackBar(Icons.cancel_outlined, t('proposal.declined'))
+          : stateSnackBar(Icons.error_outline, t.errorText(error)),
     );
   }
 

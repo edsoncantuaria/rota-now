@@ -120,10 +120,10 @@ export function Palette({
         role="dialog"
         aria-modal="true"
         aria-label={t('palette.title')}
-        className="sheet ticks anim-rise w-full max-w-xl !bg-sheet"
+        className="sheet ticks anim-pop w-full max-w-xl !bg-sheet"
       >
         <div className="flex items-center gap-2 border-b border-line px-3">
-          <Search size={17} aria-hidden="true" className="text-soft" />
+          <Search size={18} aria-hidden="true" className="text-soft" />
           <input
             ref={input}
             role="combobox"

@@ -1,9 +1,10 @@
-import { Pause, Play } from 'lucide-react';
+import { Pause, Play } from 'lucide';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import { formatClock, formatDistance, formatDuration } from '../lib/format';
 import type { Replay } from '../lib/types';
 import { Button, CloseButton, Segmented } from '../ui/base';
+import { StateIcon } from '../ui/StateIcon';
 
 export function ReplayBar({
   replay,
@@ -75,7 +76,7 @@ export function ReplayBar({
             onClick={() => setPlaying((v) => !v)}
             aria-label={playing ? t('replay.pause') : t('replay.play')}
           >
-            {playing ? <Pause size={15} /> : <Play size={15} />}
+            <StateIcon icon={playing ? Pause : Play} />
           </Button>
           <input
             type="range"

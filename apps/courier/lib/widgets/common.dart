@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../data/local_store.dart';
 import '../models/models.dart';
 import '../state/courier_controller.dart';
+import 'appear.dart';
 
 class SheetPanel extends StatelessWidget {
   const SheetPanel({
@@ -84,60 +85,62 @@ class NoticeCard extends StatelessWidget {
     final palette = context.palette;
     final (Color accent, Color background, IconData defaultIcon) = switch (tone) {
       NoticeTone.info => (palette.select, palette.wash, Icons.info_outline),
-      NoticeTone.warning => (palette.warn, palette.wash, Icons.warning_amber_rounded),
+      NoticeTone.warning => (palette.warn, palette.wash, Icons.warning_amber_outlined),
       NoticeTone.danger => (palette.danger, palette.wash, Icons.error_outline),
       NoticeTone.success => (palette.route, palette.wash, Icons.check_circle_outline),
     };
-    return Container(
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(AppText.radius),
-        border: Border.all(color: accent.withValues(alpha: 0.55), width: AppText.hairline),
-      ),
-      padding: const EdgeInsets.all(10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon ?? defaultIcon, size: 18, color: accent),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (title != null)
-                  Text(
-                    title!,
-                    style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
-                  ),
-                Text(
-                  message,
-                  style: AppText.bodyStyle(context, size: 12.5, color: palette.soft),
-                ),
-                if (actionLabel != null && onAction != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: TextButton(
-                      onPressed: onAction,
-                      style: TextButton.styleFrom(
-                        foregroundColor: accent,
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(0, 32),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: Text(actionLabel!),
+    return Appear(
+      child: Container(
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(AppText.radius),
+          border: Border.all(color: accent.withValues(alpha: 0.55), width: AppText.hairline),
+        ),
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon ?? defaultIcon, size: 18, color: accent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (title != null)
+                    Text(
+                      title!,
+                      style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
                     ),
+                  Text(
+                    message,
+                    style: AppText.bodyStyle(context, size: 12.5, color: palette.soft),
                   ),
-              ],
+                  if (actionLabel != null && onAction != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: TextButton(
+                        onPressed: onAction,
+                        style: TextButton.styleFrom(
+                          foregroundColor: accent,
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(actionLabel!),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (onDismiss != null)
-            IconButton(
-              onPressed: onDismiss,
-              icon: const Icon(Icons.close, size: 16),
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            ),
-        ],
+            if (onDismiss != null)
+              IconButton(
+                onPressed: onDismiss,
+                icon: const Icon(Icons.close, size: 16),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -234,6 +237,19 @@ void showSnack(BuildContext context, String message) {
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(SnackBar(content: Text(message)));
 }
+
+/// A snack bar that says how something ended, with the icon of that state.
+SnackBar stateSnackBar(IconData icon, String message) => SnackBar(
+  content: Row(
+    children: [
+      Builder(
+        builder: (context) => Icon(icon, size: 18, color: context.palette.paper),
+      ),
+      const SizedBox(width: 8),
+      Expanded(child: Text(message)),
+    ],
+  ),
+);
 
 /// Top status chips: live connection and pending queue indicator.
 class SyncStatusChips extends StatelessWidget {
