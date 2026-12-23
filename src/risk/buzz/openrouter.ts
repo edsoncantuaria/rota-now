@@ -44,7 +44,9 @@ async function ask(env: Env, model: string, content: string, send: typeof fetch)
       model,
       messages: [{ role: 'user', content }],
       plugins: [{ id: 'web', engine: 'exa', max_results: MAX_RESULTS }],
-      max_tokens: 900,
+      // Reasoning tokens count against max_tokens and can leave the answer empty.
+      reasoning: { enabled: false },
+      max_tokens: 2000,
       temperature: 0,
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),

@@ -25,6 +25,7 @@ export interface Mention {
 
 export interface Completion {
   choices?: {
+    finish_reason?: string | null;
     message?: {
       content?: string | null;
       annotations?: { type?: string; url_citation?: { url?: string } }[];
@@ -80,14 +81,20 @@ function mentionOf(raw: unknown, cited: ReadonlySet<string>, now: number): Menti
 }
 
 export function parseMentions(completion: Completion, now: number): Mention[] {
-  const message = completion.choices?.[0]?.message;
+  const choice = completion.choices?.[0];
+  const message = choice?.message;
+  // Only the answer itself counts: reasoning text is never read as one.
+  if (!message?.content)
+    throw new Error(
+      `search answer without content (finish_reason: ${choice?.finish_reason ?? 'unknown'})`,
+    );
   const cited = new Set(
     (message?.annotations ?? []).flatMap((a) => {
       const url = a.type === 'url_citation' ? linkOf(a.url_citation?.url) : null;
       return url ? [comparable(url)] : [];
     }),
   );
-  return itemsIn(message?.content ?? '')
+  return itemsIn(message.content)
     .flatMap((raw) => mentionOf(raw, cited, now) ?? [])
     .sort((a, b) => b.publishedAt - a.publishedAt)
     .slice(0, MAX_MENTIONS);

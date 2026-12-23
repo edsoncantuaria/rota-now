@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getDb } from '../../src/db/client';
 import { app } from '../../src/index';
+import { buzzFor } from '../../src/risk/buzz/service';
 import { fogoCruzado, forgetToken } from '../../src/risk/providers/fogo-cruzado';
 import { syncProviders } from '../../src/risk/sync';
 import { transparencyOf } from '../../src/risk/transparency';
@@ -271,5 +272,23 @@ describe('web mentions endpoint', () => {
       .prepare('select micro_usd as n from risk_buzz_spend')
       .first<{ n: number }>();
     expect(spent!.n).toBe(8_000);
+  });
+
+  it('answers unavailable when the reasoning used up the answer', async () => {
+    const cut = {
+      choices: [{ finish_reason: 'length', message: { content: null, reasoning: 'thinking' } }],
+    };
+    vi.stubGlobal('fetch', async () => Response.json(cut));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const env = { ...t.env, OPENROUTER_API_KEY: 'test-key' };
+      const query = { lat: -22.8, lng: -43.3, label: '' };
+      const answer = await buzzFor(getDb(t.env.DB), env, query, Date.now());
+      expect(answer).toMatchObject({ status: 'unavailable', checkedAt: null, items: [] });
+      expect(String(log.mock.calls[0]?.[1])).toContain('without content (finish_reason: length)');
+    } finally {
+      log.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });
