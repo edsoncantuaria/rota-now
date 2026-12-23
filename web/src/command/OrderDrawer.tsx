@@ -445,6 +445,15 @@ export function OrderDrawer({
                 />
                 <span className="num mr-2 text-xs text-soft">{formatClock(e.at)}</span>
                 {t(`event.${e.type}` as 'event.created')}
+                {e.type === 'pickup_offsite' && (
+                  <span className="num ml-1 text-xs text-warn-ink">
+                    (
+                    {e.detail === 'location_unavailable'
+                      ? t('event.locationUnavailable')
+                      : e.detail}
+                    )
+                  </span>
+                )}
               </li>
             ))}
         </ol>

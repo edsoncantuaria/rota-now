@@ -13,6 +13,7 @@ import {
   webhookDeliveries,
 } from '../db/schema';
 import { DAY } from '../lib/time';
+import { expiredChat } from '../services/chat';
 
 export const DEFAULT_RETENTION_DAYS = 90;
 
@@ -31,7 +32,7 @@ export const NO_POSITION = {
   lastHeading: null,
 } as const;
 
-/** Daily clean-up: old routes, expired sessions and reset links, stale rate-limit counters. */
+/** Daily clean-up: old chat and routes, expired sessions and reset links, stale rate-limit counters. */
 export async function purge(db: AppDb, days: number, now: number): Promise<void> {
   await db.batch([
     db.delete(positions).where(lt(positions.at, now - days * DAY)),
@@ -48,5 +49,7 @@ export async function purge(db: AppDb, days: number, now: number): Promise<void>
     db.delete(sessions).where(lt(sessions.expiresAt, now)),
     db.delete(passwordResets).where(lt(passwordResets.expiresAt, now)),
     db.delete(rateLimits).where(lt(rateLimits.windowStart, now - DAY)),
+    // Chat has its own, shorter window than positions.
+    ...expiredChat(db, now),
   ]);
 }

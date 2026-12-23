@@ -109,9 +109,11 @@ Future<Map<String, dynamic>> runPodWithPhoto(
   await tapKey(tester, const Key('nextAction'));
   expect(find.text('Proof of delivery'), findsOneWidget);
   await tester.enterText(find.byKey(const Key('podPin')), '4271');
-  await tester.enterText(find.byKey(const Key('podReceiver')), 'Maria Souza');
+  await tapKey(tester, const Key('podNext'));
   await tapKey(tester, photoKey);
   expect(find.byType(Image), findsWidgets);
+  await tapKey(tester, const Key('podNext'));
+  await tester.enterText(find.byKey(const Key('podReceiver')), 'Maria Souza');
   final pad = find.byKey(const Key('signaturePad'));
   await tester.ensureVisible(pad);
   await tester.pumpAndSettle();
@@ -120,6 +122,7 @@ Future<Map<String, dynamic>> runPodWithPhoto(
   await gesture.moveBy(const Offset(50, -20));
   await gesture.up();
   await tester.pump();
+  await tapKey(tester, const Key('podNext'));
   final submit = find.byKey(const Key('podSubmit'));
   await reveal(tester, submit);
   await tester.tap(submit);
@@ -163,9 +166,13 @@ void main() {
     await tapKey(tester, const Key('pairButton'));
     expect(h.secrets.token, 'device-token');
     expect(h.controller.consentVersion, '1');
-    expect(find.text('RotaNow'), findsWidgets);
+    // The header names the company the driver is working for.
+    expect(
+      find.descendant(of: find.byKey(const Key('companySwitcher')), matching: find.text('Ciclo Centro')),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('mapAttribution')), findsOneWidget);
-    expect(find.text('© OpenStreetMap contributors · CARTO'), findsWidgets);
+    expect(find.text('© OpenStreetMap contributors'), findsWidgets);
     expect(find.text('CD Botafogo'), findsOneWidget);
     final enroll = h.backend.mutations.firstWhere((m) => m['path'] == '/api/courier/enroll');
     expect((enroll['body'] as Map<String, dynamic>)['invite'], 'ROTA2026');
@@ -270,9 +277,11 @@ void main() {
     expect(find.byKey(const Key('podStamp')), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('podPin')), '0000');
-    await tester.enterText(find.byKey(const Key('podReceiver')), 'Maria Souza');
+    await tapKey(tester, const Key('podNext'));
     await tapKey(tester, const Key('podPhoto'));
     expect(find.byType(Image), findsWidgets);
+    await tapKey(tester, const Key('podNext'));
+    await tester.enterText(find.byKey(const Key('podReceiver')), 'Maria Souza');
     final pad = find.byKey(const Key('signaturePad'));
     await tester.ensureVisible(pad);
     await tester.pumpAndSettle();
@@ -281,6 +290,7 @@ void main() {
     await gesture.moveBy(const Offset(50, -20));
     await gesture.up();
     await tester.pump();
+    await tapKey(tester, const Key('podNext'));
 
     final submit = find.byKey(const Key('podSubmit'));
     await reveal(tester, submit);
@@ -289,7 +299,11 @@ void main() {
     await waitFor(tester, find.byKey(const Key('podPinError')));
     expect(find.textContaining('Wrong PIN'), findsOneWidget);
 
+    // A wrong code goes back to the first step; photo and signature are kept.
     await tester.enterText(find.byKey(const Key('podPin')), '4271');
+    await tapKey(tester, const Key('podNext'));
+    await tapKey(tester, const Key('podNext'));
+    await tapKey(tester, const Key('podNext'));
     await reveal(tester, submit);
     await tester.tap(submit);
     await tester.pump();
@@ -409,12 +423,14 @@ void main() {
     expect(find.text('Bom dia, rota liberada.'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('chatInput')), 'A caminho');
+    await tester.pump();
     await tapKey(tester, const Key('chatSend'));
     expect(h.backend.lastMutation('/api/courier/messages')['mutationId'], isNotNull);
     expect(find.text('A caminho'), findsOneWidget);
 
     h.backend.offline = true;
     await tester.enterText(find.byKey(const Key('chatInput')), 'Mensagem offline');
+    await tester.pump();
     await tapKey(tester, const Key('chatSend'));
     expect(find.byKey(const Key('pendingChip')), findsOneWidget);
     expect(find.text('Mensagem offline'), findsOneWidget);

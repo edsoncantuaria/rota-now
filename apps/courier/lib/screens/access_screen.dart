@@ -27,10 +27,11 @@ class AccessScreen extends StatelessWidget {
                   key: Key('access-${controller.access}'),
                   icon: pending ? Icons.hourglass_empty : Icons.pause_circle_outline,
                   title: t(pending ? 'access.pendingTitle' : 'access.suspendedTitle'),
-                  body: t(
-                    pending ? 'access.pendingBody' : 'access.suspendedBody',
-                    {'business': controller.businessName},
-                  ),
+                  body: t(pending ? 'access.pendingBody' : 'access.suspendedBody', {
+                    'business': controller.businessName.isEmpty
+                        ? t('access.unknownBusiness')
+                        : controller.businessName,
+                  }),
                 ),
                 const SizedBox(height: 16),
                 FilledButton(

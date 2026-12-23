@@ -10,10 +10,12 @@ import 'notify/proposal_alerts.dart';
 import 'overlay/floating_mode.dart';
 import 'screens/access_screen.dart';
 import 'screens/home_shell.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/pairing_screen.dart';
 import 'state/app_settings.dart';
 import 'state/courier_controller.dart';
 import 'state/planner_controller.dart';
+import 'widgets/truck_loader.dart';
 
 class RotaNowApp extends StatefulWidget {
   const RotaNowApp({
@@ -40,9 +42,14 @@ class RotaNowApp extends StatefulWidget {
 }
 
 class _RotaNowAppState extends State<RotaNowApp> {
+  late final Listenable _sources = Listenable.merge([widget.settings, widget.controller]);
+  late Object _shown;
+
   @override
   void initState() {
     super.initState();
+    _shown = _signature();
+    _sources.addListener(_onChange);
     unawaited(widget.controller.boot());
     final floating = widget.floating;
     if (floating != null) unawaited(floating.start());
@@ -51,61 +58,80 @@ class _RotaNowAppState extends State<RotaNowApp> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([widget.settings, widget.controller]),
-      builder: (context, _) {
-        return AppScope(
-          controller: widget.controller,
-          planner: widget.planner,
-          settings: widget.settings,
-          enableMapTiles: widget.enableMapTiles,
-          scannerEnabled: widget.scannerEnabled,
-          floating: widget.floating,
-          alerts: widget.alerts,
-          child: MaterialApp(
-            title: 'RotaNow Driver',
-            debugShowCheckedModeBanner: false,
-            theme: buildAppTheme(dark: false),
-            darkTheme: buildAppTheme(dark: true),
-            themeMode: widget.settings.themeMode,
-            locale: widget.settings.locale,
-            supportedLocales: supportedLocales,
-            localizationsDelegates: const [
-              AppStringsDelegate(),
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            home: _home(context),
-          ),
-        );
-      },
+  void dispose() {
+    _sources.removeListener(_onChange);
+    super.dispose();
+  }
+
+  /// Everything the root depends on. A GPS fix changes none of it, so it must not
+  /// rebuild the whole app: screens listen to the controller themselves.
+  Object _signature() {
+    final controller = widget.controller;
+    return (
+      controller.booted,
+      controller.authenticated,
+      controller.blocked,
+      controller.access,
+      controller.credentialId,
+      controller.businessName,
+      controller.courierName,
+      controller.booted && controller.onboarded,
+      controller.switching,
+      widget.settings.theme,
+      widget.settings.language,
     );
   }
 
-  Widget _home(BuildContext context) {
+  void _onChange() {
+    final next = _signature();
+    if (next != _shown) setState(() => _shown = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    return AppScope(
+      controller: controller,
+      planner: widget.planner,
+      settings: widget.settings,
+      enableMapTiles: widget.enableMapTiles,
+      scannerEnabled: widget.scannerEnabled,
+      floating: widget.floating,
+      alerts: widget.alerts,
+      child: MaterialApp(
+        title: 'RotaNow Driver',
+        debugShowCheckedModeBanner: false,
+        theme: buildAppTheme(dark: false),
+        darkTheme: buildAppTheme(dark: true),
+        themeMode: widget.settings.themeMode,
+        locale: widget.settings.locale,
+        supportedLocales: supportedLocales,
+        localizationsDelegates: const [
+          AppStringsDelegate(),
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => Stack(
+          children: [
+            ?child,
+            if (controller.switching)
+              Positioned.fill(
+                child: TruckOverlay(message: AppStrings.of(context)('company.switching')),
+              ),
+          ],
+        ),
+        home: _home(),
+      ),
+    );
+  }
+
+  Widget _home() {
     final controller = widget.controller;
     if (!controller.booted) {
-      final palette = context.palette;
-      return Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('RotaNow', style: AppText.displayStyle(context, size: 28)),
-              const SizedBox(height: 4),
-              Text(
-                'Driver',
-                style: AppText.bodyStyle(context, size: 12, color: palette.soft),
-              ),
-              const SizedBox(height: 18),
-              const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
-            ],
-          ),
-        ),
-      );
+      return const Scaffold(body: TruckLoading(message: 'RotaNow'));
     }
+    if (!controller.onboarded) return const OnboardingScreen();
     if (!controller.authenticated) return const PairingScreen();
     if (controller.blocked) return const AccessScreen();
     // Keyed by company: switching rebuilds every screen state from zero.

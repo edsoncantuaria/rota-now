@@ -481,7 +481,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
       tags: [courier-app]
-      summary: Confirm pickup; the tracking window opens
+      summary: Confirm pickup; the tracking window opens. offSite/distanceM/locationUnavailable record a confirmation away from the point
       security: [{ device: [] }]
       requestBody: { $ref: '#/components/requestBodies/Checkin' }
       responses:
@@ -620,7 +620,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
       tags: [chat]
-      summary: Dispatch <-> courier messages of an order with unread count
+      summary: Messages of an order from the last 7 days with unread count
       responses:
         '200': { description: '{messages, unread}' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -659,7 +659,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
       tags: [chat]
-      summary: Courier-level (shift) thread with unread count
+      summary: Courier-level thread of the last 7 days with unread count
       responses:
         '200': { description: '{messages, unread}' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1016,6 +1016,14 @@ paths:
         - { name: q, in: query, schema: { type: string, minLength: 1, maxLength: 80 } }
       responses:
         '200': { description: '{q, orders, couriers, stores}' }
+  /api/chat/messages/{id}/audio:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [chat]
+      summary: Recording of a voice message of this company (last 7 days)
+      responses:
+        '200': { description: audio bytes }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/chat/unread:
     get:
       tags: [chat]
@@ -1108,21 +1116,44 @@ paths:
   /api/courier/messages:
     get:
       tags: [courier-app]
-      summary: Courier-level (shift) chat thread and unread count
+      summary: Courier-level chat thread of the last 7 days and unread count
       security: [{ device: [] }]
       responses:
         '200': { description: '{messages, unread}' }
     post:
       tags: [courier-app]
-      summary: Send a courier message on the shift thread
+      summary: Send a courier text or voice message on the courier-level thread
       security: [{ device: [] }]
       requestBody: { $ref: '#/components/requestBodies/Chat' }
       responses:
         '201': { description: '{message}' }
+  /api/courier/messages/{messageId}/audio:
+    parameters: [{ name: messageId, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [courier-app]
+      summary: Recording of a voice message of this driver (last 7 days)
+      security: [{ device: [] }]
+      responses:
+        '200': { description: audio bytes }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/courier/history:
+    get:
+      tags: [courier-app]
+      summary: Pickups, deliveries and failures of the driver, with driver and company totals
+      security: [{ device: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: integer, description: epoch ms } }
+        - { name: to, in: query, schema: { type: integer, description: epoch ms } }
+        - { name: status, in: query, schema: { type: string, enum: [all, pickup, delivered, failed] } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: '{business, items, nextCursor, totals, company}' }
+        '400': { description: invalid_data }
   /api/courier/messages/read:
     post:
       tags: [courier-app]
-      summary: Mark dispatch messages of the shift thread as read
+      summary: Mark dispatch messages of the courier-level thread as read
       security: [{ device: [] }]
       responses:
         '200': { description: '{marked}' }
@@ -1696,6 +1727,9 @@ components:
               isMocked: { type: boolean }
               accuracyM: { type: number }
               provider: { type: string, maxLength: 20 }
+              offSite: { type: boolean, description: pickup confirmed away from the point }
+              distanceM: { type: integer, description: metres from the pickup point }
+              locationUnavailable: { type: boolean }
     Register:
       required: true
       content:
@@ -1974,13 +2008,17 @@ components:
               clientMutationId: { type: string }
     Chat:
       required: true
+      description: Either body, or audio with durationMs.
       content:
         application/json:
           schema:
             type: object
-            required: [body]
             properties:
               body: { type: string, minLength: 1, maxLength: 1000 }
+              audio:
+                type: string
+                description: 'data:audio/{mp4,aac,webm,ogg};base64 — at most 1 MB of audio'
+              durationMs: { type: integer, minimum: 300, maximum: 181000 }
               clientMutationId: { type: string }
     Import:
       required: true

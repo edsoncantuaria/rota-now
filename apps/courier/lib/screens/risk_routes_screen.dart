@@ -11,6 +11,7 @@ import '../state/risk_compare.dart';
 import '../widgets/app_map.dart';
 import '../widgets/common.dart';
 import '../widgets/risk_notices.dart';
+import '../widgets/truck_loader.dart';
 
 const _maxStops = 25;
 
@@ -43,10 +44,7 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
     super.didChangeDependencies();
     if (_compare != null) return;
     final controller = AppScope.of(context).controller;
-    _compare = RiskCompareController(
-      api: controller.api,
-      store: controller.store,
-    );
+    _compare = RiskCompareController(api: controller.api, store: controller.store);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -86,17 +84,14 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
     final t = AppStrings.of(context);
     final compare = _compare!;
     return Scaffold(
-      appBar: AppBar(title: Text(t('risk.title'))),
+      appBar: AppBar(title: Text(t('risk.title'), maxLines: 2)),
       body: ListenableBuilder(
         listenable: Listenable.merge([compare, controller]),
         builder: (context, _) {
           final result = compare.result;
           return Column(
             children: [
-              Expanded(
-                flex: 9,
-                child: _map(scope.enableMapTiles, controller, result),
-              ),
+              Expanded(flex: 9, child: _map(scope.enableMapTiles, controller, result)),
               Expanded(
                 flex: 11,
                 child: SafeArea(
@@ -114,11 +109,7 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
     );
   }
 
-  Widget _map(
-    bool tiles,
-    CourierController controller,
-    RiskComparison? result,
-  ) {
+  Widget _map(bool tiles, CourierController controller, RiskComparison? result) {
     final chosen = result == null ? null : (_fast ? result.fast : result.safe);
     final other = result == null ? null : (_fast ? result.safe : result.fast);
     final suggestion = result?.pickupSuggestion;
@@ -138,15 +129,9 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
             kind: MapStopKind.single,
           ),
         if (suggestion != null)
-          MapStopMarker(
-            key: 'suggestion',
-            point: suggestion,
-            badge: 'S',
-            kind: MapStopKind.start,
-          ),
+          MapStopMarker(key: 'suggestion', point: suggestion, badge: 'S', kind: MapStopKind.start),
       ],
-      fitKey:
-          '${_stops.length}:${result?.safe.distanceM}:${result?.fast.distanceM}',
+      fitKey: '${_stops.length}:${result?.safe.distanceM}:${result?.fast.distanceM}',
     );
   }
 
@@ -160,12 +145,7 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
     final result = compare.result;
     const gap = SizedBox(height: 8);
     if (compare.loading) {
-      return [
-        const SizedBox(height: 24),
-        const Center(child: CircularProgressIndicator()),
-        const SizedBox(height: 10),
-        Text(t('risk.loading'), textAlign: TextAlign.center),
-      ];
+      return [TruckLoading(message: t('risk.loading'))];
     }
     if (_stops.length < 2) {
       return [
@@ -199,8 +179,7 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
           'risk.warning.engine'
         else if (!_shownElsewhere.contains(warning) &&
             // The alert already explains a limited engine.
-            !(warning == 'engine_alternatives_only' &&
-                result.label != RouteLabel.safe))
+            !(warning == 'engine_alternatives_only' && result.label != RouteLabel.safe))
           'risk.warning.$warning',
     };
     return [
@@ -209,9 +188,7 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
           key: const Key('riskCached'),
           tone: NoticeTone.warning,
           icon: Icons.history,
-          title: t('risk.cachedTitle', {
-            'time': formatDateTime(compare.computedAt ?? 0),
-          }),
+          title: t('risk.cachedTitle', {'time': formatDateTime(compare.computedAt ?? 0)}),
           message: [
             t(compare.offline ? 'risk.cachedOffline' : 'risk.cachedError'),
             if (compare.otherStops) t('risk.cachedOtherStops'),
@@ -220,11 +197,7 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
         gap,
       ],
       if (controller.riskRevision != _revision) ...[
-        NoticeCard(
-          message: t('risk.changed'),
-          actionLabel: t('risk.refresh'),
-          onAction: _load,
-        ),
+        NoticeCard(message: t('risk.changed'), actionLabel: t('risk.refresh'), onAction: _load),
         gap,
       ],
       if (result.destinationCritical) ...[
@@ -244,23 +217,9 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: _option(
-              context,
-              result.safe,
-              fast: false,
-              title: result.label.textKey,
-            ),
-          ),
+          Expanded(child: _option(context, result.safe, fast: false, title: result.label.textKey)),
           const SizedBox(width: 8),
-          Expanded(
-            child: _option(
-              context,
-              result.fast,
-              fast: true,
-              title: 'risk.fast',
-            ),
-          ),
+          Expanded(child: _option(context, result.fast, fast: true, title: 'risk.fast')),
         ],
       ),
       const SizedBox(height: 6),
@@ -269,20 +228,13 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
             ? t('risk.same')
             : t('risk.delta', {
                 'minutes': signed((delta / 60).round()),
-                'km':
-                    '${deltaM < 0 ? '-' : '+'}${formatDistance(deltaM.abs())}',
+                'km': '${deltaM < 0 ? '-' : '+'}${formatDistance(deltaM.abs())}',
               }),
         style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
       ),
       gap,
-      if (result.demo) ...[
-        NoticeCard(tone: NoticeTone.warning, message: t('risk.demo')),
-        gap,
-      ],
-      for (final key in warnings) ...[
-        NoticeCard(tone: NoticeTone.info, message: t(key)),
-        gap,
-      ],
+      if (result.demo) ...[NoticeCard(tone: NoticeTone.warning, message: t('risk.demo')), gap],
+      for (final key in warnings) ...[NoticeCard(tone: NoticeTone.info, message: t(key)), gap],
       Text(
         [
           t('risk.estimate'),
@@ -343,16 +295,9 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
               const SizedBox(height: 4),
               Text(
                 formatDuration(option.durationS),
-                style: AppText.monoStyle(
-                  context,
-                  size: 20,
-                  weight: FontWeight.w700,
-                ),
+                style: AppText.monoStyle(context, size: 20, weight: FontWeight.w700),
               ),
-              Text(
-                formatDistance(option.distanceM),
-                style: AppText.monoStyle(context, size: 13),
-              ),
+              Text(formatDistance(option.distanceM), style: AppText.monoStyle(context, size: 13)),
               const SizedBox(height: 6),
               Row(
                 children: [
@@ -370,14 +315,8 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
                 ],
               ),
               Text(
-                t('risk.exposure', {
-                  'distance': formatDistance(option.exposureM),
-                }),
-                style: AppText.bodyStyle(
-                  context,
-                  size: 11.5,
-                  color: palette.soft,
-                ),
+                t('risk.exposure', {'distance': formatDistance(option.exposureM)}),
+                style: AppText.bodyStyle(context, size: 11.5, color: palette.soft),
               ),
             ],
           ),

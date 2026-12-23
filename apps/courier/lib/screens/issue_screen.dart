@@ -9,8 +9,17 @@ import '../core/theme.dart';
 import '../data/photo_source.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
+import '../widgets/truck_loader.dart';
 
-const occurrenceReasons = ['absent', 'address', 'no_code', 'refused', 'damaged', 'delayed', 'other'];
+const occurrenceReasons = [
+  'absent',
+  'address',
+  'no_code',
+  'refused',
+  'damaged',
+  'delayed',
+  'other',
+];
 
 class IssueScreen extends StatefulWidget {
   const IssueScreen({super.key, required this.orderId, this.failDelivery = false});
@@ -87,18 +96,21 @@ class _IssueScreenState extends State<IssueScreen> {
       return;
     }
     try {
-      final dataUrl = processPhoto(picked.bytes);
+      final dataUrl = await controller.photoProcessor(picked.bytes);
+      if (!mounted) return;
       setState(() {
         _photoDataUrl = dataUrl;
         _photoBytes = base64Decode(dataUrl.split(',').last);
         _photoBusy = false;
       });
     } on PhotoTooLarge {
+      if (!mounted) return;
       setState(() {
         _photoBusy = false;
         _errorKey = t('pod.photoTooLarge');
       });
     } on FormatException {
+      if (!mounted) return;
       setState(() {
         _photoBusy = false;
         _errorKey = t('pod.photoError');
@@ -144,10 +156,7 @@ class _IssueScreenState extends State<IssueScreen> {
           );
     if (!mounted) return;
     if (result.ok) {
-      showSnack(
-        context,
-        result.queued ? t('offline.body') : t('issue.sent'),
-      );
+      showSnack(context, result.queued ? t('offline.body') : t('issue.sent'));
       Navigator.pop(context);
     } else {
       await controller.dismissFailedAction(result.actionId);
@@ -211,7 +220,10 @@ class _IssueScreenState extends State<IssueScreen> {
                     style: AppText.bodyStyle(context, color: palette.soft),
                   ),
                   const SizedBox(height: 14),
-                  Text(t('issue.reason'), style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600)),
+                  Text(
+                    t('issue.reason'),
+                    style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
+                  ),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
@@ -281,12 +293,10 @@ class _IssueScreenState extends State<IssueScreen> {
                     key: const Key('issuePhoto'),
                     onPressed: _photoBusy ? null : _addPhoto,
                     icon: _photoBusy
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        ? const TruckLoader.inline()
                         : const Icon(Icons.add_a_photo_outlined, size: 18),
                     label: Text(
-                      _photoDataUrl == null
-                          ? t('issue.photoOptional')
-                          : t('issue.changePhoto'),
+                      _photoDataUrl == null ? t('issue.photoOptional') : t('issue.changePhoto'),
                     ),
                   ),
                   if (_errorKey != null) ...[

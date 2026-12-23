@@ -12,6 +12,7 @@ import 'package:rotanow_courier/data/location.dart';
 import 'package:rotanow_courier/data/photo_source.dart';
 import 'package:rotanow_courier/data/prefs.dart';
 import 'package:rotanow_courier/data/secure_store.dart';
+import 'package:rotanow_courier/data/voice.dart';
 import 'package:rotanow_courier/models/models.dart';
 import 'package:rotanow_courier/realtime/live_channel.dart';
 import 'package:rotanow_courier/state/app_settings.dart';
@@ -426,6 +427,59 @@ http.Response jsonResponse(Object body, [int status = 200]) => http.Response.byt
 );
 
 /// Stateful in-memory server for controller and widget tests.
+class FakeRecorder implements VoiceRecorder {
+  bool permitted = true;
+  int starts = 0;
+  int cancels = 0;
+  VoiceClip? clip = VoiceClip(
+    // An MP4 header is enough for the server to recognise the sound.
+    bytes: Uint8List.fromList([0, 0, 0, 24, 102, 116, 121, 112, 77, 52, 65, 32, 1, 2, 3, 4]),
+    durationMs: 4200,
+  );
+
+  @override
+  Future<bool> allowed() async => permitted;
+
+  @override
+  Future<void> start() async => starts += 1;
+
+  @override
+  Future<VoiceClip?> stop() async => clip;
+
+  @override
+  Future<void> cancel() async => cancels += 1;
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class FakePlayer implements VoicePlayer {
+  final positionEvents = StreamController<Duration>.broadcast(sync: true);
+  final completionEvents = StreamController<void>.broadcast(sync: true);
+  final List<String> calls = [];
+
+  @override
+  Stream<Duration> get positions => positionEvents.stream;
+
+  @override
+  Stream<void> get completions => completionEvents.stream;
+
+  @override
+  Future<void> play(String id, Uint8List bytes, String mime) async => calls.add('play:$id');
+
+  @override
+  Future<void> pause() async => calls.add('pause');
+
+  @override
+  Future<void> resume() async => calls.add('resume');
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
 class FakeCompany {
   const FakeCompany(this.token, this.courierId, this.business);
 
@@ -462,6 +516,11 @@ class FakeBackend {
     'stats': {'deliveries': 0, 'avgMinutes': null, 'distanceM': 0},
   };
 
+  /// Tokens whose server cannot be reached, and their online state.
+  final Set<String> unreachable = {};
+  bool southSharing = false;
+  final List<Uri> historyRequests = [];
+  Map<String, List<Map<String, dynamic>>> historyItems = {};
   bool offline = false;
   bool forcePositionsOfflineOnce = false;
   bool rejectIssuePhoto = false;
@@ -851,6 +910,7 @@ class FakeBackend {
     }
     final bearer = request.headers['authorization']?.replaceFirst('Bearer ', '');
     final company = companies.values.where((c) => c.token == bearer).firstOrNull;
+    if (unreachable.contains(bearer)) throw http.ClientException('unreachable');
     if (unauthorized || company == null) {
       return jsonResponse({'error': 'unauthenticated'}, 401);
     }
@@ -859,9 +919,24 @@ class FakeBackend {
       return jsonResponse({'error': refused}, refused == 'revoked' ? 401 : 403);
     }
     if (mockBlocked && path.endsWith('/pod')) return jsonResponse({'error': 'mock_gps'}, 409);
+    if (path == '/api/courier/history') {
+      historyRequests.add(request.url);
+      return jsonResponse(historyFor(company, request.url.queryParameters));
+    }
+    if (path.endsWith('/audio') && method == 'GET') {
+      return http.Response.bytes([0, 1, 2, 3], 200, headers: {'content-type': 'audio/mp4'});
+    }
     if (company.token != 'device-token') {
       // The second company has its own, empty, operation.
-      if (path == '/api/courier/me') return jsonResponse(emptyHome(company));
+      if (path == '/api/courier/me') {
+        final home = emptyHome(company);
+        (home['courier'] as Map<String, dynamic>)['sharing'] = southSharing;
+        return jsonResponse(home);
+      }
+      if (path == '/api/courier/sharing') {
+        southSharing = body['sharing'] as bool;
+        return jsonResponse({'ok': true});
+      }
       if (path == '/api/courier/route') return jsonResponse({'plan': null});
     }
     if (path == '/api/courier/detours') {
@@ -986,7 +1061,12 @@ class FakeBackend {
         'orderId': null,
         'courierId': 'c1',
         'sender': 'courier',
-        'body': body['body'],
+        'body': body['body'] ?? '',
+        if (body['audio'] != null) ...{
+          'kind': 'audio',
+          'durationMs': body['durationMs'],
+          'audioType': 'audio/mp4',
+        },
         'at': 1700000100000 + _messageCounter,
       };
       shiftMessages.add(message);
@@ -1063,6 +1143,40 @@ class FakeBackend {
     return jsonResponse({'error': 'not_found'}, 404);
   });
 
+  Map<String, dynamic> historyFor(FakeCompany company, Map<String, String> query) {
+    final all = historyItems[company.token] ?? const <Map<String, dynamic>>[];
+    final from = int.parse(query['from'] ?? '0');
+    final inPeriod = all.where((item) => (item['at'] as int) >= from).toList();
+    final status = query['status'] ?? 'all';
+    Map<String, int> totals(List<Map<String, dynamic>> items) => {
+      'pickups': items.where((i) => i['type'] == 'pickup').length,
+      'delivered': items.where((i) => i['type'] == 'delivered').length,
+      'failed': items.where((i) => i['type'] == 'failed').length,
+    };
+    return {
+      'business': company.business,
+      'items': [
+        for (final item in inPeriod)
+          if (status == 'all' || item['type'] == status) item,
+      ],
+      'nextCursor': null,
+      'totals': totals(inPeriod),
+      'company': totals(inPeriod),
+    };
+  }
+
+  static Map<String, dynamic> historyItem(String id, String type, int at, {bool offSite = false}) => {
+    'id': id,
+    'type': type,
+    'at': at,
+    'orderId': 'o-$id',
+    'label': 'RN-$id',
+    'place': 'CD Botafogo',
+    'address': 'R. Beira-Rio, 310',
+    'offSite': offSite,
+    'reason': type == 'failed' ? 'Destinatário ausente' : '',
+  };
+
   Map<String, dynamic> lastMutation(String pathSuffix) =>
       mutations.lastWhere((m) => (m['path'] as String).endsWith(pathSuffix));
 }
@@ -1085,6 +1199,8 @@ class Harness {
   late final FakeLiveChannel live;
   late final FakeNavigationLauncher launcher;
   late final FakePhotoSource photos;
+  late final FakeRecorder recorder;
+  late final FakePlayer player;
   late final PrefsStore prefs;
   late final AppSettingsController settings;
   late final CourierApi api;
@@ -1097,11 +1213,13 @@ class Harness {
     bool pollingEnabled = false,
     double geofenceRadiusM = 80,
     List<Map<String, dynamic>>? initialCacheEvents,
+    bool onboarded = true,
   }) async {
     SharedPreferences.setMockInitialValues({
       'rotanow.language': language,
       'rotanow.theme': theme,
       'rotanow.server': 'http://test.local',
+      if (onboarded) 'rotanow.onboarded': true,
     });
     store = MemoryLocalStore();
     secrets = MemorySecrets();
@@ -1109,6 +1227,8 @@ class Harness {
     live = FakeLiveChannel();
     launcher = FakeNavigationLauncher();
     photos = FakePhotoSource();
+    recorder = FakeRecorder();
+    player = FakePlayer();
     prefs = await PrefsStore.open();
     settings = AppSettingsController(prefs);
     api = CourierApi(baseUrl: 'http://test.local', client: backend.client);
@@ -1122,6 +1242,10 @@ class Harness {
       location: location,
       live: live,
       photoSource: photos,
+      // Another isolate never answers under the widget tester's clock.
+      photoProcessor: (bytes) async => processPhoto(bytes),
+      recorder: recorder,
+      player: player,
       launcher: launcher,
       clock: () => 1700000200000,
       newId: () => 'id-${++counter}',

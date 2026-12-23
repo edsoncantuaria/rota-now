@@ -5,7 +5,14 @@ import type { AppBindings } from '../env';
 import { notify } from '../live/notify';
 import { startOfLocalDay } from '../lib/time';
 import { PHOTO_MAX_BYTES, base64ToBytes, bytesToBase64, sniffPhoto } from '../lib/photo';
-import { courierExists, listMessages, markRead, sendMessage, unreadCount } from '../services/chat';
+import {
+  chatContent,
+  courierExists,
+  listMessages,
+  markRead,
+  sendMessage,
+  unreadCount,
+} from '../services/chat';
 import {
   courierPhoto,
   createCourier,
@@ -123,9 +130,10 @@ courierRoutes.get('/:id/messages', async (c) => {
   const id = c.req.param('id');
   if (!(await courierExists(db, businessId, id))) return c.json({ error: 'not_found' }, 404);
   const thread = { businessId, courierId: id, orderId: null };
+  const now = Date.now();
   return c.json({
-    messages: await listMessages(db, thread),
-    unread: await unreadCount(db, thread, 'dispatch'),
+    messages: await listMessages(db, thread, now),
+    unread: await unreadCount(db, thread, 'dispatch', now),
   });
 });
 
@@ -136,10 +144,12 @@ courierRoutes.post('/:id/messages', async (c) => {
   const db = getDb(c.env);
   const id = c.req.param('id');
   if (!(await courierExists(db, user.businessId, id))) return c.json({ error: 'not_found' }, 404);
+  const content = chatContent(body.data);
+  if ('error' in content) return c.json(content, content.error === 'audio_too_large' ? 413 : 415);
   const message = await sendMessage(
     db,
     { businessId: user.businessId, courierId: id, orderId: null },
-    { sender: 'dispatch', senderUserId: user.userId, body: body.data.body },
+    { sender: 'dispatch', senderUserId: user.userId, content },
     Date.now(),
   );
   await notify(

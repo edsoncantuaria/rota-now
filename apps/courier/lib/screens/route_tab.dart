@@ -8,7 +8,9 @@ import '../models/models.dart';
 import '../state/courier_controller.dart';
 import '../widgets/app_map.dart';
 import '../widgets/appear.dart';
+import '../widgets/action_tile.dart';
 import '../widgets/common.dart';
+import '../widgets/pickup_flow.dart';
 import '../widgets/alert_card.dart';
 import '../widgets/floating_card.dart';
 import '../widgets/proposal_card.dart';
@@ -71,12 +73,14 @@ class _RouteTabState extends State<RouteTab> {
     controller.notificationText = t('share.on');
   }
 
-  Future<void> _perform(Future<ActionResult> Function() action) async {
+  Future<void> _perform(Future<ActionResult?> Function() action) async {
     if (_actionBusy) return;
     setState(() => _actionBusy = true);
     final result = await action();
     if (!mounted) return;
     setState(() => _actionBusy = false);
+    // The driver went back from a question: nothing was sent.
+    if (result == null) return;
     final t = AppStrings.of(context);
     if (!result.ok) {
       showSnack(context, t.errorText(result.error));
@@ -95,11 +99,10 @@ class _RouteTabState extends State<RouteTab> {
 
   Future<void> _geofenceAction(CourierOrder order, String kind) async {
     if (kind == 'arrived_dropoff') {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => PodScreen(orderId: order.id)),
-      );
+      await Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => PodScreen(orderId: order.id)));
     } else {
-      await _perform(() => AppScope.of(context).controller.confirmPickup(order));
+      await _perform(() => confirmPickupFlow(context, AppScope.of(context).controller, order));
     }
   }
 
@@ -122,8 +125,7 @@ class _RouteTabState extends State<RouteTab> {
         final plan = controller.assignedPlan;
         // One decision at a time: a pending change comes before the manifest receipt.
         final proposal = controller.proposal;
-        final showNewPlan =
-            proposal == null && controller.showNewRouteCard && plan != null;
+        final showNewPlan = proposal == null && controller.showNewRouteCard && plan != null;
         return LayoutBuilder(
           builder: (context, constraints) => Stack(
             fit: StackFit.expand,
@@ -152,9 +154,9 @@ class _RouteTabState extends State<RouteTab> {
                   child: IconButton(
                     key: const Key('openFullMap'),
                     tooltip: t('route.openMap'),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const MapPage()),
-                    ),
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .push(MaterialPageRoute<void>(builder: (_) => const MapPage())),
                     icon: const Icon(Icons.fullscreen, size: 22),
                   ),
                 ),
@@ -182,157 +184,190 @@ class _RouteTabState extends State<RouteTab> {
                     ),
                     child: SafeArea(
                       top: false,
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Center(
-                              child: Container(
-                                width: 40,
-                                height: 4,
-                                margin: const EdgeInsets.only(bottom: 10),
-                                decoration: BoxDecoration(
-                                  color: palette.line,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Center(
+                                    child: Container(
+                                      width: 40,
+                                      height: 4,
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      decoration: BoxDecoration(
+                                        color: palette.line,
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
+                                    ),
+                                  ),
+                                  const FloatingPermissionCard(),
+                                  const ProposalAlertCard(),
+                                  if (controller.offline) ...[
+                                    NoticeCard(
+                                      key: const Key('offlineNotice'),
+                                      tone: NoticeTone.warning,
+                                      icon: Icons.wifi_off,
+                                      title: t('offline.title'),
+                                      message: t('offline.body'),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (controller.locationDenied) ...[
+                                    NoticeCard(
+                                      key: const Key('locationDenied'),
+                                      tone: NoticeTone.warning,
+                                      title: t('location.deniedTitle'),
+                                      message: t('location.deniedBody'),
+                                      actionLabel: t('location.retry'),
+                                      onAction: controller.requestLocationPermission,
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (proposal != null) ...[
+                                    Appear(
+                                      key: ValueKey(proposal.id),
+                                      child: ProposalCard(proposal: proposal),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ] else if (controller.proposalEnded != null) ...[
+                                    NoticeCard(
+                                      key: const Key('proposalEnded'),
+                                      icon: controller.proposalEnded == 'expired'
+                                          ? Icons.timer_off_outlined
+                                          : Icons.undo,
+                                      title: t('proposal.${controller.proposalEnded}'),
+                                      message: t('proposal.kept'),
+                                      onDismiss: controller.dismissProposalEnded,
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (showNewPlan) ...[
+                                    Appear(
+                                      child: SheetPanel(
+                                        key: const Key('newRouteCard'),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.alt_route,
+                                                  size: 20,
+                                                  color: palette.select,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Expanded(
+                                                  child: Text(
+                                                    t('route.newPlanTitle'),
+                                                    style: AppText.displayStyle(context, size: 16),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              t('route.newPlanBody', {
+                                                'name': plan.name,
+                                                'n': plan.operationalStops.length,
+                                              }),
+                                              style: AppText.bodyStyle(
+                                                context,
+                                                size: 13,
+                                                color: palette.soft,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 10),
+                                            LoadingButton(
+                                              key: const Key('acceptRoute'),
+                                              label: t('route.confirmReceipt'),
+                                              busyLabel: t('route.confirming'),
+                                              icon: Icons.done_all,
+                                              busy: _accepting,
+                                              onPressed: _acceptRoute,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (notice != null) ...[
+                                    Builder(
+                                      builder: (context) {
+                                        final order = controller.home?.orderById(notice.orderId);
+                                        final isPickup = notice.kind == 'arrived_pickup';
+                                        return NoticeCard(
+                                          key: const Key('geofenceBanner'),
+                                          tone: NoticeTone.info,
+                                          icon: Icons.place_outlined,
+                                          title: t(
+                                            isPickup
+                                                ? 'route.geofencePickup'
+                                                : 'route.geofenceDropoff',
+                                          ),
+                                          message: t(
+                                            isPickup
+                                                ? 'route.geofencePickupBody'
+                                                : 'route.geofenceDropoffBody',
+                                            {'label': notice.label},
+                                          ),
+                                          actionLabel: order == null
+                                              ? null
+                                              : t(isPickup ? 'route.picked' : 'route.deliver'),
+                                          onAction: order == null
+                                              ? null
+                                              : () => _geofenceAction(
+                                                  controller.statusView(order),
+                                                  notice.kind,
+                                                ),
+                                          onDismiss: controller.dismissGeofenceNotice,
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (failed != null) ...[
+                                    NoticeCard(
+                                      key: const Key('failedBanner'),
+                                      tone: NoticeTone.danger,
+                                      title: t('sync.failedTitle'),
+                                      message:
+                                          '${t(controller.actionLabelKey(failed))}${failed.label.isEmpty ? '' : ' · ${failed.label}'}: ${t.errorText(failed.error)}',
+                                      actionLabel: t('common.retry'),
+                                      onAction: () =>
+                                          controller.retryFailedAction(failed.clientMutationId),
+                                      onDismiss: () =>
+                                          controller.dismissFailedAction(failed.clientMutationId),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (route == null)
+                                    _NoRouteBody(controller: controller)
+                                  else
+                                    _RouteBody(
+                                      controller: controller,
+                                      route: route,
+                                      current: current,
+                                      actionBusy: _actionBusy,
+                                      awaitingReceipt: showNewPlan,
+                                      onPerform: _perform,
+                                    ),
+                                ],
                               ),
                             ),
-                            const FloatingPermissionCard(),
-                            const ProposalAlertCard(),
-                            if (controller.offline) ...[
-                              NoticeCard(
-                                key: const Key('offlineNotice'),
-                                tone: NoticeTone.warning,
-                                icon: Icons.wifi_off,
-                                title: t('offline.title'),
-                                message: t('offline.body'),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            if (controller.locationDenied) ...[
-                              NoticeCard(
-                                key: const Key('locationDenied'),
-                                tone: NoticeTone.warning,
-                                title: t('location.deniedTitle'),
-                                message: t('location.deniedBody'),
-                                actionLabel: t('location.retry'),
-                                onAction: controller.requestLocationPermission,
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            if (proposal != null) ...[
-                              Appear(
-                                key: ValueKey(proposal.id),
-                                child: ProposalCard(proposal: proposal),
-                              ),
-                              const SizedBox(height: 8),
-                            ] else if (controller.proposalEnded != null) ...[
-                              NoticeCard(
-                                key: const Key('proposalEnded'),
-                                icon: controller.proposalEnded == 'expired'
-                                    ? Icons.timer_off_outlined
-                                    : Icons.undo,
-                                title: t('proposal.${controller.proposalEnded}'),
-                                message: t('proposal.kept'),
-                                onDismiss: controller.dismissProposalEnded,
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            if (showNewPlan) ...[
-                              Appear(
-                                child: SheetPanel(
-                                  key: const Key('newRouteCard'),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Icon(Icons.alt_route, size: 20, color: palette.select),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              t('route.newPlanTitle'),
-                                              style: AppText.displayStyle(context, size: 16),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        t('route.newPlanBody', {
-                                          'name': plan.name,
-                                          'n': plan.operationalStops.length,
-                                        }),
-                                        style: AppText.bodyStyle(context, size: 13, color: palette.soft),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      LoadingButton(
-                                        key: const Key('acceptRoute'),
-                                        label: t('route.confirmReceipt'),
-                                        busyLabel: t('route.confirming'),
-                                        icon: Icons.done_all,
-                                        busy: _accepting,
-                                        onPressed: _acceptRoute,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            if (notice != null) ...[
-                              Builder(
-                                builder: (context) {
-                                  final order = controller.home?.orderById(notice.orderId);
-                                  final isPickup = notice.kind == 'arrived_pickup';
-                                  return NoticeCard(
-                                    key: const Key('geofenceBanner'),
-                                    tone: NoticeTone.info,
-                                    icon: Icons.place_outlined,
-                                    title: t(isPickup ? 'route.geofencePickup' : 'route.geofenceDropoff'),
-                                    message: t(
-                                      isPickup ? 'route.geofencePickupBody' : 'route.geofenceDropoffBody',
-                                      {'label': notice.label},
-                                    ),
-                                    actionLabel: order == null
-                                        ? null
-                                        : t(isPickup ? 'route.picked' : 'route.deliver'),
-                                    onAction: order == null
-                                        ? null
-                                        : () => _geofenceAction(controller.statusView(order), notice.kind),
-                                    onDismiss: controller.dismissGeofenceNotice,
-                                  );
-                                },
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            if (failed != null) ...[
-                              NoticeCard(
-                                key: const Key('failedBanner'),
-                                tone: NoticeTone.danger,
-                                title: t('sync.failedTitle'),
-                                message:
-                                    '${t(controller.actionLabelKey(failed))}${failed.label.isEmpty ? '' : ' · ${failed.label}'}: ${t.errorText(failed.error)}',
-                                actionLabel: t('common.retry'),
-                                onAction: () => controller.retryFailedAction(failed.clientMutationId),
-                                onDismiss: () => controller.dismissFailedAction(failed.clientMutationId),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            if (route == null)
-                              _NoRouteBody(controller: controller)
-                            else
-                              _RouteBody(
-                                controller: controller,
-                                route: route,
-                                current: current,
-                                actionBusy: _actionBusy,
-                                awaitingReceipt: showNewPlan,
-                                onPerform: _perform,
-                              ),
-                          ],
-                        ),
+                          ),
+                          if (current != null && route != null)
+                            _StopActions(
+                              stop: current,
+                              controller: controller,
+                              actionBusy: _actionBusy,
+                              awaitingReceipt: showNewPlan,
+                              onPerform: _perform,
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -370,10 +405,7 @@ class _NoRouteBody extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _StatCell(
-                  label: t('route.deliveriesToday'),
-                  value: '${stats.deliveries}',
-                ),
+                child: _StatCell(label: t('route.deliveriesToday'), value: '${stats.deliveries}'),
               ),
               Expanded(
                 child: _StatCell(
@@ -439,7 +471,7 @@ class _RouteBody extends StatelessWidget {
   final RouteStop? current;
   final bool actionBusy;
   final bool awaitingReceipt;
-  final Future<void> Function(Future<ActionResult> Function() action) onPerform;
+  final Future<void> Function(Future<ActionResult?> Function() action) onPerform;
 
   @override
   Widget build(BuildContext context) {
@@ -448,10 +480,10 @@ class _RouteBody extends StatelessWidget {
     final title = route.fromPlanner
         ? t('route.plannerNavTitle')
         : route.title.isNotEmpty
-            ? route.title
-            : controller.assignedPlan != null
-                ? t('route.planFrom')
-                : t('route.activeOrders');
+        ? route.title
+        : controller.assignedPlan != null
+        ? t('route.planFrom')
+        : t('route.activeOrders');
     final done = route.stops.where((s) => s.completed).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -512,18 +544,19 @@ class _RouteBody extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 8),
-        if (current != null) ...[
-          OutlinedButton.icon(
-            key: const Key('openRiskRoutes'),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const RiskRoutesScreen()),
+        if (current != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('openRiskRoutes'),
+              onPressed: () =>
+                  Navigator.of(context)
+                      .push(MaterialPageRoute<void>(builder: (_) => const RiskRoutesScreen())),
+              style: TextButton.styleFrom(padding: const EdgeInsets.only(right: AppSpace.sm)),
+              icon: const Icon(Icons.shield_outlined, size: 18),
+              label: Text(t('risk.open')),
             ),
-            icon: const Icon(Icons.shield_outlined, size: 18),
-            label: Text(t('risk.open')),
           ),
-          const SizedBox(height: 8),
-        ],
         for (final (index, stop) in route.stops.indexed)
           Appear(
             key: ValueKey('appear-${stop.key}'),
@@ -532,9 +565,6 @@ class _RouteBody extends StatelessWidget {
               stop: stop,
               isCurrent: current != null && stop.key == current!.key,
               controller: controller,
-              actionBusy: actionBusy,
-              awaitingReceipt: awaitingReceipt,
-              onPerform: onPerform,
             ),
           ),
         if (current == null)
@@ -557,21 +587,11 @@ String _referenceOf(CourierOrder? order, RouteStop stop) => stop.parts.reference
     : (stop.isDelivery ? order?.parts.reference ?? '' : '');
 
 class _StopTile extends StatelessWidget {
-  const _StopTile({
-    required this.stop,
-    required this.isCurrent,
-    required this.controller,
-    required this.actionBusy,
-    required this.awaitingReceipt,
-    required this.onPerform,
-  });
+  const _StopTile({required this.stop, required this.isCurrent, required this.controller});
 
   final RouteStop stop;
   final bool isCurrent;
   final CourierController controller;
-  final bool actionBusy;
-  final bool awaitingReceipt;
-  final Future<void> Function(Future<ActionResult> Function() action) onPerform;
 
   String _kindLabel(AppStrings t) => switch (stop.kind) {
     'pickup' => t('route.pickup'),
@@ -588,30 +608,28 @@ class _StopTile extends StatelessWidget {
     final badgeColor = stop.completed
         ? palette.sheet
         : !stop.feasible
-            ? palette.danger
-            : stop.isPickup
-                ? palette.route
-                : stop.isDelivery
-                    ? palette.route
-                    : palette.select;
+        ? palette.danger
+        : stop.isPickup
+        ? palette.route
+        : stop.isDelivery
+        ? palette.route
+        : palette.select;
     final badgeFg = stop.completed
         ? palette.ink
         : stop.isPickup || stop.isDelivery
-            ? palette.routeInk
-            : Colors.white;
+        ? palette.routeInk
+        : Colors.white;
     final order = stop.order;
     return Container(
       key: Key('stop-${stop.key}'),
-      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: isCurrent ? palette.wash : palette.sheet,
-        borderRadius: BorderRadius.circular(AppText.radius),
-        border: Border.all(
-          color: isCurrent ? palette.select : palette.line,
-          width: isCurrent ? 1.4 : AppText.hairline,
+        color: isCurrent ? palette.wash : null,
+        border: Border(
+          left: BorderSide(color: isCurrent ? palette.route : Colors.transparent, width: 3),
+          bottom: BorderSide(color: palette.line, width: AppText.hairline),
         ),
       ),
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -705,9 +723,10 @@ class _StopTile extends StatelessWidget {
                       if (order != null && !stop.completed) ...[
                         const SizedBox(height: 2),
                         Text(
-                          [order.address, order.parts.apart]
-                              .where((part) => part.isNotEmpty)
-                              .join(', '),
+                          [
+                            order.address,
+                            order.parts.apart,
+                          ].where((part) => part.isNotEmpty).join(', '),
                           style: AppText.bodyStyle(context, size: 12, color: palette.soft),
                         ),
                       ],
@@ -729,65 +748,95 @@ class _StopTile extends StatelessWidget {
               ],
             ),
           ),
-          if (isCurrent && !stop.completed) ...[
-            const SizedBox(height: 6),
-            // While the manifest card or the arrival banner holds the next step,
-            // it is the only primary action on screen.
-            if (awaitingReceipt ||
-                (order != null && controller.geofenceNotice?.orderId == order.id))
-              const SizedBox.shrink()
-            else if (order != null)
-              _OrderActionRow(
-                order: order,
-                controller: controller,
-                actionBusy: actionBusy,
-                onPerform: onPerform,
-              )
-            else
-              FilledButton(
-                key: const Key('completeStop'),
-                onPressed: () => controller.completePlannerStop(stop),
-                child: Text(t('route.completeStop')),
-              ),
-            if (order != null && !order.done) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                key: const Key('scanLabel'),
-                onPressed: () => openLabelScan(context, order.id),
-                icon: const Icon(Icons.qr_code_scanner, size: 20),
-                label: Text(t('scan.button')),
-              ),
-            ],
-            if (order != null) ...[
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      key: const Key('orderDetails'),
-                      onPressed: () => showOrderSheet(context, order.id),
-                      icon: const Icon(Icons.receipt_long_outlined, size: 16),
-                      label: Text(t('route.order')),
+        ],
+      ),
+    );
+  }
+}
+
+/// The next step of the current stop, pinned where the thumb reaches it.
+class _StopActions extends StatelessWidget {
+  const _StopActions({
+    required this.stop,
+    required this.controller,
+    required this.actionBusy,
+    required this.awaitingReceipt,
+    required this.onPerform,
+  });
+
+  final RouteStop stop;
+  final CourierController controller;
+  final bool actionBusy;
+  final bool awaitingReceipt;
+  final Future<void> Function(Future<ActionResult?> Function() action) onPerform;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppStrings.of(context);
+    final palette = context.palette;
+    final order = stop.order;
+    // While the manifest card, a route proposal or the arrival banner holds the
+    // next step, it is the only primary action on screen.
+    final held =
+        awaitingReceipt ||
+        controller.proposal != null ||
+        (order != null && controller.geofenceNotice?.orderId == order.id);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.sheet,
+        border: Border(
+          top: BorderSide(color: palette.line, width: AppText.hairline),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, AppSpace.xs),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!held)
+              order != null
+                  ? _OrderActionRow(
+                      order: order,
+                      controller: controller,
+                      actionBusy: actionBusy,
+                      onPerform: onPerform,
+                    )
+                  : FilledButton(
+                      key: const Key('completeStop'),
+                      onPressed: () => controller.completePlannerStop(stop),
+                      child: Text(t('route.completeStop')),
                     ),
+            if (order != null)
+              ActionTiles(
+                children: [
+                  if (!order.done)
+                    ActionTile(
+                      key: const Key('scanLabel'),
+                      icon: Icons.qr_code_scanner,
+                      label: t('scan.button'),
+                      onPressed: () => openLabelScan(context, order.id),
+                    ),
+                  ActionTile(
+                    key: const Key('orderDetails'),
+                    icon: Icons.receipt_long_outlined,
+                    label: t('route.order'),
+                    onPressed: () => showOrderSheet(context, order.id),
                   ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      key: const Key('chatOrder'),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ChatScreen(orderId: order.id, orderLabel: order.label),
-                        ),
+                  ActionTile(
+                    key: const Key('chatOrder'),
+                    icon: Icons.chat_bubble_outline,
+                    label: t('chat.title'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ChatScreen(orderId: order.id, orderLabel: order.label),
                       ),
-                      icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                      label: Text(t('chat.title')),
                     ),
                   ),
                 ],
               ),
-            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -804,7 +853,7 @@ class _OrderActionRow extends StatelessWidget {
   final CourierOrder order;
   final CourierController controller;
   final bool actionBusy;
-  final Future<void> Function(Future<ActionResult> Function() action) onPerform;
+  final Future<void> Function(Future<ActionResult?> Function() action) onPerform;
 
   @override
   Widget build(BuildContext context) {
@@ -825,7 +874,7 @@ class _OrderActionRow extends StatelessWidget {
           label: t('route.picked'),
           icon: Icons.inventory_2_outlined,
           busy: actionBusy,
-          onPressed: () => onPerform(() => controller.confirmPickup(order)),
+          onPressed: () => onPerform(() => confirmPickupFlow(context, controller, order)),
         );
       case 'picked_up':
         return LoadingButton(
@@ -850,9 +899,8 @@ class _OrderActionRow extends StatelessWidget {
           icon: Icons.assignment_turned_in_outlined,
           busy: actionBusy,
           onPressed: () async {
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => PodScreen(orderId: order.id)),
-            );
+            await Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => PodScreen(orderId: order.id)));
           },
         );
       default:
@@ -919,10 +967,7 @@ class MapPage extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (current != null) ...[
-                            const Align(
-                              alignment: Alignment.centerRight,
-                              child: DetourButton(),
-                            ),
+                            const Align(alignment: Alignment.centerRight, child: DetourButton()),
                             const SizedBox(height: 8),
                           ],
                           Eyebrow(t('route.nextStop')),
@@ -942,7 +987,9 @@ class MapPage extends StatelessWidget {
                                   decoration: BoxDecoration(
                                     color: current.isPickup ? palette.route : palette.select,
                                     shape: current.isPickup ? BoxShape.rectangle : BoxShape.circle,
-                                    borderRadius: current.isPickup ? BorderRadius.circular(4) : null,
+                                    borderRadius: current.isPickup
+                                        ? BorderRadius.circular(4)
+                                        : null,
                                   ),
                                   child: Text(
                                     '${current.number}',
@@ -967,7 +1014,8 @@ class MapPage extends StatelessWidget {
                             const SizedBox(height: 8),
                             FilledButton.icon(
                               key: const Key('mapNavigate'),
-                              onPressed: () => openExternalNavigation(context, controller, current.point),
+                              onPressed: () =>
+                                  openExternalNavigation(context, controller, current.point),
                               icon: const Icon(Icons.navigation_outlined, size: 18),
                               label: Text(t('route.navigate')),
                             ),

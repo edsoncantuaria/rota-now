@@ -1,5 +1,17 @@
 # Changelog
 
+## Courier app: clearer flows, voice chat and history
+
+- Confirming a pickup more than 150 m from the store, or without a reliable position, asks first; the order timeline records it (`pickup_offsite`), also through the offline queue.
+- Welcome screen with language choice on the first launch.
+- Changing company goes offline on the one left and online on the one entered, without signing out; a failed "offline" is sent when the network returns.
+- Street tiles come from OpenStreetMap, which needs no API key; the dark theme filters them.
+- Voice messages between driver and central (up to 3 minutes), chat grouped by day and kept for 7 days (migration `0014_chat_audio_history`).
+- History of pickups, deliveries and failures for the driver (app) and per driver for the central (web).
+- Delivery proof in four steps.
+- Redesigned screens with the main action within thumb reach, 48 dp targets and one animated truck as the loading indicator.
+- A GPS fix no longer rebuilds the whole app.
+
 ## The whole state of Rio de Janeiro — 2026-12-23
 
 - Maps (web and courier app) open on the whole state, with its outline; "Fit" narrows the board to the operation.

@@ -76,6 +76,25 @@ class PrefsStore {
 
   Future<void> setFloatingAsked() => _prefs.setBool(_floatingAskedKey, true);
 
+  static const _onboardedKey = 'rotanow.onboarded';
+
+  bool get onboarded => _prefs.getBool(_onboardedKey) ?? false;
+
+  Future<void> setOnboarded() => _prefs.setBool(_onboardedKey, true);
+
+  /// True once the driver picked a language in the app.
+  bool get languageChosen => _prefs.containsKey(_languageKey);
+
+  static const _pendingOfflineKey = 'rotanow.pending_offline';
+
+  /// Companies that still have to be told this driver went offline.
+  List<String> get pendingOffline => _prefs.getStringList(_pendingOfflineKey) ?? const [];
+
+  Future<void> setPendingOffline(String id, {required bool pending}) => _prefs.setStringList(
+    _pendingOfflineKey,
+    [...pendingOffline.where((item) => item != id), if (pending) id],
+  );
+
   Future<void> clearConsent() async {
     await _prefs.remove(_consentVersionKey);
     await _prefs.remove(_consentedAtKey);

@@ -4,7 +4,7 @@ import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { formatDateTime, formatDistance } from '../lib/format';
 import type { Order } from '../lib/types';
-import { buttonClass, Input, Segmented } from '../ui/base';
+import { buttonClass, Input, Segmented, Select } from '../ui/base';
 import { PerformanceReport } from './PerformanceReport';
 import { Drawer, Section, LoadFailed } from '../ui/overlay';
 
@@ -27,7 +27,26 @@ export function HistoryPanel({
   const [items, setItems] = useState<Item[] | null>(null);
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const query = new URLSearchParams({ period, q }).toString();
+  const [courierId, setCourierId] = useState('');
+  const [status, setStatus] = useState<'delivered' | 'failed'>('delivered');
+  const [drivers, setDrivers] = useState<{ id: string; name: string }[]>([]);
+  const query = new URLSearchParams({
+    period,
+    q,
+    status,
+    ...(courierId && { courierId }),
+  }).toString();
+
+  useEffect(() => {
+    let alive = true;
+    api<{ couriers: { id: string; name: string }[] }>('/api/couriers').then(
+      (res) => alive && setDrivers(res.couriers),
+      (error) => alive && setFailure(errorText(error)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -67,6 +86,27 @@ export function HistoryPanel({
               onChange={setPeriod}
               options={PERIODS.map((id) => ({ id, label: t(`history.${id}`) }))}
             />
+            <Segmented
+              label={t('history.status')}
+              className="mt-2"
+              value={status}
+              onChange={setStatus}
+              options={[
+                { id: 'delivered', label: t('history.delivered') },
+                { id: 'failed', label: t('history.failed') },
+              ]}
+            />
+            <div className="mt-2">
+              <Select
+                label={t('history.driver')}
+                value={courierId}
+                onChange={setCourierId}
+                options={[
+                  { id: '', label: t('history.allDrivers') },
+                  ...drivers.map((driver) => ({ id: driver.id, label: driver.name })),
+                ]}
+              />
+            </div>
             <div className="mt-2 flex gap-2">
               <Input
                 aria-label={t('common.search')}

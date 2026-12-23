@@ -10,7 +10,7 @@ import {
 } from '../domain/validation';
 import { getDb } from '../db/client';
 import type { AppBindings } from '../env';
-import { unreadOverview } from '../services/chat';
+import { unreadOverview, messageAudio } from '../services/chat';
 import {
   addDeliveryWindow,
   businessSettings,
@@ -156,6 +156,16 @@ searchRoutes.get('/', async (c) => {
 
 export const chatRoutes = new Hono<AppBindings>();
 
+chatRoutes.get('/messages/:id/audio', async (c) => {
+  const audio = await messageAudio(
+    getDb(c.env),
+    { businessId: c.get('user').businessId },
+    c.req.param('id'),
+    Date.now(),
+  );
+  return audio ?? c.json({ error: 'not_found' }, 404);
+});
+
 chatRoutes.get('/unread', async (c) => {
-  return c.json(await unreadOverview(getDb(c.env), c.get('user').businessId));
+  return c.json(await unreadOverview(getDb(c.env), c.get('user').businessId, Date.now()));
 });

@@ -150,6 +150,8 @@ class OfflineQueue {
           action.path,
           action.body,
           clientMutationId: action.clientMutationId,
+          // Voice messages are large uploads on a phone connection.
+          wait: action.body?['audio'] == null ? null : const Duration(seconds: 60),
         );
         await store.deleteAction(action.clientMutationId);
         report.sentActions += 1;
@@ -178,7 +180,10 @@ class OfflineQueue {
           failure.code,
           attemptsLeft: failure.attemptsLeft,
         );
-        report.failed = [...report.failed, action.copyWith(error: failure.code, attemptsLeft: failure.attemptsLeft)];
+        report.failed = [
+          ...report.failed,
+          action.copyWith(error: failure.code, attemptsLeft: failure.attemptsLeft),
+        ];
         report.changed = true;
       }
     }

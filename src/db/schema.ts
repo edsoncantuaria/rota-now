@@ -226,7 +226,11 @@ export const orderEvents = sqliteTable(
     courierId: text('courier_id'),
     detail: text('detail').notNull().default(''),
   },
-  (t) => [index('order_events_order_idx').on(t.orderId, t.at)],
+  (t) => [
+    index('order_events_order_idx').on(t.orderId, t.at),
+    index('order_events_courier_idx').on(t.courierId, t.at),
+    index('order_events_type_idx').on(t.type, t.at),
+  ],
 );
 
 export const positions = sqliteTable(
@@ -349,10 +353,17 @@ export const chatMessages = sqliteTable(
     body: text('body').notNull(),
     at: integer('at').notNull(),
     readAt: integer('read_at'),
+    /** text | audio; a voice message keeps an empty body. */
+    kind: text('kind').notNull().default('text'),
+    /** Base64 bytes, type sniffed at upload (src/lib/audio.ts). */
+    audioData: text('audio_data'),
+    audioType: text('audio_type'),
+    durationMs: integer('duration_ms'),
   },
   (t) => [
     index('chat_messages_order_idx').on(t.orderId, t.at),
     index('chat_messages_courier_idx').on(t.businessId, t.courierId, t.at),
+    index('chat_messages_at_idx').on(t.at),
   ],
 );
 

@@ -5,6 +5,7 @@ import '../core/i18n.dart';
 import '../core/theme.dart';
 import '../models/risk_models.dart';
 import '../widgets/common.dart';
+import '../widgets/truck_loader.dart';
 
 /// Big floating shortcut shown over the map while a route is active.
 class DetourButton extends StatelessWidget {
@@ -32,12 +33,11 @@ class DetourButton extends StatelessWidget {
   }
 }
 
-Future<void> showDetourSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => const DetourSheet(),
-    );
+Future<void> showDetourSheet(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (_) => const DetourSheet(),
+);
 
 const _categoryIcons = {
   DetourCategory.traffic: Icons.traffic_outlined,
@@ -113,12 +113,7 @@ class _DetourSheetState extends State<DetourSheet> {
     final category = _category;
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          12,
-          16,
-          16 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
+        padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -141,9 +136,7 @@ class _DetourSheetState extends State<DetourSheet> {
                     child: Text(
                       category == null || _phase != _Phase.choose
                           ? t('detour.title')
-                          : t('detour.pick', {
-                              'category': t('detour.category.${category.name}'),
-                            }),
+                          : t('detour.pick', {'category': t('detour.category.${category.name}')}),
                       style: AppText.displayStyle(context, size: 19),
                     ),
                   ),
@@ -156,10 +149,7 @@ class _DetourSheetState extends State<DetourSheet> {
               ),
               const SizedBox(height: 8),
               if (_error != null && _phase == _Phase.choose) ...[
-                NoticeCard(
-                  tone: NoticeTone.danger,
-                  message: t.errorText(_error),
-                ),
+                NoticeCard(tone: NoticeTone.danger, message: t.errorText(_error)),
                 const SizedBox(height: 8),
               ],
               ..._body(context, t, palette),
@@ -173,13 +163,7 @@ class _DetourSheetState extends State<DetourSheet> {
   List<Widget> _body(BuildContext context, AppStrings t, AppPalette palette) {
     switch (_phase) {
       case _Phase.sending:
-        return [
-          const SizedBox(height: 20),
-          const Center(child: CircularProgressIndicator()),
-          const SizedBox(height: 12),
-          Text(t('detour.sending'), textAlign: TextAlign.center),
-          const SizedBox(height: 24),
-        ];
+        return [TruckLoading(message: t('detour.sending'))];
       case _Phase.noGps:
         return [
           NoticeCard(
@@ -234,8 +218,7 @@ class _DetourSheetState extends State<DetourSheet> {
             for (var row = 0; row < 2; row += 1) ...[
               Row(
                 children: [
-                  for (final item
-                      in DetourCategory.values.skip(row * 2).take(2)) ...[
+                  for (final item in DetourCategory.values.skip(row * 2).take(2)) ...[
                     if (item.index.isOdd) const SizedBox(width: 10),
                     Expanded(child: _categoryTile(context, t, item)),
                   ],
@@ -299,39 +282,31 @@ class _DetourSheetState extends State<DetourSheet> {
   }
 
   Widget _gpsNote(BuildContext context, AppStrings t, AppPalette palette) =>
-      Text(
-        t('detour.gpsNote'),
-        style: AppText.bodyStyle(context, size: 12, color: palette.soft),
-      );
+      Text(t('detour.gpsNote'), style: AppText.bodyStyle(context, size: 12, color: palette.soft));
 
-  Widget _categoryTile(
-    BuildContext context,
-    AppStrings t,
-    DetourCategory category,
-  ) => OutlinedButton(
-    key: Key('detourCategory-${category.name}'),
-    onPressed: () => setState(() {
-      _category = category;
-      _error = null;
-    }),
-    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 104)),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          _categoryIcons[category],
-          size: 32,
-          color: category == DetourCategory.danger
-              ? context.palette.danger
-              : null,
+  Widget _categoryTile(BuildContext context, AppStrings t, DetourCategory category) =>
+      OutlinedButton(
+        key: Key('detourCategory-${category.name}'),
+        onPressed: () => setState(() {
+          _category = category;
+          _error = null;
+        }),
+        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 104)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _categoryIcons[category],
+              size: 32,
+              color: category == DetourCategory.danger ? context.palette.danger : null,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              t('detour.category.${category.name}'),
+              textAlign: TextAlign.center,
+              style: AppText.bodyStyle(context, size: 14, weight: FontWeight.w600),
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          t('detour.category.${category.name}'),
-          textAlign: TextAlign.center,
-          style: AppText.bodyStyle(context, size: 14, weight: FontWeight.w600),
-        ),
-      ],
-    ),
-  );
+      );
 }

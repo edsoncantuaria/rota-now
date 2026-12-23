@@ -4,11 +4,15 @@ import '../app_scope.dart';
 import '../core/i18n.dart';
 import '../core/theme.dart';
 import '../state/courier_controller.dart';
+import '../widgets/app_header.dart';
 import '../widgets/appear.dart';
 import '../widgets/common.dart';
+import '../widgets/listenable_selector.dart';
+import '../widgets/switch_notice.dart';
 import 'account_tab.dart';
 import 'chat_screen.dart';
 import 'company_sheet.dart';
+import 'history_tab.dart';
 import 'planner_tab.dart';
 import 'route_tab.dart';
 
@@ -20,6 +24,7 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  static const _accountIndex = 4;
   int _index = 0;
 
   Future<void> _toggleSharing(CourierController controller) async {
@@ -38,6 +43,8 @@ class _HomeShellState extends State<HomeShell> {
     if (confirmed) await controller.setSharing(false);
   }
 
+  void _open(int index) => setState(() => _index = index);
+
   @override
   Widget build(BuildContext context) {
     final controller = AppScope.of(context).controller;
@@ -50,165 +57,77 @@ class _HomeShellState extends State<HomeShell> {
             color: palette.paper,
             child: SafeArea(
               bottom: false,
-              child: ListenableBuilder(
-                listenable: controller,
-                builder: (context, _) {
-                  final sharing = controller.sharing;
-                  final active = controller.trackingActive;
-                  final label = !sharing
-                      ? t('share.short.paused')
-                      : active
-                          ? t('share.short.on')
-                          : t('share.short.idle');
-                  final color = !sharing
-                      ? palette.warn
-                      : active
-                          ? palette.route
-                          : palette.soft;
-                  return Container(
-                    height: 54,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(color: palette.line, width: AppText.hairline),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        InkWell(
-                          key: const Key('companySwitcher'),
-                          onTap: () => showCompanySheet(context),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 132, minHeight: 40),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('RotaNow', style: AppText.displayStyle(context, size: 16)),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        controller.businessName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppText.bodyStyle(context, size: 11, color: palette.soft),
-                                      ),
-                                    ),
-                                    Icon(Icons.expand_more, size: 14, color: palette.soft),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: SyncStatusChips(controller: controller),
-                          ),
-                        ),
-                        // The account tab has the switch itself; one control per state on screen.
-                        if (_index != 3) ...[
-                          const SizedBox(width: 6),
-                          InkWell(
-                            key: const Key('sharingToggle'),
-                            borderRadius: BorderRadius.circular(AppText.radius),
-                            onTap: () => _toggleSharing(controller),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: palette.sheet,
-                                borderRadius: BorderRadius.circular(AppText.radius),
-                                border: Border.all(color: color.withValues(alpha: 0.55)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    sharing ? Icons.location_on : Icons.location_off,
-                                    size: 14,
-                                    color: color,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    label,
-                                    style: AppText.bodyStyle(
-                                      context,
-                                      size: 11,
-                                      weight: FontWeight.w600,
-                                      color: color,
-                                      height: 1.1,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
-                },
+              child: AppHeader(
+                controller: controller,
+                onSwitchCompany: () => showCompanySheet(context),
+                // The account tab has the switch itself; one control per state on screen.
+                onToggleSharing: _index == _accountIndex ? null : () => _toggleSharing(controller),
               ),
             ),
           ),
-          ListenableBuilder(
+          ListenableSelector(
             listenable: controller,
-            builder: (context, _) {
-              final ended = controller.accessEnded;
-              if (ended == null) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                child: AccessEndedNotice(controller: controller),
-              );
-            },
+            selector: () => controller.switchNotice,
+            builder: (context, notice) => notice == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+                    child: SwitchNoticeCard(controller: controller, notice: notice),
+                  ),
+          ),
+          ListenableSelector(
+            listenable: controller,
+            selector: () => controller.accessEnded,
+            builder: (context, ended) => ended == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+                    child: AccessEndedNotice(controller: controller),
+                  ),
           ),
           // Away from the route tab, a pending change stays in sight with one way to it.
-          ListenableBuilder(
+          ListenableSelector(
             listenable: controller,
-            builder: (context, _) {
-              if (_index == 0 || controller.proposal == null) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                child: NoticeCard(
-                  key: const Key('proposalBanner'),
-                  tone: NoticeTone.warning,
-                  icon: Icons.alt_route,
-                  title: t('proposal.title'),
-                  message: t('proposal.pendingBody'),
-                  actionLabel: t('proposal.review'),
-                  onAction: () => setState(() => _index = 0),
-                ),
-              );
-            },
+            selector: () => controller.proposal != null,
+            builder: (context, pending) => _index == 0 || !pending
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+                    child: NoticeCard(
+                      key: const Key('proposalBanner'),
+                      tone: NoticeTone.warning,
+                      icon: Icons.alt_route,
+                      title: t('proposal.title'),
+                      message: t('proposal.pendingBody'),
+                      actionLabel: t('proposal.review'),
+                      onAction: () => _open(0),
+                    ),
+                  ),
           ),
           Expanded(
-            child: ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) {
-                // The tab left is dropped at once; only the one chosen comes in.
-                return Appear(
-                  key: ValueKey(_index),
-                  child: switch (_index) {
-                    0 => const RouteTab(),
-                    1 => PlannerTab(onStartNavigation: () => setState(() => _index = 0)),
-                    2 => const ChatTab(),
-                    _ => const AccountTab(),
-                  },
-                );
+            // The tab left is dropped at once; only the one chosen comes in.
+            child: Appear(
+              key: ValueKey(_index),
+              child: switch (_index) {
+                0 => const RouteTab(),
+                1 => PlannerTab(onStartNavigation: () => _open(0)),
+                2 => const ChatTab(),
+                3 => const HistoryTab(),
+                _ => const AccountTab(),
               },
             ),
           ),
         ],
       ),
-      bottomNavigationBar: ListenableBuilder(
+      bottomNavigationBar: ListenableSelector(
         listenable: controller,
-        builder: (context, _) {
-          final unread = controller.unreadTotal;
-          return Container(
+        selector: () => (controller.unreadTotal, controller.proposal != null),
+        builder: (context, state) {
+          final (unread, pending) = state;
+          Widget chat(IconData icon) =>
+              Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: Icon(icon));
+          Widget route(IconData icon) => Badge(isLabelVisible: pending, child: Icon(icon));
+          return DecoratedBox(
             decoration: BoxDecoration(
               border: Border(
                 top: BorderSide(color: palette.line, width: AppText.hairline),
@@ -217,18 +136,12 @@ class _HomeShellState extends State<HomeShell> {
             child: NavigationBar(
               height: 64,
               selectedIndex: _index,
-              onDestinationSelected: (index) => setState(() => _index = index),
+              onDestinationSelected: _open,
               destinations: [
                 NavigationDestination(
                   key: const Key('navRoute'),
-                  icon: Badge(
-                    isLabelVisible: controller.proposal != null,
-                    child: const Icon(Icons.map_outlined),
-                  ),
-                  selectedIcon: Badge(
-                    isLabelVisible: controller.proposal != null,
-                    child: const Icon(Icons.map),
-                  ),
+                  icon: route(Icons.map_outlined),
+                  selectedIcon: route(Icons.map),
                   label: t('tab.route'),
                 ),
                 NavigationDestination(
@@ -239,17 +152,15 @@ class _HomeShellState extends State<HomeShell> {
                 ),
                 NavigationDestination(
                   key: const Key('navChat'),
-                  icon: Badge(
-                    isLabelVisible: unread > 0,
-                    label: Text('$unread'),
-                    child: const Icon(Icons.chat_bubble_outline),
-                  ),
-                  selectedIcon: Badge(
-                    isLabelVisible: unread > 0,
-                    label: Text('$unread'),
-                    child: const Icon(Icons.chat_bubble),
-                  ),
+                  icon: chat(Icons.chat_bubble_outline),
+                  selectedIcon: chat(Icons.chat_bubble),
                   label: t('tab.chat'),
+                ),
+                NavigationDestination(
+                  key: const Key('navHistory'),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  selectedIcon: const Icon(Icons.receipt_long),
+                  label: t('tab.history'),
                 ),
                 NavigationDestination(
                   key: const Key('navAccount'),

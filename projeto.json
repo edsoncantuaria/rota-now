@@ -12,5 +12,12 @@
   "gate_4_de_6": {
     "vs_rodek": "6/6",
     "vs_trunva": "6/6"
+  },
+  "app_motorista": {
+    "registrado_em": "2026-12-23",
+    "identidade": "a mesma do RotaNow (Carta cartográfica): papel mineral, esmeralda e cobalto, linha 1px, raio 3 a 6, Plus Jakarta Sans, Inter e JetBrains Mono",
+    "layout": "mapa com folha de rota em linha do tempo numerada e ação principal presa na base; listas com hairline no lugar de cartões",
+    "navegacao": "cinco destinos na base (Rota, Planner, Chat, Histórico, Conta) e nome da empresa no topo como seletor",
+    "movimento": "caminhão de carga andando como único indicador de carregamento; reduced-motion deixa parado"
   }
 }

@@ -161,6 +161,8 @@ export interface ChatMessage {
   sender: 'dispatch' | 'courier';
   body: string;
   at: number;
+  kind?: 'text' | 'audio';
+  durationMs?: number | null;
 }
 
 export interface Alert {

@@ -10,6 +10,8 @@
 	<string>RotaNow Driver</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Camera is used to scan the pairing QR code and capture delivery photos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Microphone is used to record voice messages to dispatch.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Photo library is used to attach occurrence photos.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

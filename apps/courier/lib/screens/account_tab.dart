@@ -51,19 +51,18 @@ class AccountTab extends StatelessWidget {
     final t = AppStrings.of(context);
     final palette = context.palette;
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([controller, settings]),
       builder: (context, _) {
         final profile = controller.home?.courier;
         final consentAt = controller.consentedAt;
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+          padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.md, AppSpace.lg, AppSpace.xxl),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Eyebrow(t('tab.account')),
               Text(t('account.title'), style: AppText.displayStyle(context, size: 22)),
-              const SizedBox(height: 12),
-              SheetPanel(
+              const SizedBox(height: AppSpace.sm),
+              _Section(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -125,58 +124,54 @@ class AccountTab extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              SheetPanel(
+              _Section(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Eyebrow(t('account.appearance')),
                     const SizedBox(height: 6),
-                    Text(t('account.theme'), style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600)),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        ChoiceChip(
-                          key: const Key('themeLight'),
-                          label: Text(t('account.themeLight')),
-                          selected: settings.theme == ThemeChoice.light,
-                          onSelected: (_) => settings.setTheme(ThemeChoice.light),
-                        ),
-                        ChoiceChip(
-                          key: const Key('themeDark'),
-                          label: Text(t('account.themeDark')),
-                          selected: settings.theme == ThemeChoice.dark,
-                          onSelected: (_) => settings.setTheme(ThemeChoice.dark),
-                        ),
-                        ChoiceChip(
-                          key: const Key('themeSystem'),
-                          label: Text(t('account.themeSystem')),
-                          selected: settings.theme == ThemeChoice.system,
-                          onSelected: (_) => settings.setTheme(ThemeChoice.system),
-                        ),
-                      ],
+                    Text(
+                      t('account.theme'),
+                      style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
                     ),
-                    const SizedBox(height: 10),
-                    Text(t('account.language'), style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600)),
                     const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final entry in languageNames.entries)
-                          ChoiceChip(
-                            key: Key('lang-${entry.key}'),
-                            label: Text(entry.value),
-                            selected: settings.language == entry.key,
-                            onSelected: (_) => settings.setLanguage(entry.key),
+                    SegmentedButton<ThemeChoice>(
+                      showSelectedIcon: false,
+                      segments: [
+                        for (final (choice, key, label) in [
+                          (ThemeChoice.light, 'themeLight', t('account.themeLight')),
+                          (ThemeChoice.dark, 'themeDark', t('account.themeDark')),
+                          (ThemeChoice.system, 'themeSystem', t('account.themeSystem')),
+                        ])
+                          ButtonSegment(
+                            value: choice,
+                            label: Text(label, key: Key(key)),
                           ),
                       ],
+                      selected: {settings.theme},
+                      onSelectionChanged: (value) => settings.setTheme(value.first),
                     ),
+                    const SizedBox(height: 10),
+                    Text(
+                      t('account.language'),
+                      style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    for (final entry in languageNames.entries)
+                      ListTile(
+                        key: Key('lang-${entry.key}'),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(entry.value, style: AppText.bodyStyle(context, size: 15)),
+                        trailing: settings.language == entry.key
+                            ? Icon(Icons.check, color: palette.route)
+                            : null,
+                        selected: settings.language == entry.key,
+                        onTap: () => settings.setLanguage(entry.key),
+                      ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              SheetPanel(
+              _Section(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -215,8 +210,7 @@ class AccountTab extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              SheetPanel(
+              _Section(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -236,8 +230,7 @@ class AccountTab extends StatelessWidget {
                             children: [
                               Icon(
                                 switch (event.kind) {
-                                  'route_assigned' ||
-                                  'route_proposed' => Icons.alt_route,
+                                  'route_assigned' || 'route_proposed' => Icons.alt_route,
                                   'geofence' => Icons.place_outlined,
                                   _ => Icons.circle,
                                 },
@@ -258,11 +251,19 @@ class AccountTab extends StatelessWidget {
                                         'geofence' => t('route.geofencePickup'),
                                         _ => event.kind,
                                       },
-                                      style: AppText.bodyStyle(context, size: 12.5, weight: FontWeight.w600),
+                                      style: AppText.bodyStyle(
+                                        context,
+                                        size: 12.5,
+                                        weight: FontWeight.w600,
+                                      ),
                                     ),
                                     Text(
                                       event.detail,
-                                      style: AppText.bodyStyle(context, size: 12, color: palette.soft),
+                                      style: AppText.bodyStyle(
+                                        context,
+                                        size: 12,
+                                        color: palette.soft,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -282,7 +283,7 @@ class AccountTab extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.md),
               const FloatingSetting(),
               OutlinedButton.icon(
                 key: const Key('leaveButton'),
@@ -300,4 +301,20 @@ class AccountTab extends StatelessWidget {
       },
     );
   }
+}
+
+/// A group of the account screen, set apart by a hairline and space, not by a card.
+class _Section extends StatelessWidget {
+  const _Section({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: context.palette.line)),
+    ),
+    child: child,
+  );
 }
