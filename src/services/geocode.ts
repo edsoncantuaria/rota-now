@@ -48,12 +48,17 @@ async function withCep(config: GeocodeConfig, parsed: ParsedAddress): Promise<Pa
 const atNumber = (rows: GeoResult[], number: string): GeoResult[] =>
   rows.filter((row) => row.number?.toLowerCase() === number.toLowerCase());
 
+/** Keeps the typed number on street-level rows; another house's number is taken out first. */
 const approximate = (rows: GeoResult[], number: string): GeoResult[] =>
-  rows.map((row) => ({
-    ...row,
-    label: withNumber(row.label, number),
-    approximate: true,
-  }));
+  rows.map(({ number: other, ...row }) => {
+    const parts = row.label.split(',').map((part) => part.trim());
+    const street = parts.filter((part) => part !== other).join(', ');
+    return { ...row, label: withNumber(street, number), approximate: true };
+  });
+
+/** The address without number and neighbourhood, for providers that choke on the full text. */
+const streetAndCity = ({ street, city }: ParsedAddress): string =>
+  [street, city].filter(Boolean).join(', ');
 
 async function resolve(config: GeocodeConfig, query: string): Promise<GeoResult[] | null> {
   const parsed = await withCep(config, parseAddress(query));
@@ -76,13 +81,29 @@ async function resolve(config: GeocodeConfig, query: string): Promise<GeoResult[
     const exact = await attempt(nominatim(config, { street: `${number} ${street}`, city }));
     if (exact.length) return exact;
   }
-  const exact = await attempt(primary(config, query));
-  if (exact.length) return exact;
-  if (config.fallbackUrl) {
-    const other = await attempt(photon(config, config.fallbackUrl, query));
-    if (other.length) return other;
+  // A structured answer on the street makes the free-text call to the same service redundant.
+  if (!onStreet.length) {
+    const exact = await attempt(primary(config, query));
+    if (exact.length) return exact;
   }
-  if (!onStreet.length) await attempt(primary(config, [street, city].filter(Boolean).join(', ')));
+  const { fallbackUrl } = config;
+  if (fallbackUrl) {
+    const exact = await attempt(photon(config, fallbackUrl, query));
+    if (exact.length) return exact;
+  }
+  if (!onStreet.length) {
+    // Different hosts, so both street-only searches run at once.
+    const simpler = streetAndCity(parsed);
+    const answers = await Promise.all([
+      primary(config, simpler),
+      fallbackUrl ? photon(config, fallbackUrl, simpler) : null,
+    ]);
+    // A missing fallback is not an answer: it must not turn "all failed" into "nothing found".
+    for (const rows of fallbackUrl ? answers : answers.slice(0, 1)) {
+      const exact = await attempt(Promise.resolve(rows));
+      if (exact.length) return exact;
+    }
+  }
   if (onStreet.length) return approximate(onStreet, number);
   return failed ? null : [];
 }
@@ -113,14 +134,20 @@ export function searchAddress(config: GeocodeConfig, query: string): Promise<Geo
 
 /** Type-ahead: never sent to the public Nominatim, whose policy forbids it. */
 export function suggestAddress(config: GeocodeConfig, query: string): Promise<GeoResult[] | null> {
-  return cached(keyOf(config, 's', query), async () => {
-    const found = await typeAhead(config, query);
-    const { number } = parseAddress(query);
-    if (!found || !number) return found;
-    // A suggestion is as honest as a full search about a number it could not find.
-    const exact = atNumber(found, number);
-    return exact.length ? exact : approximate(found, number);
-  });
+  return cached(keyOf(config, 's', query), () => suggest(config, query));
+}
+
+/** A suggestion is as honest as a full search about a number it could not find. */
+async function suggest(config: GeocodeConfig, query: string): Promise<GeoResult[] | null> {
+  const found = await typeAhead(config, query);
+  const parsed = parseAddress(query);
+  const { street, number } = parsed;
+  if (!number) return found;
+  let rows = found;
+  if (!rows?.length && street) rows = (await typeAhead(config, streetAndCity(parsed))) ?? found;
+  if (!rows) return null;
+  const exact = atNumber(rows, number);
+  return exact.length ? exact : approximate(rows, number);
 }
 
 async function typeAhead(config: GeocodeConfig, query: string): Promise<GeoResult[] | null> {

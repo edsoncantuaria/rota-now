@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,6 +14,9 @@ import '../widgets/app_map.dart';
 import '../widgets/common.dart';
 import '../widgets/vehicles.dart';
 import 'route_tab.dart';
+
+/// Sheet answer asking for the map instead of an address.
+const _toMap = 'map';
 
 class _Picking {
   const _Picking(this.mode, {this.id});
@@ -193,22 +198,26 @@ class _PlannerTabState extends State<PlannerTab> {
   }
 
   Future<void> _addPairByAddress(PlannerController planner) async {
-    final result = await showModalBottomSheet<PairDraft>(
+    final result = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _AddPairSheet(planner: planner),
     );
-    if (result == null || !mounted) return;
+    if (!mounted) return;
+    if (result == _toMap) return _startPicking(const _Picking('newPairPickup'), planner);
+    if (result is! PairDraft) return;
     planner.updateDraft((d) => d.copyWith(pairs: [...d.pairs, result]));
   }
 
   Future<void> _addSingleByAddress(PlannerController planner) async {
-    final result = await showModalBottomSheet<SingleDraft>(
+    final result = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _AddSingleSheet(planner: planner),
     );
-    if (result == null || !mounted) return;
+    if (!mounted) return;
+    if (result == _toMap) return _pickSingleTypeThenMap(planner);
+    if (result is! SingleDraft) return;
     planner.updateDraft((d) => d.copyWith(singles: [...d.singles, result]));
   }
 
@@ -532,6 +541,7 @@ class _PlannerTabState extends State<PlannerTab> {
                     const SizedBox(height: 4),
                     for (var i = 0; i < draft.pairs.length; i += 1)
                       _PairCard(
+                        key: ValueKey(draft.pairs[i].id),
                         index: i,
                         pair: draft.pairs[i],
                         windows: draft.windows,
@@ -574,6 +584,7 @@ class _PlannerTabState extends State<PlannerTab> {
                     const SizedBox(height: 4),
                     for (var i = 0; i < draft.singles.length; i += 1)
                       _SingleCard(
+                        key: ValueKey(draft.singles[i].id),
                         index: i,
                         single: draft.singles[i],
                         windows: draft.windows,
@@ -638,6 +649,8 @@ class _PlannerTabState extends State<PlannerTab> {
   }
 }
 
+const _suggestDelay = Duration(milliseconds: 600);
+
 class _PlaceEditor extends StatefulWidget {
   const _PlaceEditor({
     required this.id,
@@ -648,6 +661,7 @@ class _PlaceEditor extends StatefulWidget {
     this.showDwell = true,
     this.showLocation = false,
     this.showMapPick = true,
+    this.onMapExit,
   });
 
   final String id;
@@ -659,6 +673,9 @@ class _PlaceEditor extends StatefulWidget {
   final ValueChanged<PlaceDraft> onChanged;
   final VoidCallback onPickOnMap;
 
+  /// Leaves a sheet, which has no map of its own, to pick the point on the planner map.
+  final VoidCallback? onMapExit;
+
   @override
   State<_PlaceEditor> createState() => _PlaceEditorState();
 }
@@ -667,7 +684,22 @@ class _PlaceEditorState extends State<_PlaceEditor> {
   late final TextEditingController _text = TextEditingController(text: widget.place.text);
   bool _searching = false;
   String? _problem;
+  /// The problem came from the provider: offer to try again.
+  bool _failed = false;
+  List<PlaceSuggestion>? _results;
   String _how = 'type';
+  Timer? _delay;
+  // Only the latest request may answer: typing, choosing or searching again outdates the rest.
+  int _request = 0;
+
+  void _forget() {
+    _request += 1;
+    _delay?.cancel();
+    _searching = false;
+    _problem = null;
+    _failed = false;
+    _results = null;
+  }
 
   void _useLocation() {
     final position = AppScope.of(context).controller.position;
@@ -675,6 +707,7 @@ class _PlaceEditorState extends State<_PlaceEditor> {
       showSnack(context, AppStrings.of(context)('pod.gpsWaiting'));
       return;
     }
+    setState(_forget);
     _text.text = formatLatLng(position);
     widget.onChanged(
       widget.place.copyWith(lat: position.lat, lng: position.lng, text: formatLatLng(position)),
@@ -684,7 +717,7 @@ class _PlaceEditorState extends State<_PlaceEditor> {
   void _choose(String how) {
     setState(() {
       _how = how;
-      _problem = null;
+      _forget();
     });
     if (how == 'map') widget.onPickOnMap();
     if (how == 'mine') _useLocation();
@@ -694,91 +727,126 @@ class _PlaceEditorState extends State<_PlaceEditor> {
   void didUpdateWidget(covariant _PlaceEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.place.text != _text.text) {
+      _forget();
       _text.text = widget.place.text;
     }
   }
 
   @override
   void dispose() {
+    _delay?.cancel();
     _text.dispose();
     super.dispose();
   }
 
-  Future<void> _search() async {
-    if (_searching) return;
+  void _typed(String value) {
+    setState(_forget);
+    widget.onChanged(widget.place.copyWith(text: value, clearCoords: true));
+    if (value.trim().length < 4) return;
+    _delay = Timer(_suggestDelay, () => _search(suggest: true));
+  }
+
+  Future<void> _search({bool suggest = false}) async {
     final planner = AppScope.of(context).planner;
-    final t = AppStrings.of(context);
     setState(() {
+      _forget();
       _searching = true;
-      _problem = null;
     });
-    final outcome = await planner.searchPlaces(_text.text);
-    if (!mounted) return;
-    setState(() => _searching = false);
-    if (outcome.error != null) {
-      setState(() {
-        _problem = outcome.error!.startsWith('error.')
-            ? t.errorText(outcome.error!.substring(6))
-            : t(outcome.error!);
-      });
-      return;
-    }
-    final picked = await showModalBottomSheet<PlaceSuggestion>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(t('common.search'), style: AppText.displayStyle(sheetContext, size: 18)),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(sheetContext),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: outcome.results.length,
-                    itemBuilder: (context, index) {
-                      final suggestion = outcome.results[index];
-                      return ListTile(
-                        title: Text(suggestion.label),
-                        subtitle: suggestion.address == null || suggestion.address == suggestion.label
-                            ? null
-                            : Text(suggestion.address!),
-                        onTap: () => Navigator.pop(sheetContext, suggestion),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-    if (picked == null || !mounted) return;
+    final request = _request;
+    final outcome = await planner.searchPlaces(_text.text, suggest: suggest);
+    if (!mounted || request != _request) return;
+    final t = AppStrings.of(context);
+    final error = outcome.error;
+    setState(() {
+      _searching = false;
+      if (error == null || error == 'planner.noResults') {
+        _results = outcome.results;
+      } else if (error.startsWith('planner.')) {
+        _problem = t(error);
+      } else {
+        _problem = t.errorText(error);
+        _failed = true;
+      }
+    });
+  }
+
+  void _pick(PlaceSuggestion picked) {
+    setState(_forget);
+    FocusScope.of(context).unfocus();
     _text.text = picked.label;
     widget.onChanged(
       widget.place.copyWith(
         lat: picked.lat,
         lng: picked.lng,
         text: picked.label,
+        approximate: picked.approximate,
       ),
     );
+  }
+
+  /// Visible under the field: searching, the suggestions, nothing found or a way out of an error.
+  List<Widget> _answers(AppStrings t, AppPalette palette) {
+    final small = AppText.bodyStyle(context, size: 11.5, color: palette.soft);
+    final warn = AppText.bodyStyle(context, size: 11.5, color: palette.danger);
+    final mapExit = widget.showMapPick ? () => _choose('map') : widget.onMapExit;
+    final results = _results;
+    return [
+      if (_searching)
+        Padding(
+          key: Key('searching-${widget.id}'),
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(t('planner.searching'), style: small),
+        ),
+      if (results != null && results.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(t('planner.noResults'), style: small),
+        ),
+      if (results != null)
+        for (var i = 0; i < results.length; i += 1)
+          ListTile(
+            key: Key('suggestion-${widget.id}-$i'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.place_outlined, size: 18),
+            title: Text(results[i].label),
+            subtitle: results[i].approximate
+                ? Text(t('planner.approximate'), style: small)
+                : null,
+            onTap: () => _pick(results[i]),
+          ),
+      if (_problem != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(_problem!, style: warn),
+        ),
+      if (_failed || (results != null && results.isEmpty))
+        Wrap(
+          spacing: 6,
+          children: [
+            if (_failed)
+              TextButton.icon(
+                key: Key('retry-${widget.id}'),
+                onPressed: _search,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: Text(t('common.retry')),
+              ),
+            if (mapExit != null)
+              TextButton.icon(
+                key: Key('mapExit-${widget.id}'),
+                onPressed: mapExit,
+                icon: const Icon(Icons.map_outlined, size: 16),
+                label: Text(t('planner.pickOnMap')),
+              ),
+          ],
+        ),
+      if (widget.place.approximate && widget.place.located)
+        Padding(
+          key: Key('approximate-${widget.id}'),
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(t('planner.approximate'), style: small),
+        ),
+    ];
   }
 
   @override
@@ -827,10 +895,7 @@ class _PlaceEditorState extends State<_PlaceEditor> {
                         ? Icon(Icons.place_outlined, size: 18, color: palette.route)
                         : null,
                   ),
-                  onChanged: (value) {
-                    setState(() => _problem = null);
-                    widget.onChanged(widget.place.copyWith(text: value, clearCoords: true));
-                  },
+                  onChanged: _typed,
                   onSubmitted: (_) => _search(),
                 ),
               ),
@@ -865,14 +930,7 @@ class _PlaceEditorState extends State<_PlaceEditor> {
               ),
             ],
           ),
-        if (_problem != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              _problem!,
-              style: AppText.bodyStyle(context, size: 11.5, color: palette.danger),
-            ),
-          ),
+        ..._answers(t, palette),
         if (widget.windows) ...[
           const SizedBox(height: 6),
           Row(
@@ -977,6 +1035,7 @@ class _SmallFieldState extends State<_SmallField> {
 
 class _PairCard extends StatelessWidget {
   const _PairCard({
+    super.key,
     required this.index,
     required this.pair,
     required this.windows,
@@ -1042,6 +1101,7 @@ class _PairCard extends StatelessWidget {
 
 class _SingleCard extends StatelessWidget {
   const _SingleCard({
+    super.key,
     required this.index,
     required this.single,
     required this.windows,
@@ -1157,6 +1217,7 @@ class _AddPairSheetState extends State<_AddPairSheet> {
                 windows: false,
                 showDwell: false,
                 showMapPick: false,
+                onMapExit: () => Navigator.pop(context, _toMap),
                 onChanged: (place) => setState(() {
                   _pickup = place;
                   _error = null;
@@ -1172,6 +1233,7 @@ class _AddPairSheetState extends State<_AddPairSheet> {
                 windows: false,
                 showDwell: false,
                 showMapPick: false,
+                onMapExit: () => Navigator.pop(context, _toMap),
                 onChanged: (place) => setState(() {
                   _dropoff = place;
                   _error = null;
@@ -1258,6 +1320,7 @@ class _AddSingleSheetState extends State<_AddSingleSheet> {
                 windows: false,
                 showDwell: false,
                 showMapPick: false,
+                onMapExit: () => Navigator.pop(context, _toMap),
                 onChanged: (place) => setState(() {
                   _place = place;
                   _error = null;

@@ -271,6 +271,7 @@ const Map<String, String> stringsEn = {
   'planner.placeHint': 'Address or place',
   'planner.searching': 'Searching',
   'planner.noResults': 'No address found.',
+  'planner.approximate': 'Approximate position: the street was found, not the number.',
   'planner.pickOnMap': 'Pick on map',
   'planner.picking': 'Tap the map to set {target}',
   'planner.cancelPicking': 'Cancel picking',

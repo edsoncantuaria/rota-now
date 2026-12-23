@@ -1159,6 +1159,11 @@ paths:
             required: true,
             schema: { type: string, minLength: 4, maxLength: 120 },
           }
+        - name: suggest
+          in: query
+          required: false
+          schema: { type: string, enum: ['1'] }
+          description: Type-ahead while the driver types; own limit of 90 per minute
       responses:
         '200': { description: '{results}' }
         '400': { $ref: '#/components/responses/Invalid' }

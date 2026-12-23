@@ -1,5 +1,10 @@
 # Changelog
 
+## Addresses with a house number — 2026-12-23
+
+- An address with a house number always resolves to the best point available: the exact number when the map data has it, otherwise the street, with the typed number kept and the position marked as approximate. Suggestions and full searches retry with street and city before giving up.
+- Address fields show what they are doing: suggestions while typing, a visible search button, searching and nothing-found states, and on failure the options to try again or pick on the map. Same behaviour in the courier app (`/api/courier/geocode?suggest=1`).
+
 ## Motion and icons — 2026-12-23
 
 - Short entrances for panels, drawers, dialogs, lists, planner steps (in the direction of travel), toasts and route change states, with exits that never hold an action back. Everything is off under reduced motion.

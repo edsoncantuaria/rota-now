@@ -11,6 +11,7 @@ class PlaceDraft {
     this.readyFrom = '',
     this.dueBy = '',
     this.dwell = '3',
+    this.approximate = false,
   });
 
   factory PlaceDraft.at(GeoPoint point, [String? label]) => PlaceDraft(
@@ -26,6 +27,9 @@ class PlaceDraft {
   final String dueBy;
   final String dwell;
 
+  /// The point is on the street, not at the typed number.
+  final bool approximate;
+
   bool get located => lat != null && lng != null;
 
   bool get hasPlace => located || text.trim().length >= 3;
@@ -39,6 +43,7 @@ class PlaceDraft {
     String? readyFrom,
     String? dueBy,
     String? dwell,
+    bool? approximate,
     bool clearCoords = false,
   }) => PlaceDraft(
     lat: clearCoords ? null : (lat ?? this.lat),
@@ -47,6 +52,8 @@ class PlaceDraft {
     readyFrom: readyFrom ?? this.readyFrom,
     dueBy: dueBy ?? this.dueBy,
     dwell: dwell ?? this.dwell,
+    // A new or removed point is not the one that was approximate.
+    approximate: approximate ?? (!clearCoords && lat == null && this.approximate),
   );
 }
 

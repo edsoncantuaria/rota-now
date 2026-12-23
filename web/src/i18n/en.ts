@@ -213,6 +213,8 @@ export const en = {
   'new.invalidTime': 'Use the HH:MM format.',
   'place.searchHint': 'Type at least 4 characters',
   'place.noResults': 'No address found.',
+  'place.searching': 'Searching addresses',
+  'place.searchFor': 'Search address: {field}',
   'place.pickOnMap': 'Pick on map',
   'place.picking': 'Click the map',
   'import.title': 'Import loads',

@@ -586,6 +586,8 @@ class PlaceSuggestion {
     required this.lat,
     required this.lng,
     this.address,
+    this.number,
+    this.approximate = false,
   });
 
   factory PlaceSuggestion.fromJson(Object? json) {
@@ -595,11 +597,15 @@ class PlaceSuggestion {
       address: map['address'] is String ? map['address'] as String : null,
       lat: _d(map['lat']),
       lng: _d(map['lng']),
+      number: map['number'] is String ? map['number'] as String : null,
+      approximate: map['approximate'] == true,
     );
   }
 
   final String label;
   final String? address;
+  final String? number;
+  final bool approximate;
   final double lat;
   final double lng;
 }

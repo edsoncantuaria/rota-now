@@ -1,4 +1,4 @@
-import { Check, MapPin, Store } from 'lucide-react';
+import { Check, LoaderCircle, MapPin, RotateCw, Search, Store } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { searchAddress, type GeoResult } from '../lib/geocode';
@@ -53,16 +53,42 @@ export function PlaceField({
   const { t, errorText } = useI18n();
   const [results, setResults] = useState<GeoResult[] | null>(null);
   const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
+  /** A search the provider could not answer; offered again, never a dead end. */
+  const [failure, setFailure] = useState('');
+  const [searching, setSearching] = useState(false);
+  // Only the latest request may answer: typing, choosing or searching again outdates the rest.
+  const request = useRef(0);
+  const delay = useRef<number>(undefined);
   const [focused, setFocused] = useState(false);
   const typed = useRef(false);
   const [mode, setMode] = useState<PlaceMode>(initialMode);
   const labelId = useId();
 
-  const change = (next: PlaceMode) => {
-    setMode(next);
+  const forget = () => {
+    request.current += 1;
+    window.clearTimeout(delay.current);
     setResults(null);
     setProblem('');
+    setFailure('');
+    setSearching(false);
+  };
+
+  const run = async (query: string, suggest: boolean) => {
+    const id = ++request.current;
+    setFailure('');
+    setSearching(true);
+    try {
+      const found = await searchAddress(query, suggest);
+      if (id === request.current) setResults(found);
+    } catch (error) {
+      if (id === request.current) setFailure(errorText(error));
+    }
+    if (id === request.current) setSearching(false);
+  };
+
+  const change = (next: PlaceMode) => {
+    setMode(next);
+    forget();
     typed.current = false;
     if (next === 'mine') onMine?.();
     onMap?.(next === 'map');
@@ -71,43 +97,21 @@ export function PlaceField({
   useEffect(() => {
     const query = text.trim();
     if (!typed.current || query.length < 4) return;
-    let stale = false;
-    const timer = window.setTimeout(() => {
-      searchAddress(query, true).then(
-        (found) => !stale && found.length > 0 && setResults(found),
-        (failure) => !stale && setProblem(errorText(failure)),
-      );
-    }, SUGGEST_DELAY_MS);
-    return () => {
-      stale = true;
-      window.clearTimeout(timer);
-    };
+    delay.current = window.setTimeout(() => void run(query, true), SUGGEST_DELAY_MS);
+    return () => window.clearTimeout(delay.current);
   }, [text]);
 
-  const search = async () => {
+  const search = () => {
     const query = text.trim();
     typed.current = false;
-    setProblem('');
-    if (query.length < 4) {
-      setProblem(t('place.searchHint'));
-      return;
-    }
-    setBusy(true);
-    try {
-      const found = await searchAddress(query);
-      setResults(found);
-      if (found.length === 0) setProblem(t('place.noResults'));
-    } catch (failure) {
-      setProblem(errorText(failure));
-    } finally {
-      setBusy(false);
-    }
+    forget();
+    if (query.length < 4) setProblem(t('place.searchHint'));
+    else void run(query, false);
   };
 
   const choose = (point: LatLng, name: string, rough = false) => {
     typed.current = false;
-    setResults(null);
-    setProblem('');
+    forget();
     setFocused(false);
     onPick(point, name, rough);
   };
@@ -117,6 +121,12 @@ export function PlaceField({
       ? (saved ?? []).filter((s) => s.name.toLowerCase().includes(text.trim().toLowerCase()))
       : [];
   const open = places.length > 0 || (results?.length ?? 0) > 0;
+  const mapButton = onMap && (
+    <Button className="!min-h-8" onClick={() => change('map')}>
+      <MapPin size={14} aria-hidden="true" />
+      {t('place.pickOnMap')}
+    </Button>
+  );
 
   return (
     <div
@@ -127,7 +137,7 @@ export function PlaceField({
       onKeyDown={(event) => {
         if (event.key === 'Escape' && open) {
           event.stopPropagation();
-          setResults(null);
+          forget();
           setFocused(false);
         }
       }}
@@ -156,31 +166,39 @@ export function PlaceField({
       {mode === 'type' ? (
         <Field label={label} hideLabel={!!(onMap || onMine)} error={error || problem || undefined}>
           {(field) => (
-            <Input
-              {...field}
-              value={text}
-              autoComplete="off"
-              enterKeyHint="search"
-              className={cx(located && 'border-route/60')}
-              placeholder={t('place.searchHint')}
-              disabled={busy}
-              // Only the input opens the saved places: opening them because a result took
-              // focus would move the list under the pointer and lose the click.
-              onFocus={() => setFocused(true)}
-              onChange={(e) => {
-                typed.current = true;
-                setResults(null);
-                setProblem('');
-                setFocused(true);
-                onText(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  void search();
-                }
-              }}
-            />
+            <div className="flex gap-1">
+              <Input
+                {...field}
+                value={text}
+                autoComplete="off"
+                enterKeyHint="search"
+                className={cx(located && 'border-route/60')}
+                placeholder={t('place.searchHint')}
+                // Only the input opens the saved places: opening them because a result took
+                // focus would move the list under the pointer and lose the click.
+                onFocus={() => setFocused(true)}
+                onChange={(e) => {
+                  typed.current = true;
+                  forget();
+                  setFocused(true);
+                  onText(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    search();
+                  }
+                }}
+              />
+              <Button
+                className="shrink-0 !px-2.5"
+                aria-label={t('place.searchFor', { field: label })}
+                onClick={search}
+              >
+                <Search size={16} aria-hidden="true" />
+                {t('common.search')}
+              </Button>
+            </div>
           )}
         </Field>
       ) : (
@@ -216,6 +234,37 @@ export function PlaceField({
               {error || problem}
             </p>
           )}
+        </div>
+      )}
+      {mode === 'type' && (
+        <div aria-live="polite" data-testid="place-status">
+          {searching && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-soft">
+              <LoaderCircle size={14} aria-hidden="true" className="animate-spin" />
+              {t('place.searching')}
+            </p>
+          )}
+          {!searching && results?.length === 0 && (
+            <div className="anim-pop mt-1 flex flex-wrap items-center gap-x-2">
+              <p className="text-xs text-soft">{t('place.noResults')}</p>
+              {mapButton}
+            </div>
+          )}
+        </div>
+      )}
+      {mode === 'type' && failure && (
+        <div
+          role="alert"
+          className="anim-pop mt-1 rounded-[6px] border border-danger px-2.5 py-1.5"
+        >
+          <p className="text-xs text-danger">{failure}</p>
+          <div className="mt-1 flex flex-wrap gap-1">
+            <Button className="!min-h-8" onClick={search}>
+              <RotateCw size={14} aria-hidden="true" />
+              {t('common.retry')}
+            </Button>
+            {mapButton}
+          </div>
         </div>
       )}
       {approximate && located && (

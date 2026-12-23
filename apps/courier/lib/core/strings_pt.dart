@@ -272,6 +272,7 @@ const Map<String, String> stringsPt = {
   'planner.placeHint': 'Endereço ou local',
   'planner.searching': 'Buscando',
   'planner.noResults': 'Nenhum endereço encontrado.',
+  'planner.approximate': 'Posição aproximada: a rua foi encontrada, o número não.',
   'planner.pickOnMap': 'Escolher no mapa',
   'planner.picking': 'Toque no mapa para definir {target}',
   'planner.cancelPicking': 'Cancelar seleção',

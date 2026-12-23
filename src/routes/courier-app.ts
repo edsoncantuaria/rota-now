@@ -41,7 +41,7 @@ import { recordEvent, transitionOrder } from '../services/orders';
 import { pendingFor, sweep } from '../services/proposals';
 import { answerProposal } from '../services/route-changes';
 import { acknowledgePlan, buildPlan, courierAssignedPlan } from '../services/planning';
-import { geocodeConfig, knownProvider, searchAddress } from '../services/geocode';
+import { geocodeConfig, knownProvider, searchAddress, suggestAddress } from '../services/geocode';
 import { submitPod } from '../services/pod';
 import { POSITION_LIMIT, ingestPositions } from '../services/positions';
 import { pushTrackingOrder } from '../services/tracking';
@@ -602,15 +602,14 @@ courierAppRoutes.get('/geocode', async (c) => {
   const query = (c.req.query('q') ?? '').trim();
   if (query.length < 4 || query.length > 120) return c.json({ error: 'invalid_data' }, 400);
   const db = getDb(c.env);
-  if (
-    !(await allow(
-      db,
-      { key: `courier-geocode:${courierId}`, max: 30, windowMs: 60_000 },
-      Date.now(),
-    ))
-  )
+  const suggest = c.req.query('suggest') === '1';
+  // Type-ahead has its own, larger budget, as on the dispatch board.
+  const limit = suggest
+    ? { key: `courier-suggest:${courierId}`, max: 90 }
+    : { key: `courier-geocode:${courierId}`, max: 30 };
+  if (!(await allow(db, { ...limit, windowMs: 60_000 }, Date.now())))
     return c.json({ error: 'too_many_attempts' }, 429);
-  const results = await searchAddress(config, query);
+  const results = await (suggest ? suggestAddress : searchAddress)(config, query);
   if (results === null) return c.json({ error: 'geocode_failed' }, 502);
   return c.json({ results });
 });

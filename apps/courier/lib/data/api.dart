@@ -180,8 +180,16 @@ class CourierApi {
   Future<PlanResult> planRoute(Map<String, dynamic> body) async =>
       PlanResult.fromJson(await sendRaw('POST', '/api/courier/route/plan', body));
 
-  Future<List<PlaceSuggestion>> geocode(String query) async {
-    final data = await _get('/api/courier/geocode?q=${Uri.encodeQueryComponent(query.trim())}');
+  /// [suggest] is the type-ahead while the driver types; a full search tries more providers.
+  Future<List<PlaceSuggestion>> geocode(String query, {bool suggest = false}) async {
+    final text = query.trim();
+    final data = await sendRaw(
+      'GET',
+      '/api/courier/geocode?q=${Uri.encodeQueryComponent(text.length > 120 ? text.substring(0, 120) : text)}'
+          '${suggest ? '&suggest=1' : ''}',
+      null,
+      wait: const Duration(seconds: 30),
+    );
     final results = data['results'];
     if (results is! List) return const [];
     return [for (final item in results) PlaceSuggestion.fromJson(item)];

@@ -215,6 +215,8 @@ export const es: Dictionary = {
   'new.invalidTime': 'Usa el formato HH:MM.',
   'place.searchHint': 'Escribe al menos 4 caracteres',
   'place.noResults': 'No se encontraron direcciones.',
+  'place.searching': 'Buscando direcciones',
+  'place.searchFor': 'Buscar dirección: {field}',
   'place.pickOnMap': 'Marcar en el mapa',
   'place.picking': 'Haz clic en el mapa',
   'import.title': 'Importar cargas',

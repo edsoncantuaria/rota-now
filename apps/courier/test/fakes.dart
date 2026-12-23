@@ -466,6 +466,9 @@ class FakeBackend {
   bool forcePositionsOfflineOnce = false;
   bool rejectIssuePhoto = false;
   bool geocodeFail = false;
+  final List<Uri> geocodeRequests = [];
+  /// Replaces the default answers of the address search.
+  List<Map<String, dynamic>>? geocodeResults;
   bool planFail = false;
   bool riskFail = false;
   final List<Map<String, dynamic>> detours = [];
@@ -924,7 +927,9 @@ class FakeBackend {
       return jsonResponse(planResultJson());
     }
     if (path == '/api/courier/geocode') {
+      geocodeRequests.add(request.url);
       if (geocodeFail) return jsonResponse({'error': 'geocode_failed'}, 502);
+      if (geocodeResults != null) return jsonResponse({'results': geocodeResults});
       return jsonResponse({
         'results': [
           {

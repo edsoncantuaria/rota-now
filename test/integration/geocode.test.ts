@@ -2,7 +2,7 @@
  * Photon and Mapbox shapes, and the order stores the picked coordinates as destination. */
 import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { call, createTestApp, newOrder, signUp, type TestApp } from '../helpers/app';
+import { call, createTestApp, newCourier, newOrder, signUp, type TestApp } from '../helpers/app';
 
 const listen = (server: Server) =>
   new Promise<number>((done) =>
@@ -265,5 +265,116 @@ describe('house numbers', () => {
     const { cookie } = await signUp(t);
     const found = await search(cookie, '/api/geocode/reverse?lat=-22.9251&lng=-43.1761');
     expect(found).toMatchObject({ number: '311', lat: -22.9251, lng: -43.1761 });
+  });
+});
+
+/** The reported street: in the map data without house numbers. Photon can be told to fail or find
+ * nothing when the query carries one, and Nominatim to be down. */
+function createCleudesDouble(state: {
+  photon: 'fails' | 'empty' | 'down';
+  nominatimDown?: boolean;
+  seen: string[];
+}): Server {
+  return createServer((request, response) => {
+    const url = new URL(request.url ?? '/', 'http://x');
+    state.seen.push(url.pathname + decodeURIComponent(url.search.replace(/\+/g, ' ')));
+    const json = (data: unknown) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(data));
+    };
+    const query = url.searchParams.get('q') ?? url.searchParams.get('street') ?? '';
+    const numbered = /\d/.test(query);
+    if (url.pathname === '/search') {
+      if (state.nominatimDown) return void response.writeHead(503).end();
+      return json([]);
+    }
+    if (state.photon === 'down' || (numbered && state.photon === 'fails'))
+      return void response.writeHead(503).end();
+    if (numbered) return json({ features: [] });
+    json({
+      features: [
+        {
+          geometry: { coordinates: [-43.40538, -22.88161] },
+          properties: { name: 'Rua Cleudes da Silva', city: 'Rio de Janeiro', country: 'Brasil' },
+        },
+      ],
+    });
+  });
+}
+
+describe('a number the providers do not know', () => {
+  const state: Parameters<typeof createCleudesDouble>[0] = { photon: 'fails', seen: [] };
+  const double = createCleudesDouble(state);
+  let t: TestApp;
+  let cookie: string;
+  beforeAll(async () => {
+    const base = `http://127.0.0.1:${await listen(double)}`;
+    t = await createTestApp({ GEOCODE_URL: base, GEOCODE_FALLBACK_URL: base });
+    ({ cookie } = await signUp(t));
+  });
+  afterAll(async () => {
+    double.close();
+    await t.dispose();
+  });
+
+  const typed = (number: number) =>
+    encodeURIComponent(`Rua Cleudes da Silva ${number}, Vila Militar, Rio de Janeiro`);
+  const onStreet = (number: number) => ({
+    results: [
+      {
+        label: `Rua Cleudes da Silva, ${number}, Rio de Janeiro, Brasil`,
+        lat: -22.88161,
+        lng: -43.40538,
+        approximate: true,
+      },
+    ],
+  });
+
+  it.each([
+    ['fails', 111],
+    ['empty', 112],
+  ] as const)('suggests the street when the numbered type-ahead %s', async (mode, number) => {
+    state.photon = mode;
+    state.seen.length = 0;
+    const res = await call(t, 'GET', `/api/geocode?q=${typed(number)}&suggest=1`, { cookie });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual(onStreet(number));
+    expect(state.seen.at(-1)).toContain('q=Rua Cleudes da Silva, Rio de Janeiro');
+    expect(state.seen.every((path) => path.startsWith('/api'))).toBe(true);
+  });
+
+  it('falls back to the street on the second provider in a full search', async () => {
+    state.photon = 'fails';
+    const res = await call(t, 'GET', `/api/geocode?q=${typed(113)}`, { cookie });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual(onStreet(113));
+  });
+
+  it('still answers with the first provider down', async () => {
+    state.nominatimDown = true;
+    const res = await call(t, 'GET', `/api/geocode?q=${typed(114)}`, { cookie });
+    expect(res.json).toEqual(onStreet(114));
+    state.nominatimDown = false;
+  });
+
+  it('answers 502 only when every attempt failed', async () => {
+    state.photon = 'down';
+    const suggest = await call(t, 'GET', `/api/geocode?q=${typed(115)}&suggest=1`, { cookie });
+    expect(suggest.status).toBe(502);
+    // Nominatim still answered “nothing”, which is not a failure.
+    const empty = await call(t, 'GET', `/api/geocode?q=${typed(116)}`, { cookie });
+    expect(empty.json).toEqual({ results: [] });
+    state.nominatimDown = true;
+    const down = await call(t, 'GET', `/api/geocode?q=${typed(117)}`, { cookie });
+    expect(down.status).toBe(502);
+    state.nominatimDown = false;
+  });
+
+  it('gives the courier app the same suggestions', async () => {
+    state.photon = 'fails';
+    const { token } = await newCourier(t, await signUp(t));
+    const res = await call(t, 'GET', `/api/courier/geocode?q=${typed(118)}&suggest=1`, { token });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual(onStreet(118));
   });
 });

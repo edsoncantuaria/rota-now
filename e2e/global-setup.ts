@@ -33,7 +33,11 @@ const geocode = createServer((request, response) => {
     return;
   }
   const street = url.searchParams.get('street')?.replace(/^\d+\s+/, '');
-  const q = (street ?? url.searchParams.get('q') ?? '').split(',')[0]!.toLowerCase();
+  // The street is matched with or without a house number typed after it.
+  const q = (street ?? url.searchParams.get('q') ?? '')
+    .split(',')[0]!
+    .replace(/\s+\d+\s*$/, '')
+    .toLowerCase();
   const found = PLACES.filter((p) => p.name.toLowerCase().includes(q));
   response.end(
     JSON.stringify(

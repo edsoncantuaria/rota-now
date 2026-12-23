@@ -77,13 +77,16 @@ class PlannerController extends ChangeNotifier {
     }
   }
 
-  Future<({List<PlaceSuggestion> results, String? error})> searchPlaces(String query) async {
+  Future<({List<PlaceSuggestion> results, String? error})> searchPlaces(
+    String query, {
+    bool suggest = false,
+  }) async {
     final trimmed = query.trim();
     if (trimmed.length < 4) {
       return (results: const <PlaceSuggestion>[], error: 'planner.addressMissing');
     }
     try {
-      final results = await api.geocode(trimmed);
+      final results = await api.geocode(trimmed, suggest: suggest);
       return (results: results, error: results.isEmpty ? 'planner.noResults' : null);
     } on ApiException catch (failure) {
       return (results: const <PlaceSuggestion>[], error: failure.code);
