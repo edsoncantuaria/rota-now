@@ -437,6 +437,8 @@ const Map<String, String> stringsEs = {
   'risk.fast': 'Más rápida',
   'risk.maxRisk': 'Riesgo máximo {score} · {band}',
   'risk.exposure': '{distance} en zonas de riesgo',
+  'risk.layerQuiet':
+      'Verde en el mapa: comisaría con datos públicos y sin alerta a esta hora. No es garantía.',
   'risk.band.free': 'Bajo',
   'risk.band.attention': 'Atención',
   'risk.band.high': 'Riesgo alto',

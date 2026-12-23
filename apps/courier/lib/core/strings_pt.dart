@@ -438,6 +438,8 @@ const Map<String, String> stringsPt = {
   'risk.fast': 'Mais rápida',
   'risk.maxRisk': 'Risco máximo {score} · {band}',
   'risk.exposure': '{distance} em áreas de risco',
+  'risk.layerQuiet':
+      'Verde no mapa: delegacia com dados públicos e sem alerta neste horário. Não é garantia.',
   'risk.band.free': 'Baixo',
   'risk.band.attention': 'Atenção',
   'risk.band.high': 'Risco alto',

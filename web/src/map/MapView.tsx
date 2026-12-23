@@ -9,6 +9,7 @@ import { FLEET } from '../lib/vehicles';
 import { VehicleIcon } from '../ui/VehicleIcon';
 import type { AppConfig, LatLng, Vehicle } from '../lib/types';
 import { GLIDE_MS, reducedMotion, syncMarkers, type Held, type MarkIcon } from './markers';
+import type { MapZone } from '../risk/types';
 import { drawStateOutline, registerPmtiles, tintStyle } from './style';
 import { drawZones, zoneTooltip } from './zones';
 
@@ -63,13 +64,7 @@ export interface MapRing extends LatLng {
   color: string;
 }
 
-export interface MapZone {
-  id: string;
-  color: string;
-  geometry: { type: 'MultiPolygon'; coordinates: LngLat[][][] };
-  title: string;
-  detail: string;
-}
+export type { MapZone };
 
 export interface Bounds {
   minLng: number;

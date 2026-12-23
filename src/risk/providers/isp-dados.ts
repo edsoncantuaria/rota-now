@@ -93,8 +93,27 @@ export function parseIspCsv(text: string, months = 12): IspSummary {
   return { from: label(first), to: label(last), byCisp };
 }
 
+/*
+ * How the public counts become the historical part of the score (between 0 and 1):
+ *
+ *   volume   = 3·cargo robbery + 2·vehicle robbery + street robbery + homicide, last 12 months
+ *   district = mean of two statewide percentile ranks: volume, and volume per km²
+ *   favela   = volume per km² of its district, against the 95th percentile of all districts
+ *
+ * A district is drawn as one large polygon: ranking by km² alone flattens the big ones of the
+ * Baixada and the interior to almost zero whatever happens there, and volume alone ignores how
+ * concentrated it is. A favela is a small area, so it keeps the local concentration only.
+ * The district score is a position among the 137 districts, not a probability.
+ */
+
+/** Names the formula above; a change here makes a stored baseline load again. */
+export const SCORE_METHOD = 'rank-volume-density';
+
+export const weightedVolume = (counts: CispCounts): number =>
+  COLUMNS.reduce((sum, c) => sum + WEIGHTS[c] * counts[c], 0);
+
 export const weightedIndex = (counts: CispCounts, areaKm2: number): number =>
-  areaKm2 > 0 ? COLUMNS.reduce((sum, c) => sum + WEIGHTS[c] * counts[c], 0) / areaKm2 : 0;
+  areaKm2 > 0 ? weightedVolume(counts) / areaKm2 : 0;
 
 export function percentile(values: readonly number[], p: number): number {
   if (values.length === 0) return 0;
@@ -102,16 +121,51 @@ export function percentile(values: readonly number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)] as number;
 }
 
-/** Index per km², normalized so the 95th percentile of the districts is 1.0. */
-export function historicalScores(
-  summary: IspSummary,
+/** Position of each value among all of them, 0 to 1; ties share the middle and zero stays zero. */
+function percentileRanks(values: ReadonlyMap<number, number>): Map<number, number> {
+  const all = [...values.values()];
+  return new Map(
+    [...values].map(([key, value]) => {
+      if (!(value > 0)) return [key, 0];
+      if (all.length === 1) return [key, 1];
+      const below = all.filter((v) => v < value).length;
+      const ties = all.filter((v) => v === value).length - 1;
+      return [key, (below + ties / 2) / (all.length - 1)];
+    }),
+  );
+}
+
+type Counts = ReadonlyMap<number, { counts: CispCounts }>;
+
+function indexOf(
+  byCisp: Counts,
   areas: ReadonlyMap<number, number>,
+  measure: (counts: CispCounts, areaKm2: number) => number,
 ): Map<number, number> {
   const index = new Map<number, number>();
   for (const [cisp, area] of areas) {
-    const stats = summary.byCisp.get(cisp);
-    if (stats) index.set(cisp, weightedIndex(stats.counts, area));
+    const stats = byCisp.get(cisp);
+    if (stats && area > 0) index.set(cisp, measure(stats.counts, area));
   }
+  return index;
+}
+
+/** Score of each district polygon. */
+export function districtScores(
+  byCisp: Counts,
+  areas: ReadonlyMap<number, number>,
+): Map<number, number> {
+  const volume = percentileRanks(indexOf(byCisp, areas, weightedVolume));
+  const density = percentileRanks(indexOf(byCisp, areas, weightedIndex));
+  return new Map([...volume].map(([cisp, v]) => [cisp, round3((v + density.get(cisp)!) / 2)]));
+}
+
+/** Local concentration, inherited by the favelas of a district. */
+export function concentrationScores(
+  byCisp: Counts,
+  areas: ReadonlyMap<number, number>,
+): Map<number, number> {
+  const index = indexOf(byCisp, areas, weightedIndex);
   const p95 = percentile([...index.values()], 0.95);
   return new Map([...index].map(([cisp, v]) => [cisp, p95 > 0 ? round3(clamp01(v / p95)) : 0]));
 }
@@ -137,20 +191,21 @@ export const ispDados: RiskDataProvider = {
     const response = await timedFetch(ctx, 'ISP', ctx.env.ISP_CSV_URL || ISP_CSV_URL);
     if (!response.ok) throw new Error(`ISP answered ${response.status}`);
     const summary = parseIspCsv(decodeLatin1(new Uint8Array(await response.arrayBuffer())));
-    // Districts outside the stored cut keep the statewide percentile recorded with each zone.
-    const p95 = Number(districts[0]?.properties?.p95Index ?? 0);
-    const scores = new Map<number, number>();
+    // The stored cut holds every district of the state, so the ranks are statewide.
+    const areas = new Map(
+      districts.map((z) => [Number(z.externalRef), Number(z.properties?.areaKm2 ?? 0)]),
+    );
+    const scores = districtScores(summary.byCisp, areas);
+    const concentration = concentrationScores(summary.byCisp, areas);
     const updates: ZoneUpsert[] = [];
     for (const zone of districts) {
       const cisp = Number(zone.externalRef);
       const stats = summary.byCisp.get(cisp);
-      const area = Number(zone.properties?.areaKm2 ?? 0);
-      if (!stats || !(p95 > 0)) continue;
-      const index = weightedIndex(stats.counts, area);
-      scores.set(cisp, round3(clamp01(index / p95)));
+      const score = scores.get(cisp);
+      if (!stats || score === undefined) continue;
       updates.push({
         ...zone,
-        historical: scores.get(cisp) as number,
+        historical: score,
         properties: {
           ...zone.properties,
           counts: stats.counts,
@@ -160,7 +215,7 @@ export const ispDados: RiskDataProvider = {
       });
     }
     for (const zone of stored) {
-      const score = scores.get(Number(zone.properties?.cisp));
+      const score = concentration.get(Number(zone.properties?.cisp));
       if (zone.kind === 'favela' && score !== undefined)
         updates.push({ ...zone, historical: score });
     }

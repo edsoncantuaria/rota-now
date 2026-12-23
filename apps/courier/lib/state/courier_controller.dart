@@ -21,6 +21,7 @@ import '../models/models.dart';
 import '../realtime/live_channel.dart';
 import '../data/queue.dart';
 import 'voice_playback.dart';
+import 'risk_layer.dart';
 
 class ActionResult {
   const ActionResult({
@@ -148,6 +149,9 @@ class CourierController extends ChangeNotifier {
 
   /// Grows each time the server announces that risk data changed.
   int riskRevision = 0;
+
+  /// Risk areas drawn on the route map and the full map.
+  late final RiskLayer riskLayer = RiskLayer(api, _clock);
   String? errorCode;
   CourierHome? home;
   AssignedPlan? assignedPlan;
@@ -324,6 +328,7 @@ class CourierController extends ChangeNotifier {
   }
 
   void _clearOperation() {
+    riskLayer.clear();
     home = null;
     assignedPlan = null;
     proposal = null;
@@ -701,6 +706,11 @@ class CourierController extends ChangeNotifier {
 
   // --------------------------------------------------------------- refresh
 
+  /// Never awaited by the screen: the route shows first, the areas join it when they arrive.
+  Future<void> _loadRiskLayer() async {
+    if (await riskLayer.load(riskRevision) && !_disposed) notifyListeners();
+  }
+
   Future<void> refresh({bool silent = false}) async {
     final epoch = _epoch;
     if (!authenticated || _refreshingEpoch == epoch) return;
@@ -740,6 +750,7 @@ class CourierController extends ChangeNotifier {
         unawaited(_syncNow());
       }
       unawaited(flushPendingOffline());
+      unawaited(_loadRiskLayer());
     } on ApiException catch (failure) {
       if (epoch != _epoch) return;
       if (failure.status == 401) {
@@ -895,6 +906,7 @@ class CourierController extends ChangeNotifier {
         }
       case 'risk':
         riskRevision += 1;
+        unawaited(_loadRiskLayer());
         notifyListeners();
       case 'credential':
       case 'assignment':

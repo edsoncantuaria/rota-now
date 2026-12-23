@@ -5,7 +5,7 @@ App Flutter do motorista da frota RotaNow (`rotanow_courier`, nome exibido **Rot
 ## Recursos
 
 - Pareamento por QR Code (`mobile_scanner`) ou código de 8 caracteres, com termo de consentimento de localização e token do aparelho no armazenamento seguro.
-- Mapa real vetorial/raster com `flutter_map` + tiles do OpenStreetMap sem chave de API (o tema escuro filtra os mesmos tiles), polyline da rota por ruas, paradas numeradas, geofence e posição do motorista interpolada. Cache de tiles em disco do próprio `flutter_map` (cerca de 160 MB, validade de 30 dias).
+- Mapa vetorial do OpenFreeMap (os mesmos estilos claro e escuro do web, sem chave) sobre o `flutter_map`, com cache em disco (cerca de 160 MB, 30 dias) e tiles raster do OpenStreetMap como reserva se o vetorial falhar; polyline da rota por ruas, paradas numeradas, geofence e posição do motorista interpolada. Cache de tiles em disco do próprio `flutter_map` (cerca de 160 MB, validade de 30 dias).
 - WebSocket no canal `courier` do LiveHub com reconexão por backoff exponencial (1 s → 30 s), ping periódico e fallback de polling a cada 8 s.
 - Fila offline em SQLite (`sqflite`) idempotente por `clientMutationId` para posições GPS e todas as ações (transições, POD, ocorrência, chat, ack de rota, compartilhamento), com sincronização automática e indicador de pendências.
 - Fluxo de entrega com paradas na ordem otimizada, mapa em tela cheia, navegação externa (Google Maps/Waze), geofence local com aviso e eventos, e regras de privacidade do GPS (só envia com rota ativa e compartilhamento ligado; pausar descarta posições na fila).

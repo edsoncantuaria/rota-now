@@ -36,3 +36,17 @@ export function inBackground(c: Ctx, work: Promise<unknown>): void {
 }
 
 export const clientIp = (c: Ctx): string => c.req.header('cf-connecting-ip') ?? 'local';
+
+/**
+ * Private answer the client revalidates each time: unchanged data costs a 304 and no body.
+ * `tagged` is the part that identifies it, when the body also carries a clock.
+ */
+export async function revalidated(c: Ctx, body: object, tagged: unknown = body): Promise<Response> {
+  const bytes = new TextEncoder().encode(JSON.stringify(tagged));
+  const digest = await crypto.subtle.digest('SHA-1', bytes);
+  const tag = `W/"${[...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')}"`;
+  c.header('etag', tag);
+  c.header('cache-control', 'private, no-cache');
+  c.header('vary', 'Cookie, Authorization', { append: true });
+  return c.req.header('if-none-match') === tag ? c.body(null, 304) : c.json(body);
+}

@@ -41,6 +41,12 @@ export interface Env {
   GEOCODE_TOKEN?: string;
   /** Identifies the deployment to the geocoding provider (OSM policy asks for a contact). */
   GEOCODE_CONTACT?: string;
+  /** Server-side key; with it Google answers first. Never sent to the browser or the app. */
+  GOOGLE_MAPS_API_KEY?: string;
+  GOOGLE_GEOCODE_URL?: string;
+  /** Esri World Geocoder, the house-number fallback; on by default with the public providers. */
+  ARCGIS_URL?: string;
+  ARCGIS_API_KEY?: string;
   /** OSRM routing base URL (default https://router.project-osrm.org). */
   OSRM_BASE_URL?: string;
   /** Optional VROOM base URL for PDPTW delegation; the internal solver is the fallback. */

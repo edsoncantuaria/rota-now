@@ -25,6 +25,10 @@ const OPTIONAL = [
   'GEOCODE_TOKEN',
   'GEOCODE_CONTACT',
   'GEOCODE_FALLBACK_URL',
+  'GOOGLE_MAPS_API_KEY',
+  'GOOGLE_GEOCODE_URL',
+  'ARCGIS_URL',
+  'ARCGIS_API_KEY',
   'VIACEP_URL',
   'OSRM_BASE_URL',
   'VROOM_BASE_URL',
@@ -146,6 +150,8 @@ async function scheduled(cron) {
   }
 }
 
+// The first risk load and source read happen now, not when the first person opens the map.
+void scheduled(RISK_CRON);
 const frequent = setInterval(() => void scheduled(RISK_CRON), 10 * 60_000);
 let daily;
 function scheduleDaily() {

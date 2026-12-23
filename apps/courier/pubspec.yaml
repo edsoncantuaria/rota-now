@@ -34,6 +34,7 @@ dependencies:
   printing: ^6.0.0
   record: ^7.2.0
   audioplayers: ^6.8.1
+  flutter_map_vector_tiles: ^2.12.0
 
 dev_dependencies:
   flutter_test:

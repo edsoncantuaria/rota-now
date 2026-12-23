@@ -111,3 +111,14 @@ export interface Provider {
   error: string;
   truncated?: boolean;
 }
+
+/** A polygon ready for the map layer. */
+export interface MapZone {
+  id: string;
+  color: string;
+  /** Drawn faintly: there is data here and nothing raises an alert. */
+  quiet?: boolean;
+  geometry: { type: 'MultiPolygon'; coordinates: [number, number][][][] };
+  title: string;
+  detail: string;
+}

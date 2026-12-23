@@ -7,19 +7,25 @@ import 'package:rotanow_courier/data/location.dart';
 import 'package:rotanow_courier/models/models.dart';
 import 'package:rotanow_courier/models/risk_models.dart';
 import 'package:rotanow_courier/state/risk_compare.dart';
+import 'package:rotanow_courier/widgets/app_map.dart';
 import 'package:rotanow_courier/widgets/signature_pad.dart';
 
 import 'fakes.dart';
 
 const _fix = Fix(GeoPoint(-22.9012, -43.2171), 6, 1700000200000);
 
-Future<Harness> _pump(WidgetTester tester, {String language = 'en'}) async {
+Future<Harness> _pump(
+  WidgetTester tester, {
+  String language = 'en',
+  List<Map<String, dynamic>> riskLayer = const [],
+}) async {
   tester.view.physicalSize = const Size(390 * 3, 844 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final harness = Harness();
   await harness.init(language: language);
   harness.location.currentFix = _fix;
+  harness.backend.riskLayer = [...riskLayer];
   await tester.pumpWidget(
     RotaNowApp(
       controller: harness.controller,
@@ -175,6 +181,71 @@ void main() {
       await _close(tester, harness);
     },
   );
+
+  testWidgets('draws the districts of the state under the compared zones', (
+    tester,
+  ) async {
+    final harness = await _pump(tester);
+    harness.backend.riskLayer = [
+      {
+        'id': 'quiet',
+        'band': 'free',
+        'score': 0.2,
+        'geometry': {
+          'coordinates': [
+            [
+              [
+                [-43.5, -22.8],
+                [-43.4, -22.8],
+                [-43.4, -22.7],
+                [-43.5, -22.8],
+              ],
+            ],
+          ],
+        },
+      },
+    ];
+    await _tap(tester, 'openRiskRoutes');
+    final zones = tester.widget<CourierMap>(find.byType(CourierMap).last).zones;
+    expect(zones.first.id, 'quiet');
+    expect(zones.length, greaterThan(1));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('riskLayerQuiet')),
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await _close(tester, harness);
+  });
+
+  testWidgets('draws the districts of the state on the route map', (
+    tester,
+  ) async {
+    final harness = await _pump(
+      tester,
+      riskLayer: [
+        {
+          'id': 'quiet',
+          'band': 'free',
+          'score': 0.2,
+          'geometry': {
+            'coordinates': [
+              [
+                [
+                  [-43.5, -22.8],
+                  [-43.4, -22.8],
+                  [-43.4, -22.7],
+                  [-43.5, -22.8],
+                ],
+              ],
+            ],
+          },
+        },
+      ],
+    );
+    final zones = tester.widget<CourierMap>(find.byType(CourierMap).first).zones;
+    expect(zones.map((zone) => zone.id), ['quiet']);
+    await _close(tester, harness);
+  });
 
   testWidgets('keeps routing jargon off the screen until it is asked for', (
     tester,

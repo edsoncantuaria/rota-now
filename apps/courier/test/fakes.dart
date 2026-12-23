@@ -531,6 +531,7 @@ class FakeBackend {
   List<Map<String, dynamic>>? geocodeResults;
   bool planFail = false;
   bool riskFail = false;
+  List<Map<String, dynamic>> riskLayer = [];
   final List<Map<String, dynamic>> detours = [];
   final List<Map<String, dynamic>> riskRequests = [];
   Map<String, dynamic> riskJson = sampleRisk();
@@ -949,6 +950,9 @@ class FakeBackend {
       final repeated = detours.any((d) => d['clientId'] == body['clientId']);
       if (!repeated) detours.add(body);
       return jsonResponse({'ok': true, 'duplicate': repeated}, repeated ? 200 : 201);
+    }
+    if (path == '/api/courier/risk/zones') {
+      return jsonResponse({'generatedAt': 0, 'zones': riskLayer});
     }
     if (path == '/api/courier/routes/risk') {
       riskRequests.add(body);

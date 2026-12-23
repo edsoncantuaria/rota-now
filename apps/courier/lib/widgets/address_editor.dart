@@ -486,6 +486,11 @@ class _AddressEditorState extends State<AddressEditor> {
                   : null,
               onTap: () => _pick(results[i]),
             ),
+        if (results != null && PlaceSuggestion.creditFor(results).isNotEmpty)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(PlaceSuggestion.creditFor(results), style: small),
+          ),
         gap,
         Row(
           children: [

@@ -16,6 +16,7 @@ import m0012 from '../../migrations/0011_capacity.sql';
 import m0013 from '../../migrations/0012_address_fields.sql';
 import m0014 from '../../migrations/0013_risk_transparency.sql';
 import m0015 from '../../migrations/0014_chat_audio_history.sql';
+import m0016 from '../../migrations/0015_geocode_cache.sql';
 
 export interface Migration {
   name: string;
@@ -39,4 +40,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0012_address_fields.sql', sql: m0013 },
   { name: '0013_risk_transparency.sql', sql: m0014 },
   { name: '0014_chat_audio_history.sql', sql: m0015 },
+  { name: '0015_geocode_cache.sql', sql: m0016 },
 ];

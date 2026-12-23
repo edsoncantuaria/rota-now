@@ -14,6 +14,7 @@ import {
 } from '../db/schema';
 import { DAY } from '../lib/time';
 import { expiredChat } from '../services/chat';
+import { purgeGeocodeCache } from '../services/geocode-cache';
 
 export const DEFAULT_RETENTION_DAYS = 90;
 
@@ -49,6 +50,7 @@ export async function purge(db: AppDb, days: number, now: number): Promise<void>
     db.delete(sessions).where(lt(sessions.expiresAt, now)),
     db.delete(passwordResets).where(lt(passwordResets.expiresAt, now)),
     db.delete(rateLimits).where(lt(rateLimits.windowStart, now - DAY)),
+    purgeGeocodeCache(db, now),
     // Chat has its own, shorter window than positions.
     ...expiredChat(db, now),
   ]);

@@ -589,6 +589,7 @@ class PlaceSuggestion {
     this.address,
     this.number,
     this.approximate = false,
+    this.source,
     this.street,
     this.district,
     this.city,
@@ -606,6 +607,7 @@ class PlaceSuggestion {
       lng: _d(map['lng']),
       number: map['number'] is String ? map['number'] as String : null,
       approximate: map['approximate'] == true,
+      source: read('source'),
       street: read('street'),
       district: read('district'),
       city: read('city'),
@@ -618,11 +620,21 @@ class PlaceSuggestion {
   final String? address;
   final String? number;
   final bool approximate;
+
+  /// Who answered: `google`, `arcgis` or `osm`.
+  final String? source;
   final String? street;
   final String? district;
   final String? city;
   final String? uf;
   final String? cep;
+
+  /// Credit the providers ask for wherever their answers are listed.
+  static String creditFor(List<PlaceSuggestion> results) => {
+    for (final result in results)
+      if (result.source == 'arcgis') 'Powered by Esri'
+      else if (result.source == 'google') 'Google',
+  }.join(' · ');
   final double lat;
   final double lng;
 }

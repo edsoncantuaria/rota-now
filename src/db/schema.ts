@@ -743,3 +743,13 @@ export const routeProposals = sqliteTable(
   },
   (t) => [index('route_proposals_business_idx').on(t.businessId, t.createdAt)],
 );
+
+export const geocodeCache = sqliteTable(
+  'geocode_cache',
+  {
+    key: text('key').primaryKey(),
+    results: text('results').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('geocode_cache_created_idx').on(t.createdAt)],
+);

@@ -477,6 +477,8 @@ export const pt: Dictionary = {
   'risk.layer': 'Camada no mapa',
   'risk.showLayer': 'Mostrar zonas de risco',
   'risk.layerHint': 'Pontuação para este horário. Aponte uma zona para ver pontuação e fonte.',
+  'risk.layerMethod':
+    'Base pública do ISP-RJ em todo o estado. A pontuação de cada delegacia é a posição dela entre as 137 em volume de ocorrências e em ocorrências por km², nos últimos 12 meses. Sem alerta não é garantia de segurança.',
   'risk.manual': 'Zonas da empresa',
   'risk.manualEmpty': 'Nenhuma zona desenhada.',
   'risk.draw': 'Desenhar zona',
@@ -505,6 +507,7 @@ export const pt: Dictionary = {
   'risk.disabled': 'Não configurada',
   'risk.syncFailed': 'Falha na última atualização',
   'risk.baseline': 'Recorte público: estatísticas de {from} a {to}, coletado em {date}.',
+  'risk.band.free': 'Sem alerta',
   'risk.band.attention': 'Atenção',
   'risk.band.high': 'Risco alto',
   'risk.band.critical': 'Crítico',

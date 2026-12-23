@@ -6,11 +6,15 @@
  *   name; words after the first may also be in the rest of the row (district, city).
  * - Otherwise it is a place, district or city: its words may be anywhere in the row. */
 
+import { foldSpelling } from './spelling';
+
 const STREET_TYPES = new Set(
   (
     'rua r avenida av estrada estr est travessa trav tv alameda al praca pca largo rodovia rod via ' +
     'viela beco ladeira servidao street st avenue ave road rd calle cl carrera'
-  ).split(' '),
+  )
+    .split(' ')
+    .map(foldSpelling),
 );
 const CONNECTORS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'del', 'la', 'las', 'los', 'of']);
 const ABBREVIATIONS: Record<string, string> = {
@@ -35,12 +39,14 @@ const ABBREVIATIONS: Record<string, string> = {
 
 const words = (text: string): string[] =>
   text
+    // Before the accents go: "Iguaçu" is also written "Iguassu", not "Iguacu".
+    .replace(/ç/gi, 's')
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
-    .map((word) => ABBREVIATIONS[word] ?? word);
+    .map((word) => ABBREVIATIONS[word] ?? foldSpelling(word));
 
 /** The words that tell one street from another. */
 function significant(tokens: string[]): string[] {

@@ -181,7 +181,7 @@ describe('bundled public data', () => {
     const zones = json<{ zones: { source: string }[] }>(res).zones;
     expect(zones.some((z) => z.source === 'isp')).toBe(true);
     expect(zones.some((z) => z.source === 'datario')).toBe(true);
-    const all = await zonesIn(getDb(t.env.DB), null, null, Date.now());
+    const all = await zonesIn(getDb(t.env.DB), t.env.DB, null, null, Date.now());
     expect(all).toHaveLength(baseline.districts.length + baseline.favelas.length);
     const providers = await call(t, 'GET', '/api/risk/providers', { cookie: a.cookie });
     expect(

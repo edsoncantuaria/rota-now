@@ -1,8 +1,8 @@
 import { isKey, type Key } from '../i18n';
-import type { MapZone } from '../map/MapView';
-import type { Band, RiskZone } from './types';
+import type { Band, MapZone, RiskZone } from './types';
 
-export const BAND_COLORS: Record<Exclude<Band, 'free'>, string> = {
+export const BAND_COLORS: Record<Band, string> = {
+  free: '#4f9d7f',
   attention: '#ca8a04',
   high: '#ea580c',
   critical: '#b91c1c',
@@ -35,12 +35,14 @@ export function mapZones(zones: readonly RiskZone[], t: T): MapZone[] {
   return [...zones]
     .sort((a, b) => a.score - b.score)
     .flatMap((zone) =>
-      zone.band === 'free'
+      // A district with no alert is still drawn; other free areas would only add noise.
+      zone.band === 'free' && zone.kind !== 'cisp'
         ? []
         : [
             {
               id: zone.id,
               color: BAND_COLORS[zone.band],
+              quiet: zone.band === 'free',
               geometry: zone.geometry,
               title: zoneName(zone, t),
               detail: [

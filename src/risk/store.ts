@@ -3,7 +3,7 @@ import { and, eq, gt, gte, isNull, lte, or, sql } from 'drizzle-orm';
 import type { AppDb } from '../db/client';
 import { riskEvents, riskZones } from '../db/schema';
 import { newId } from '../lib/crypto';
-import { bboxOfGeometry, type BBox } from './geo';
+import { bboxIntersects, bboxOfGeometry, type BBox } from './geo';
 import { clamp01 } from './score';
 import type { EventRecord, MultiPolygon, RiskEventInput, ZoneKind, ZoneRecord } from './types';
 
@@ -50,37 +50,69 @@ export const toEvent = (row: EventRow): EventRecord => ({
   payload: parse<Record<string, unknown>>(row.payload, {}),
 });
 
-/** Public rows plus the ones of this business; never another business's. */
-const visibleZone = (businessId: string | null) =>
-  businessId
-    ? or(isNull(riskZones.businessId), eq(riskZones.businessId, businessId))
-    : isNull(riskZones.businessId);
+interface PublicZone extends BBox {
+  validTo: number | null;
+  zone: ZoneRecord;
+}
 
+/** Parsed public zones per database binding. Business zones are never kept here. */
+const publicCache = new WeakMap<object, { stamp: string; zones: PublicZone[] }>();
+
+/** One cheap aggregate tells whether the public rows changed since they were parsed. */
+async function publicZones(db: AppDb, binding: object | undefined): Promise<PublicZone[]> {
+  const mark = await db
+    .select({ n: sql<number>`count(*)`, at: sql<number>`max(${riskZones.updatedAt})` })
+    .from(riskZones)
+    .where(isNull(riskZones.businessId))
+    .get();
+  const stamp = `${mark?.n}:${mark?.at}`;
+  const hit = binding && publicCache.get(binding);
+  if (hit && hit.stamp === stamp) return hit.zones;
+  const rows = await db.select().from(riskZones).where(isNull(riskZones.businessId)).all();
+  const zones = rows.map((row) => ({
+    minLng: row.minLng,
+    minLat: row.minLat,
+    maxLng: row.maxLng,
+    maxLat: row.maxLat,
+    validTo: row.validTo,
+    zone: toZone(row),
+  }));
+  if (binding) publicCache.set(binding, { stamp, zones });
+  return zones;
+}
+
+/** `binding` identifies the database, so its public zones are parsed once per isolate. */
 export async function zonesIn(
   db: AppDb,
+  binding: object | undefined,
   businessId: string | null,
   box: BBox | null,
   now: number,
   limit = 1500,
 ): Promise<ZoneRecord[]> {
-  const rows = await db
-    .select()
-    .from(riskZones)
-    .where(
-      and(
-        visibleZone(businessId),
-        or(isNull(riskZones.validTo), gt(riskZones.validTo, now)),
-        box ? lte(riskZones.minLng, box.maxLng) : undefined,
-        box ? gte(riskZones.maxLng, box.minLng) : undefined,
-        box ? lte(riskZones.minLat, box.maxLat) : undefined,
-        box ? gte(riskZones.maxLat, box.minLat) : undefined,
-      ),
-    )
-    // The dispatcher's own zones first, so a cap never drops them.
-    .orderBy(sql`${riskZones.businessId} is null`)
-    .limit(limit)
-    .all();
-  return rows.map(toZone);
+  const ownRows = async () =>
+    businessId
+      ? db
+          .select()
+          .from(riskZones)
+          .where(
+            and(
+              eq(riskZones.businessId, businessId),
+              or(isNull(riskZones.validTo), gt(riskZones.validTo, now)),
+              box ? lte(riskZones.minLng, box.maxLng) : undefined,
+              box ? gte(riskZones.maxLng, box.minLng) : undefined,
+              box ? lte(riskZones.minLat, box.maxLat) : undefined,
+              box ? gte(riskZones.maxLat, box.minLat) : undefined,
+            ),
+          )
+          .all()
+      : [];
+  const [own, all] = await Promise.all([ownRows(), publicZones(db, binding)]);
+  const shared = all
+    .filter((z) => (z.validTo === null || z.validTo > now) && (!box || bboxIntersects(z, box)))
+    .map((z) => z.zone);
+  // The dispatcher's own zones first, so a cap never drops them.
+  return [...own.map(toZone), ...shared].slice(0, limit);
 }
 
 export async function activeEvents(

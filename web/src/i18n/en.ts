@@ -476,6 +476,8 @@ export const en = {
   'risk.layer': 'Map layer',
   'risk.showLayer': 'Show risk zones',
   'risk.layerHint': 'Scores for this hour. Point at a zone to see score and source.',
+  'risk.layerMethod':
+    'ISP-RJ public data across the whole state. Each police district is scored by its position among the 137 in number of records and in records per km² over the last 12 months. No alert is not a guarantee of safety.',
   'risk.manual': 'Zones of the company',
   'risk.manualEmpty': 'No zone drawn yet.',
   'risk.draw': 'Draw zone',
@@ -504,6 +506,7 @@ export const en = {
   'risk.disabled': 'Not configured',
   'risk.syncFailed': 'Last update failed',
   'risk.baseline': 'Public snapshot: statistics {from} to {to}, collected {date}.',
+  'risk.band.free': 'No alert',
   'risk.band.attention': 'Attention',
   'risk.band.high': 'High risk',
   'risk.band.critical': 'Critical',

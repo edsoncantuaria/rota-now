@@ -5,6 +5,8 @@ export interface GeoResult extends LatLng {
   label: string;
   number?: string;
   approximate?: boolean;
+  precision?: 'house' | 'street' | 'area';
+  source?: 'google' | 'arcgis' | 'osm';
   street?: string;
   district?: string;
   city?: string;
@@ -19,6 +21,16 @@ export interface CepAddress {
   city: string;
   uf: string;
 }
+
+/** Credit the providers ask for wherever their answers are listed. */
+export const searchCredit = (results: readonly GeoResult[]): string =>
+  [
+    ...new Set(
+      results.flatMap((r) =>
+        r.source === 'arcgis' ? ['Powered by Esri'] : r.source === 'google' ? ['Google'] : [],
+      ),
+    ),
+  ].join(' · ');
 
 export async function searchAddress(query: string, suggest = false): Promise<GeoResult[]> {
   const q = encodeURIComponent(query.slice(0, 120));

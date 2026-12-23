@@ -61,7 +61,7 @@ import { lookupCep } from '../services/cep';
 import { submitPod } from '../services/pod';
 import { POSITION_LIMIT, ingestPositions } from '../services/positions';
 import { pushTrackingOrder } from '../services/tracking';
-import { clientIp, inBackground, readBody, readJson } from './http';
+import { clientIp, inBackground, readBody, readJson, revalidated } from './http';
 import { ipGeo } from './ip-geo';
 import { routeFromQuery } from './planning';
 
@@ -703,6 +703,7 @@ courierAppRoutes.post('/routes/risk', async (c) => {
     { businessId, requestedBy: `courier:${courierId}` },
     body.data,
     now,
+    (work) => inBackground(c, work),
   );
   inBackground(c, syncIfStale(db, c.env, now));
   return result ? c.json(result) : c.json({ error: 'routing_unavailable' }, 502);
@@ -712,8 +713,13 @@ courierAppRoutes.get('/risk/zones', async (c) => {
   const { businessId } = c.get('courier');
   const box = parseBBox(c.req.query('bbox'));
   if (!box) return c.json({ error: 'invalid_data' }, 400);
-  const zones = await scoredArea(getDb(c.env), c.env, businessId, box, Date.now());
-  return c.json({ generatedAt: Date.now(), zones: zones.filter((z) => z.band !== 'free') });
+  const db = getDb(c.env);
+  const now = Date.now();
+  const zones = await scoredArea(db, c.env, businessId, box, now, (work) => inBackground(c, work));
+  inBackground(c, syncIfStale(db, c.env, now));
+  // Districts with no alert are sent too: the map shows where there is data, not only alerts.
+  const shown = zones.filter((z) => z.band !== 'free' || z.kind === 'cisp');
+  return revalidated(c, { generatedAt: now, zones: shown }, shown);
 });
 
 courierAppRoutes.get('/live', (c) => {

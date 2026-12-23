@@ -5,7 +5,14 @@ import { riskSyncState, riskZones } from '../../src/db/schema';
 import { baseline, BASELINE_ID, ensureBaseline } from '../../src/risk/baseline';
 import { forgetToken, fogoCruzado } from '../../src/risk/providers/fogo-cruzado';
 import { syncProviders } from '../../src/risk/sync';
-import { call, createTestApp, signUp, type Account, type TestApp } from '../helpers/app';
+import {
+  call,
+  createTestApp,
+  newCourier,
+  signUp,
+  type Account,
+  type TestApp,
+} from '../helpers/app';
 import { createOsrmDouble } from '../helpers/osrm-double';
 import { createFogoDouble, listenLocal } from '../helpers/risk-doubles';
 
@@ -165,5 +172,38 @@ describe('bundled cut upgrade', () => {
     await ensureBaseline(db, t.env, Date.now());
     const rows = await db.select().from(riskZones).where(eq(riskZones.provider, 'isp')).all();
     expect(rows).toHaveLength(baseline.districts.length);
+  });
+});
+
+describe('the whole state on the map', () => {
+  it('keeps the Baixada districts in the wide view', async () => {
+    const res = await zonesOf('-44.89,-23.38,-40.95,-20.76');
+    const zones = (res.json as { zones: { name: string; kind: string; score: number }[] }).zones;
+    expect(zones.filter((z) => z.kind === 'cisp')).toHaveLength(137);
+    for (const name of ['Nova Iguaçu', 'Queimados', 'Belford Roxo'])
+      expect(zones.some((z) => z.name.includes(name) && z.score > 0)).toBe(true);
+  });
+
+  it('sends the districts with no alert to the driver app', async () => {
+    const courier = await newCourier(t, account);
+    const res = await call(t, 'GET', '/api/courier/risk/zones?bbox=-44.89,-23.38,-40.95,-20.76', {
+      token: courier.token,
+    });
+    const zones = (res.json as { zones: { kind: string; band: string }[] }).zones;
+    expect(zones.filter((z) => z.kind === 'cisp')).toHaveLength(137);
+    expect(zones.some((z) => z.band === 'free')).toBe(true);
+  });
+
+  it('loads the bundled cut again over a database holding an older formula', async () => {
+    const db = getDb(t.env.DB);
+    await db.update(riskZones).set({ scoreHistorico: 0 }).where(eq(riskZones.externalRef, '58'));
+    const old = `${baseline.collectedAt}:${baseline.districts.length}:${baseline.favelas.length}`;
+    await db
+      .update(riskSyncState)
+      .set({ meta: JSON.stringify({ version: old }) })
+      .where(eq(riskSyncState.provider, BASELINE_ID));
+    await ensureBaseline(db, t.env, Date.now());
+    const row = await db.select().from(riskZones).where(eq(riskZones.externalRef, '58')).get();
+    expect(row?.scoreHistorico).toBe(baseline.districts.find((d) => d.cisp === 58)!.score);
   });
 });

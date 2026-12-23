@@ -18,6 +18,7 @@ export const STATE_NAMES: Record<string, string> = {
   BA: 'Bahia',
   PA: 'Pará',
 };
+const HOME_STATE = 'RJ';
 const TTL_MS = 4 * 3_600_000;
 const RADIUS_M = 400;
 export const MAX_PAGES = 5;
@@ -129,12 +130,17 @@ async function stateEvents(ctx: ProviderContext, id: string): Promise<StatePage>
   return { events, truncated: true };
 }
 
-/** One state failing keeps the others; a rate limit or a refused account stops the round. */
+/*
+ * One state failing keeps the others; a rate limit or a refused account stops the round. Only a
+ * failure of the home state marks the source as failing: elsewhere the state just drops out of
+ * the watched ones, so it must not put Rio de Janeiro in doubt.
+ */
 async function fetchEvents(ctx: ProviderContext): Promise<RiskEventInput[]> {
   const events: RiskEventInput[] = [];
   const done: string[] = [];
   let truncated = false;
   let failure: unknown = null;
+  const failed: string[] = [];
   for (const [code, id] of await stateIds(ctx)) {
     try {
       const page = await stateEvents(ctx, id);
@@ -143,14 +149,17 @@ async function fetchEvents(ctx: ProviderContext): Promise<RiskEventInput[]> {
       done.push(code);
     } catch (error) {
       failure = error;
+      failed.push(code);
+      console.warn(`Fogo Cruzado: ${code} not read`, error);
       if (error instanceof RateLimitError || error instanceof CredentialsError) break;
     }
   }
   if (failure && done.length === 0) throw failure;
+  const homeRead = done.includes(HOME_STATE) && !failed.includes(HOME_STATE);
   ctx.report?.({
     states: done,
     truncated,
-    ...(failure instanceof Error ? { error: failure.message } : {}),
+    ...(failure instanceof Error && !homeRead ? { error: failure.message } : {}),
     ...(failure instanceof RateLimitError ? { rateLimitedUntil: failure.retryAt } : {}),
   });
   return events;

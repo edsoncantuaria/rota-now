@@ -4,7 +4,7 @@ import type { AppBindings } from '../env';
 import { notify } from '../live/notify';
 import { allow } from '../lib/rate-limit';
 import { approveAudit, readAudit, verifyAudit } from '../risk/audit';
-import { baseline, ensureBaseline } from '../risk/baseline';
+import { baseline, baselineForRequest } from '../risk/baseline';
 import { keepDemoEventsLive } from '../risk/demo-events';
 import { confirmEvent, listDetours } from '../risk/detours';
 import { engineChain } from '../risk/engines';
@@ -25,7 +25,7 @@ import {
 } from '../risk/zones';
 import { riskSyncState } from '../db/schema';
 import { buzzRoutes } from './buzz';
-import { inBackground, readBody } from './http';
+import { inBackground, readBody, revalidated } from './http';
 
 export const riskRoutes = new Hono<AppBindings>();
 export const detourRoutes = new Hono<AppBindings>();
@@ -51,6 +51,7 @@ riskPlanningRoutes.post('/risk', async (c) => {
     { businessId: user.businessId, requestedBy: user.userId },
     body.data,
     now,
+    (work) => inBackground(c, work),
   );
   inBackground(c, syncIfStale(db, c.env, now));
   return result ? c.json(result) : c.json({ error: 'routing_unavailable' }, 502);
@@ -63,7 +64,11 @@ riskRoutes.get('/zones', async (c) => {
   if (raw === undefined) return c.json({ manual: await listManualZones(db, businessId) });
   const box = parseBBox(raw);
   if (!box) return c.json({ error: 'invalid_data' }, 400);
-  return c.json({ zones: await scoredArea(db, c.env, businessId, box, Date.now()) });
+  const now = Date.now();
+  const zones = await scoredArea(db, c.env, businessId, box, now, (work) => inBackground(c, work));
+  // Stored data goes out at once; live sources are read after the answer.
+  inBackground(c, syncIfStale(db, c.env, now));
+  return revalidated(c, { zones });
 });
 
 riskRoutes.post('/zones', async (c) => {
@@ -109,6 +114,7 @@ riskRoutes.get('/events/active', async (c) => {
   const db = getDb(c.env);
   await keepDemoEventsLive(db, c.env, Date.now());
   const events = await activeEvents(db, businessId, Date.now());
+  inBackground(c, syncIfStale(db, c.env, Date.now()));
   return c.json({
     events: events.map((e) => ({
       id: e.id,
@@ -135,7 +141,7 @@ riskRoutes.post('/events/:id/confirm', async (c) => {
 
 riskRoutes.get('/providers', async (c) => {
   const db = getDb(c.env);
-  await ensureBaseline(db, c.env, Date.now());
+  await baselineForRequest(db, c.env, Date.now(), (work) => inBackground(c, work));
   inBackground(c, syncIfStale(db, c.env, Date.now()));
   const state = new Map(
     (await db.select().from(riskSyncState).all()).map((row) => [row.provider, row]),
@@ -146,7 +152,8 @@ riskRoutes.get('/providers', async (c) => {
       uf: p.uf,
       ...p.status(c.env),
       lastSyncAt: state.get(p.id)?.lastOkAt ?? null,
-      error: state.get(p.id)?.error ?? '',
+      // An old failure of a source that is now off says nothing about it.
+      error: p.status(c.env).enabled ? (state.get(p.id)?.error ?? '') : '',
       truncated: parseReport(state.get(p.id)?.meta).truncated === true,
     })),
     engines: engineChain(c.env).map((e) => ({ id: e.id, degraded: e.degraded })),

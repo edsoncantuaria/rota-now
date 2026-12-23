@@ -6,32 +6,54 @@ import { newId } from '../lib/crypto';
 import { levelScores, type ImportedShape, type ManualLevel } from './providers/manual-draw';
 import { bboxOfGeometry, type BBox } from './geo';
 import { simplifyGeometry } from './providers/data-rio';
-import { ensureBaseline } from './baseline';
+import { baselineForRequest } from './baseline';
 import { keepDemoEventsLive } from './demo-events';
 import { evaluateZones } from './evaluate';
 import { recentDetourPoints } from './detours';
 import { toZone, zoneStatement, runBatched, activeEvents, zonesIn } from './store';
 import type { Env } from '../env';
-import type { ScoredZone, ZoneRecord } from './types';
+import type { LngLat, MultiPolygon, ScoredZone, ZoneRecord } from './types';
 
-/** Up to this span the answer carries every zone in full detail. */
+/** Above this span favelas are smaller than a pixel and are left out. */
 const DETAIL_SPAN_DEG = 2;
-/** District outlines lose about this many meters for each degree shown: under a screen pixel. */
-const SIMPLIFY_M_PER_DEG = 60;
+/** Meters an outline may lose for each degree shown: about a screen pixel. */
+const SIMPLIFY_M_PER_DEG = { cisp: 60, favela: 20 };
+const MIN_SIMPLIFY_M = 8;
+
+/** Five decimals are about a meter, finer than any tolerance above. */
+const toMeter = (geometry: MultiPolygon): MultiPolygon =>
+  geometry.map((polygon) =>
+    polygon.map((ring) =>
+      ring.map(([lng, lat]): LngLat => [Math.round(lng * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5]),
+    ),
+  );
+
+const simplified = new WeakMap<MultiPolygon, Map<number, MultiPolygon>>();
+
+/** Public outlines are the same objects from request to request, so each is reduced once. */
+function outline(geometry: MultiPolygon, toleranceM: number): MultiPolygon {
+  const known = simplified.get(geometry) ?? new Map<number, MultiPolygon>();
+  simplified.set(geometry, known);
+  const hit = known.get(toleranceM) ?? toMeter(simplifyGeometry(geometry, toleranceM));
+  known.set(toleranceM, hit);
+  return hit;
+}
 
 /**
- * On a wide view favelas are smaller than a pixel and districts need far fewer vertices, which
- * keeps the answer for the whole state light. Scores are computed before anything is dropped.
+ * Lighter public outlines for the map, finer as the view gets closer. Scores are computed
+ * before anything is dropped; hand-drawn zones and live events go out as they are.
  */
 function forSpan(zones: ScoredZone[], spanDeg: number): ScoredZone[] {
-  if (spanDeg <= DETAIL_SPAN_DEG) return zones;
-  return zones
-    .filter((z) => z.kind !== 'favela')
-    .map((z) =>
-      z.kind === 'cisp'
-        ? { ...z, geometry: simplifyGeometry(z.geometry, spanDeg * SIMPLIFY_M_PER_DEG) }
-        : z,
+  const shown = spanDeg <= DETAIL_SPAN_DEG ? zones : zones.filter((z) => z.kind !== 'favela');
+  return shown.map((z) => {
+    if (z.kind !== 'cisp' && z.kind !== 'favela') return z;
+    // Steps of 5 m keep the cache of reduced outlines small while the user zooms.
+    const tolerance = Math.max(
+      MIN_SIMPLIFY_M,
+      Math.round((spanDeg * SIMPLIFY_M_PER_DEG[z.kind]) / 5) * 5,
     );
+    return { ...z, geometry: outline(z.geometry, tolerance) };
+  });
 }
 
 export const levelOf = (zone: ZoneRecord): ManualLevel =>
@@ -139,11 +161,18 @@ export async function removeManualZone(db: AppDb, businessId: string, id: string
 }
 
 /** Every zone and live event of an area, scored for this hour: what the map layer draws. */
-export async function scoredArea(db: AppDb, env: Env, businessId: string, box: BBox, now: number) {
-  await ensureBaseline(db, env, now);
+export async function scoredArea(
+  db: AppDb,
+  env: Env,
+  businessId: string,
+  box: BBox,
+  now: number,
+  defer: (work: Promise<unknown>) => void,
+) {
+  await baselineForRequest(db, env, now, defer);
   await keepDemoEventsLive(db, env, now);
   const [zones, events, detours] = await Promise.all([
-    zonesIn(db, businessId, box, now),
+    zonesIn(db, env.DB ?? env.DEMO_DB, businessId, box, now),
     activeEvents(db, businessId, now),
     recentDetourPoints(db, businessId, now),
   ]);

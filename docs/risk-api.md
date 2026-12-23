@@ -229,9 +229,22 @@ Sources, licenses and collection date of the bundled snapshot are inside
 
 The cut covers the whole state: 137 police districts serving its 92 municipalities, plus the
 favela limits of the capital. A database holding an older cut loads the new one on the next risk
-request. The historical index is per km² against the 95th percentile of all districts, so large
-rural districts score close to zero: that is a low density of records, not a guarantee. The state
-outline drawn on the maps and the metro outlines come from the IBGE mesh API.
+request. The state outline drawn on the maps and the metro outlines come from the IBGE mesh API.
+
+### Historical index
+
+`volume` = 3 × cargo robbery + 2 × vehicle robbery + street robbery + homicide, last 12 months.
+
+| Area            | Historical index                                                               |
+| --------------- | ------------------------------------------------------------------------------ |
+| police district | mean of its statewide percentile rank in `volume` and in `volume` per km²      |
+| favela          | `volume` per km² of its district, against the 95th percentile of all districts |
+
+Ranking districts by km² alone flattened the large ones of the Baixada and the interior to almost
+zero; a favela is a small area, so it keeps the local concentration. The district index is a
+position among the 137 districts, not a probability. Districts in the `free` band are still drawn
+on the map layers, faintly, so that "no alert" can be told from "no data". They do not change route
+cost.
 
 Fogo Cruzado marks its times with `Z`, but they are Brasília time: `Z` and a missing offset are
 read as -03:00. Every call identifies the client in `User-Agent`; with a default agent the API

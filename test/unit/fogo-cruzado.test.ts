@@ -153,6 +153,30 @@ describe('Fogo Cruzado reading', () => {
     expect(count(api.calls, '/occurrences')).toBe(2);
   });
 
+  it('does not mark the source as failing when another state fails but Rio was read', async () => {
+    const api = fakeApi({
+      occurrences: (url) =>
+        url.searchParams.get('idState') === 'id-rj'
+          ? json({ pageMeta: {}, data: [occurrence('rj')] })
+          : json({}, 503),
+    });
+    const reading = run(api.fetcher);
+    expect(await reading.events).toHaveLength(1);
+    expect(reading.report()).toEqual({ states: ['RJ'], truncated: false });
+  });
+
+  it('marks the source as failing when Rio is the state that fails', async () => {
+    const api = fakeApi({
+      occurrences: (url) =>
+        url.searchParams.get('idState') === 'id-rj'
+          ? json({}, 503)
+          : json({ pageMeta: {}, data: [] }),
+    });
+    const reading = run(api.fetcher);
+    await reading.events;
+    expect(reading.report()).toMatchObject({ error: 'Fogo Cruzado answered 503' });
+  });
+
   it('fails as rate limited, or with the server status, when nothing arrived', async () => {
     const limited = fakeApi({ occurrences: () => json({}, 429) });
     await expect(run(limited.fetcher).events).rejects.toBeInstanceOf(RateLimitError);

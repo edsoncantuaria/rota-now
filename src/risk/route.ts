@@ -2,7 +2,7 @@
 import type { AppDb } from '../db/client';
 import type { Env } from '../env';
 import { newAuditKey, writeAudit } from './audit';
-import { ensureBaseline } from './baseline';
+import { baselineForRequest } from './baseline';
 import { keepDemoEventsLive } from './demo-events';
 import { recentDetourPoints } from './detours';
 import { engineChain } from './engines';
@@ -48,6 +48,7 @@ interface Gathered {
 
 async function gather(
   db: AppDb,
+  env: Env,
   businessId: string,
   path: readonly LngLat[],
   at: number,
@@ -55,7 +56,7 @@ async function gather(
 ): Promise<Gathered> {
   const box = expandBBox(bboxOfPoints(path), MARGIN_DEG);
   const [stored, events, detours] = await Promise.all([
-    zonesIn(db, businessId, box, now),
+    zonesIn(db, env.DB ?? env.DEMO_DB, businessId, box, now),
     activeEvents(db, businessId, now),
     recentDetourPoints(db, businessId, now),
   ]);
@@ -177,7 +178,7 @@ async function plan(
   for (const engine of engineChain(env)) {
     try {
       const fast = await engine.fast(env, points, vehicle);
-      const gathered = await gather(db, businessId, [...points, ...fast.path], at, now);
+      const gathered = await gather(db, env, businessId, [...points, ...fast.path], at, now);
       const blocked = gathered.zones.filter((z) => z.blocked);
       const relaxed = new Set<string>();
       const stopsInCritical: number[] = [];
@@ -203,8 +204,9 @@ export async function riskRoute(
   who: { businessId: string; requestedBy: string },
   input: RiskRouteInput,
   now: number,
+  defer: (work: Promise<unknown>) => void,
 ) {
-  await ensureBaseline(db, env, now);
+  await baselineForRequest(db, env, now, defer);
   await keepDemoEventsLive(db, env, now);
   const departAt = Math.max(input.departAt ?? now, now);
   const points = input.stops.map((s) => [s.lng, s.lat] as LngLat);

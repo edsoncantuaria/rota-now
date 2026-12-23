@@ -28,10 +28,8 @@ import {
 import {
   ISP_CSV_URL,
   decodeLatin1,
-  historicalScores,
+  districtScores,
   parseIspCsv,
-  percentile,
-  weightedIndex,
 } from '../../src/risk/providers/isp-dados';
 import { toMultiPolygon } from '../../src/risk/providers/geojson';
 import { parseKml } from '../../src/risk/providers/kml';
@@ -122,14 +120,7 @@ const csv = await download(ISP_CSV_URL, 'BaseDPEvolucaoMensalCisp.csv');
 const summary = parseIspCsv(decodeLatin1(readFileSync(csv)));
 const limits = await districtLimits();
 const areas = new Map(limits.map((d) => [d.cisp, d.areaKm2]));
-const scores = historicalScores(summary, areas);
-const p95 = percentile(
-  limits.flatMap((d) => {
-    const stats = summary.byCisp.get(d.cisp);
-    return stats ? [weightedIndex(stats.counts, d.areaKm2)] : [];
-  }),
-  0.95,
-);
+const scores = districtScores(summary.byCisp, areas);
 
 const json = async <T>(url: string, name: string): Promise<T> =>
   JSON.parse(readFileSync(await download(url, name), 'utf8')) as T;
@@ -249,7 +240,6 @@ const result = {
       license: 'Public data; attribution to IBGE',
     },
   ],
-  p95Index: Math.round(p95 * 1000) / 1000,
   periodFrom: summary.from,
   periodTo: summary.to,
   districts,

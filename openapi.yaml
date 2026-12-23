@@ -273,7 +273,7 @@ paths:
   /api/geocode:
     get:
       tags: [orders]
-      summary: Address search with house number; Nominatim (structured, then free) with Photon and ViaCEP fallbacks. Rows of another street than the one typed are dropped
+      summary: Address search with house number; Google (with a server key), then the Esri geocoder, then Nominatim and Photon, with ViaCEP; kept 30 days. Rows of another street than the one typed are dropped
       parameters:
         - name: q
           in: query
@@ -285,7 +285,10 @@ paths:
           schema: { type: string, enum: ['1'] }
           description: Autocomplete mode; never queries the public Nominatim server
       responses:
-        '200': { description: '{results: [{label, lat, lng, number?, approximate?}]}' }
+        '200':
+          {
+            description: '{results: [{label, lat, lng, number?, approximate?, precision, source}]}',
+          }
         '400': { $ref: '#/components/responses/Invalid' }
         '429': { description: too_many_attempts }
         '502': { description: geocode_failed (provider unreachable) }
@@ -1516,7 +1519,7 @@ paths:
   /api/courier/risk/zones:
     get:
       tags: [courier-app]
-      summary: Non-free zones inside a bounding box
+      summary: Zones inside a bounding box; districts with no alert (band free) included
       security: [{ device: [] }]
       parameters:
         - {

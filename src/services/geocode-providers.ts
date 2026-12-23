@@ -1,6 +1,10 @@
 /* The providers themselves (Nominatim, Photon, Mapbox): configuration, requests and the
  * normalization of their answers to {label, lat, lng, number?}. */
+import { getDb } from '../db/client';
 import { cepDigits, ufOf } from '../domain/address-fields';
+import type { Env } from '../env';
+import { databaseStore, type GeocodeStore } from './geocode-cache';
+import { ARCGIS_URL, GOOGLE_URL } from './geocode-precise';
 
 export const DEFAULTS: Record<string, string> = {
   nominatim: 'https://nominatim.openstreetmap.org',
@@ -8,6 +12,7 @@ export const DEFAULTS: Record<string, string> = {
   mapbox: 'https://api.mapbox.com',
 };
 const VIACEP = 'https://viacep.com.br';
+const RIO = { lat: -22.9068, lng: -43.1729 };
 const PUBLIC_SPACING_MS = 1_100;
 const TIMEOUT_MS = 6_000;
 
@@ -19,6 +24,16 @@ export interface GeocodeConfig {
   /** Photon address used when the provider finds nothing and for type-ahead; empty = none. */
   fallbackUrl: string;
   cepUrl: string;
+  /** Empty = Google is not asked. */
+  googleKey: string;
+  googleUrl: string;
+  /** Empty = the Esri geocoder is not asked. */
+  arcgisUrl: string;
+  arcgisToken: string;
+  /** Where the business works: breaks ties between streets of the same name. */
+  near: { lat: number; lng: number };
+  /** Persistent answers; absent without a database. */
+  store?: GeocodeStore | undefined;
 }
 
 export interface GeoResult {
@@ -29,6 +44,10 @@ export interface GeoResult {
   number?: string;
   /** The typed number was kept, but the point is only on the street. */
   approximate?: boolean;
+  /** How close the point is: the door, somewhere on the street, or a wider place. */
+  precision?: 'house' | 'street' | 'area';
+  /** Who answered; the screens credit Google and Esri. */
+  source?: 'google' | 'arcgis' | 'osm';
   /** Pieces of the address, when the provider gives them. */
   street?: string;
   district?: string;
@@ -62,6 +81,14 @@ export function geocodeConfig(env: {
   GEOCODE_CONTACT?: string;
   GEOCODE_FALLBACK_URL?: string;
   VIACEP_URL?: string;
+  GOOGLE_MAPS_API_KEY?: string;
+  GOOGLE_GEOCODE_URL?: string;
+  ARCGIS_URL?: string;
+  ARCGIS_API_KEY?: string;
+  MAP_ORIGIN_LAT?: string;
+  MAP_ORIGIN_LNG?: string;
+  DB?: D1Database;
+  DEMO_DB?: DurableObjectNamespace;
 }): GeocodeConfig {
   const provider = env.GEOCODE_PROVIDER || 'nominatim';
   // A custom provider address (self-hosted or a test double) never leaks to public services.
@@ -74,6 +101,15 @@ export function geocodeConfig(env: {
     fallbackUrl:
       env.GEOCODE_FALLBACK_URL || (provider === 'nominatim' && !custom ? DEFAULTS['photon']! : ''),
     cepUrl: env.VIACEP_URL || (custom ? '' : VIACEP),
+    googleKey: env.GOOGLE_MAPS_API_KEY ?? '',
+    googleUrl: env.GOOGLE_GEOCODE_URL || GOOGLE_URL,
+    arcgisUrl: env.ARCGIS_URL || (provider === 'nominatim' && !custom ? ARCGIS_URL : ''),
+    arcgisToken: env.ARCGIS_API_KEY ?? '',
+    near: {
+      lat: Number(env.MAP_ORIGIN_LAT) || RIO.lat,
+      lng: Number(env.MAP_ORIGIN_LNG) || RIO.lng,
+    },
+    store: env.DB || env.DEMO_DB ? databaseStore(() => getDb(env as Env)) : undefined,
   };
 }
 
@@ -100,12 +136,16 @@ function politely(url: string): Promise<void> {
   return lane;
 }
 
-export async function fetchJson(config: GeocodeConfig, url: URL): Promise<unknown | null> {
+export async function fetchJson(
+  config: GeocodeConfig,
+  url: URL,
+  timeoutMs = TIMEOUT_MS,
+): Promise<unknown | null> {
   try {
     await politely(url.toString());
     const res = await fetch(url.toString(), {
       headers: { 'user-agent': userAgentFor(config) },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
     return (await res.json()) as unknown;

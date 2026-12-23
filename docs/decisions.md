@@ -17,6 +17,7 @@
 - **Vector maps**: MapLibre GL JS is bundled by Vite (no CDN). `MAP_STYLE_URL` and `MAP_STYLE_URL_DARK` select the light and dark styles (default OpenFreeMap `positron` and `dark`), and `pmtiles://` sources work for self-hosted archives.
 - **Street routing**: OSRM through `OSRM_BASE_URL`; when it does not answer, the plan is flagged as a straight-line estimate on screen.
 - **Configurable geocoding (`GEOCODE_PROVIDER`, `GEOCODE_URL`, `GEOCODE_TOKEN`, `GEOCODE_CONTACT`)**: `src/services/geocode.ts` supports Nominatim by default (identifying the deployment via `User-Agent` from `GEOCODE_CONTACT`), plus Photon and Mapbox by env. Provider failures surface visibly (`502`) rather than silently faking coordinates.
+- **House numbers first**: Google Geocoding when `GOOGLE_MAPS_API_KEY` is set on the server, then the Esri World Geocoder (`ARCGIS_URL`, on by default only with the public providers), then Nominatim/Photon at street level, also under other spellings (Souza/Sousa). Answers carry `precision` (`house`, `street`, `area`) and `source`, and are kept 30 days in `geocode_cache`; guesses are not. **Terms to check before commercial use**: Esri allows storing results only for requests made with an account (`ARCGIS_API_KEY`, sent with `forStorage=true`); Google asks that its geocoding results be shown only on Google maps, and this product draws OpenStreetMap.
 
 ### Password recovery over direct SMTP
 

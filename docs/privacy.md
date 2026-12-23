@@ -18,6 +18,10 @@ and must publish their own notice, legal basis and contact.
 No analytics, no advertising identifiers, no third-party scripts. The maps are drawn from data served
 by the application itself, so no tile provider learns where anyone is.
 
+Address searches are sent to the geocoder, as typed: Google (only with `GOOGLE_MAPS_API_KEY`), the
+Esri World Geocoder, Nominatim and Photon. The customer name and phone are not sent. Answers are kept
+for 30 days under the normalized address, with nothing saying who searched.
+
 When `OPENROUTER_API_KEY` is set, comparing a route sends the neighbourhood or city name of the
 destination and coordinates rounded to about 2 km to OpenRouter and its search engine. Street, house
 number and customer name are not sent. Without the key nothing leaves the server.

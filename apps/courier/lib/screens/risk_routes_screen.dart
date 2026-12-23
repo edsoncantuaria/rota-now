@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../core/geo.dart';
 import '../core/i18n.dart';
+import '../data/api.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../models/risk_models.dart';
@@ -38,6 +41,9 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
   bool _fast = false;
   int _revision = 0;
 
+  /// The districts of the whole state, drawn under the zones of the comparison.
+  List<RiskZone> _layer = const [];
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -53,9 +59,39 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
     super.dispose();
   }
 
+  /// The box of the state of Rio de Janeiro, as `minLng,minLat,maxLng,maxLat`.
+  static final _stateBox = [
+    stateBounds.west,
+    stateBounds.south,
+    stateBounds.east,
+    stateBounds.north,
+  ].join(',');
+
+  /// The layer is extra information: without it the comparison still stands.
+  Future<void> _loadLayer(CourierController controller) async {
+    try {
+      final zones = await controller.api.riskZones(_stateBox);
+      if (mounted) setState(() => _layer = zones);
+    } on ApiException catch (error) {
+      debugPrint('risk layer not loaded: ${error.code}');
+    }
+  }
+
+  /// Lowest first, so alerts are drawn on top; the comparison has the finer outline.
+  List<RiskZone> _zones(RiskComparison? result) {
+    final compared = result?.zones ?? const <RiskZone>[];
+    final ids = {for (final zone in compared) zone.id};
+    return [
+      for (final zone in _layer)
+        if (!ids.contains(zone.id)) zone,
+      ...compared,
+    ]..sort((a, b) => a.score.compareTo(b.score));
+  }
+
   Future<void> _load() async {
     if (!mounted) return;
     final controller = AppScope.of(context).controller;
+    unawaited(_loadLayer(controller));
     final revision = controller.riskRevision;
     final fix = await controller.currentFix();
     if (!mounted) return;
@@ -116,7 +152,7 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
     return CourierMap(
       enableTiles: tiles,
       courierPosition: controller.position ?? _origin,
-      zones: result?.zones ?? const [],
+      zones: _zones(result),
       polyline: chosen?.path ?? const [],
       alternative: other?.path ?? const [],
       stops: [
@@ -231,6 +267,14 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
       gap,
       if (result.demo) ...[NoticeCard(tone: NoticeTone.warning, message: t('risk.demo')), gap],
       for (final key in warnings) ...[NoticeCard(tone: NoticeTone.info, message: t(key)), gap],
+      if (_layer.any((zone) => zone.band == RiskBand.free)) ...[
+        Text(
+          t('risk.layerQuiet'),
+          key: const Key('riskLayerQuiet'),
+          style: AppText.bodyStyle(context, size: 11.5, color: palette.soft),
+        ),
+        gap,
+      ],
       RouteStatus(result),
       gap,
       RiskFootnotes(result),

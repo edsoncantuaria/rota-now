@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/address.dart';
 import '../models/models.dart';
+import '../models/risk_models.dart';
 
 class ApiException implements Exception {
   const ApiException(this.status, this.code, {this.attemptsLeft});
@@ -217,6 +218,13 @@ class CourierApi {
     );
     final results = data['results'];
     return results is List && results.isNotEmpty ? PlaceSuggestion.fromJson(results.first) : null;
+  }
+
+  /// Every district of an area with its level for this hour, plus the areas that raise alerts.
+  Future<List<RiskZone>> riskZones(String bbox) async {
+    final data = await _get('/api/courier/risk/zones?bbox=$bbox');
+    final zones = data['zones'];
+    return zones is List ? [for (final zone in zones) RiskZone.fromJson(zone)] : const [];
   }
 
   /// Routing engines can take longer than the other calls.

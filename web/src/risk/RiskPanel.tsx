@@ -7,7 +7,7 @@ import type { LatLng } from '../lib/types';
 import { Button, Field, IconButton, Input, Segmented } from '../ui/base';
 import { InfoTip } from '../ui/InfoTip';
 import { Drawer, Section, useFeedback } from '../ui/overlay';
-import { reasonText, sourceText } from './bands';
+import { BAND_COLORS, reasonText, sourceText } from './bands';
 import type { ManualLevel, ManualZone, Provider, RiskEvent } from './types';
 
 const MIN_POINTS = 3;
@@ -117,6 +117,19 @@ export function RiskPanel({
           {t('risk.showLayer')}
         </label>
         <p className="mt-1 text-xs text-soft">{t('risk.layerHint')}</p>
+        <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs" data-testid="risk-legend">
+          {(['free', 'attention', 'high', 'critical'] as const).map((band) => (
+            <li key={band} className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="size-2.5 rounded-[2px]"
+                style={{ background: BAND_COLORS[band] }}
+              />
+              {t(`risk.band.${band}`)}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1.5 text-xs text-soft">{t('risk.layerMethod')}</p>
       </Section>
 
       <Section title={t('risk.manual')}>

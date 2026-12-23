@@ -9,6 +9,7 @@ import type { AppDb } from '../db/client';
 import { riskSyncState } from '../db/schema';
 import type { Env } from '../env';
 import { structuralFavela } from './providers/data-rio';
+import { concentrationScores, SCORE_METHOD, type CispCounts } from './providers/isp-dados';
 import snapshot from './seed/rio-baseline.json';
 import { runBatched, zoneStatement, type UpsertZone } from './store';
 import type { MultiPolygon } from './types';
@@ -18,7 +19,6 @@ export const BASELINE_ID = 'baseline';
 export interface Baseline {
   collectedAt: string;
   sources: { name: string; url: string; license: string; period?: string }[];
-  p95Index: number;
   periodFrom: string;
   periodTo: string;
   districts: {
@@ -49,13 +49,16 @@ const CITY_CODE = '3304557';
 
 /** Changes whenever the shipped cut does, so a database that holds an older one loads the new. */
 const VERSION = JSON.stringify({
-  version: `${baseline.collectedAt}:${baseline.districts.length}:${baseline.favelas.length}`,
+  version: `${baseline.collectedAt}:${baseline.districts.length}:${baseline.favelas.length}:${SCORE_METHOD}`,
 });
 
 export type BaselineEnv = Pick<Env, 'RISK_BASELINE' | 'RISK_STRUCTURAL_FAVELA'>;
 
 export function baselineZones(env: { RISK_STRUCTURAL_FAVELA?: string }): UpsertZone[] {
-  const districtScore = new Map(baseline.districts.map((d) => [d.cisp, d.score]));
+  const concentration = concentrationScores(
+    new Map(baseline.districts.map((d) => [d.cisp, { counts: d.counts as unknown as CispCounts }])),
+    new Map(baseline.districts.map((d) => [d.cisp, d.areaKm2])),
+  );
   const structural = structuralFavela(env);
   const shared = { businessId: null, uf: 'RJ' };
   return [
@@ -72,7 +75,6 @@ export function baselineZones(env: { RISK_STRUCTURAL_FAVELA?: string }): UpsertZ
       properties: {
         areaKm2: d.areaKm2,
         counts: d.counts,
-        p95Index: baseline.p95Index,
         periodFrom: baseline.periodFrom,
         periodTo: baseline.periodTo,
       },
@@ -86,21 +88,46 @@ export function baselineZones(env: { RISK_STRUCTURAL_FAVELA?: string }): UpsertZ
       name: f.name,
       geometry: f.geometry as MultiPolygon,
       structural,
-      historical: f.cisp === null ? 0 : (districtScore.get(f.cisp) ?? 0),
+      historical: f.cisp === null ? 0 : (concentration.get(f.cisp) ?? 0),
       properties: { district: f.district, ...(f.cisp === null ? {} : { cisp: f.cisp }) },
     })),
   ];
 }
 
-/** Loads the snapshot, once per version. Safe to call on every risk request. */
-export async function ensureBaseline(db: AppDb, env: BaselineEnv, now: number): Promise<void> {
+/** Databases this isolate already saw holding the current version, keyed by their binding. */
+const checked = new WeakSet<object>();
+
+/**
+ * What a user request calls. It never rewrites the snapshot while someone waits, unless the
+ * database holds none at all: an older version keeps being served while `defer` loads the new one.
+ */
+export async function baselineForRequest(
+  db: AppDb,
+  env: BaselineEnv & Pick<Env, 'DB' | 'DEMO_DB'>,
+  now: number,
+  defer: (work: Promise<unknown>) => void,
+): Promise<void> {
   if (env.RISK_BASELINE === 'off') return;
-  const done = await db
+  const binding: object | undefined = env.DB ?? env.DEMO_DB;
+  if (binding && checked.has(binding)) return;
+  const done = await storedVersion(db);
+  if (done?.meta === VERSION) {
+    if (binding) checked.add(binding);
+  } else if (done) defer(ensureBaseline(db, env, now));
+  else await ensureBaseline(db, env, now);
+}
+
+const storedVersion = (db: AppDb) =>
+  db
     .select({ meta: riskSyncState.meta })
     .from(riskSyncState)
     .where(eq(riskSyncState.provider, BASELINE_ID))
     .get();
-  if (done?.meta === VERSION) return;
+
+/** Loads the snapshot, once per version. For startup, seed and scheduled work. */
+export async function ensureBaseline(db: AppDb, env: BaselineEnv, now: number): Promise<void> {
+  if (env.RISK_BASELINE === 'off') return;
+  if ((await storedVersion(db))?.meta === VERSION) return;
   const zones = baselineZones(env);
   await runBatched(
     db,

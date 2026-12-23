@@ -1,6 +1,6 @@
 import { MapPin, Store } from 'lucide-react';
 import { useI18n } from '../i18n';
-import type { GeoResult } from '../lib/geocode';
+import { searchCredit, type GeoResult } from '../lib/geocode';
 import type { StoreRef } from '../lib/types';
 
 const ROW =
@@ -43,6 +43,9 @@ export function Suggestions({
           </button>
         </li>
       ))}
+      {searchCredit(results) && (
+        <li className="px-2.5 py-1 text-right text-[11px] text-soft">{searchCredit(results)}</li>
+      )}
     </ul>
   );
 }

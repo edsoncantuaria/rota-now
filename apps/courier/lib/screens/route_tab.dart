@@ -138,6 +138,7 @@ class _RouteTabState extends State<RouteTab> {
                   constraints.maxHeight * _sheetFraction + 96,
                 ),
                 stops: markers,
+                zones: controller.riskLayer.zones,
                 polyline: route?.geometry ?? const [],
                 courierPosition: controller.position,
                 geofenceCenters: geofenceCenters,
@@ -930,6 +931,7 @@ class MapPage extends StatelessWidget {
             children: [
               CourierMap(
                 stops: markersForRoute(route, current?.key),
+                zones: controller.riskLayer.zones,
                 polyline: route?.geometry ?? const [],
                 courierPosition: controller.position,
                 geofenceCenters: current == null ? const [] : [current.point],

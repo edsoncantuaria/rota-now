@@ -4,15 +4,17 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map_vector_tiles/flutter_map_vector_tiles.dart' as vt;
 import 'package:latlong2/latlong.dart';
 
 import '../core/geo.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../models/risk_models.dart';
+import 'map_style.dart';
 
-/// Street tiles from OpenStreetMap, which asks for no key. The dark theme filters
-/// the same tiles, so both themes share one disk cache.
+/// Raster tiles from OpenStreetMap, used only when the vector map of [MapStyles]
+/// cannot be drawn. The dark theme filters the same tiles.
 abstract final class AppTiles {
   static const url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   static const userAgentPackageName = 'br.com.edsondev.rotanow_courier';
@@ -91,7 +93,7 @@ Future<void> _loadStateOutline() async {
 
 /// Map colors of the risk bands, the same as in the web Command Center.
 Color riskColor(RiskBand band) => switch (band) {
-  RiskBand.free => const Color(0xFF0A7B5A),
+  RiskBand.free => const Color(0xFF4F9D7F),
   RiskBand.attention => const Color(0xFFCA8A04),
   RiskBand.high => const Color(0xFFEA580C),
   RiskBand.critical => const Color(0xFFB91C1C),
@@ -114,6 +116,7 @@ class CourierMap extends StatefulWidget {
     this.onTap,
     this.enableTiles = true,
     this.tileProvider,
+    this.styleLoader = MapStyles.load,
     this.showAttribution = true,
     this.attributionAlignment = Alignment.bottomRight,
     this.followCourier = false,
@@ -134,7 +137,9 @@ class CourierMap extends StatefulWidget {
   final Object? fitKey;
   final ValueChanged<GeoPoint>? onTap;
   final bool enableTiles;
+  /// Raster tiles of the fallback map.
   final TileProvider? tileProvider;
+  final MapStyleLoader styleLoader;
   final bool showAttribution;
   final Alignment attributionAlignment;
   final bool followCourier;
@@ -154,6 +159,71 @@ class _CourierMapState extends State<CourierMap> with TickerProviderStateMixin {
   MapCamera? _cameraTo;
   GeoPoint? _from;
   GeoPoint? _to;
+  vt.Style? _style;
+  bool _styleFailed = false;
+  bool? _styleDark;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final dark = context.isDark;
+    if (!widget.enableTiles || _styleDark == dark) return;
+    _styleDark = dark;
+    _loadStyle(dark);
+  }
+
+  Future<void> _loadStyle(bool dark) async {
+    try {
+      final style = await widget.styleLoader(dark: dark);
+      if (!mounted || _styleDark != dark) return;
+      setState(() {
+        _style = style;
+        _styleFailed = false;
+      });
+    } catch (error) {
+      debugPrint('vector map unavailable, showing raster tiles: $error');
+      if (!mounted || _styleDark != dark) return;
+      setState(() {
+        _style = null;
+        _styleFailed = true;
+      });
+    }
+  }
+
+  Widget _rasterLayer(bool dark) => TileLayer(
+    urlTemplate: AppTiles.url,
+    tileBuilder: dark ? darkModeTileBuilder : null,
+    userAgentPackageName: AppTiles.userAgentPackageName,
+    tileProvider: widget.tileProvider ?? AppTiles.provider(),
+    maxZoom: 19,
+    keepBuffer: 2,
+  );
+
+  /// The vector map; raster tiles stand in when the style cannot be read, and go
+  /// underneath (so cached vector tiles stay) while its tiles keep failing.
+  List<Widget> _baseLayers(bool dark) {
+    if (_styleFailed) return [_rasterLayer(dark)];
+    final style = _style;
+    // Only the plain background while the style is on its way.
+    if (style == null) return const [];
+    return [
+      ValueListenableBuilder(
+        valueListenable: MapStyles.tilesFailing,
+        builder: (context, failing, _) =>
+            failing ? _rasterLayer(dark) : const SizedBox.shrink(),
+      ),
+      vt.VectorTileLayer(
+        key: ValueKey(dark),
+        theme: style.theme,
+        tileProviders: style.providers,
+        rasterSources: style.rasterSources,
+        sprites: style.sprites,
+        glyphs: style.glyphs,
+        diskCacheMaximumSizeInBytes: 160 * 1024 * 1024,
+        diskCacheTtl: const Duration(days: 30),
+      ),
+    ];
+  }
 
   @override
   void initState() {
@@ -393,15 +463,7 @@ class _CourierMapState extends State<CourierMap> with TickerProviderStateMixin {
                         widget.onTap!(GeoPoint(latLng.latitude, latLng.longitude)),
             ),
             children: [
-              if (widget.enableTiles)
-                TileLayer(
-                  urlTemplate: AppTiles.url,
-                  tileBuilder: dark ? darkModeTileBuilder : null,
-                  userAgentPackageName: AppTiles.userAgentPackageName,
-                  tileProvider: widget.tileProvider ?? AppTiles.provider(),
-                  maxZoom: 19,
-                  keepBuffer: 2,
-                ),
+              if (widget.enableTiles) ..._baseLayers(dark),
               if (_stateOutline case final outline?)
                 PolylineLayer(
                   polylines: [
@@ -423,9 +485,16 @@ class _CourierMapState extends State<CourierMap> with TickerProviderStateMixin {
                           holePointsList: [
                             for (final hole in polygon.holes) [for (final p in hole) _latLng(p)],
                           ],
-                          color: riskColor(zone.band).withValues(alpha: dark ? 0.30 : 0.22),
-                          borderColor: riskColor(zone.band),
-                          borderStrokeWidth: 1.2,
+                          // No alert is drawn faintly: it says there is data here.
+                          color: riskColor(zone.band).withValues(
+                            alpha: zone.band == RiskBand.free
+                                ? (dark ? 0.10 : 0.07)
+                                : (dark ? 0.30 : 0.22),
+                          ),
+                          borderColor: riskColor(
+                            zone.band,
+                          ).withValues(alpha: zone.band == RiskBand.free ? 0.6 : 1),
+                          borderStrokeWidth: zone.band == RiskBand.free ? 0.8 : 1.2,
                         ),
                   ],
                 ),
@@ -494,7 +563,9 @@ class _CourierMapState extends State<CourierMap> with TickerProviderStateMixin {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                   child: Text(
-                    AppTiles.attribution,
+                    widget.enableTiles && !_styleFailed
+                        ? MapStyles.attribution
+                        : AppTiles.attribution,
                     key: const Key('mapAttribution'),
                     style: TextStyle(
                       fontFamily: AppText.body,

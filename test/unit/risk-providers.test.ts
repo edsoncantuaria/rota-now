@@ -3,7 +3,12 @@ import type { Env } from '../../src/env';
 import { detourEvent } from '../../src/risk/providers/driver-detour';
 import { favelaQuery, parseFavelas } from '../../src/risk/providers/data-rio';
 import { fogoCruzado, forgetToken, parseOccurrences } from '../../src/risk/providers/fogo-cruzado';
-import { decodeLatin1, historicalScores, parseIspCsv } from '../../src/risk/providers/isp-dados';
+import {
+  concentrationScores,
+  decodeLatin1,
+  districtScores,
+  parseIspCsv,
+} from '../../src/risk/providers/isp-dados';
 import { parseShapes } from '../../src/risk/providers/manual-draw';
 
 import { brasiliaStamp } from '../helpers/risk-doubles';
@@ -31,9 +36,20 @@ describe('ISP-RJ CSV', () => {
     });
   });
 
+  it('does not flatten a large district that holds more records', () => {
+    const summary = parseIspCsv(ISP);
+    const areas = new Map([
+      [1, 500],
+      [4, 1],
+    ]);
+    // 1 has more records, 4 has more per km²: each leads one of the two ranks.
+    expect([...districtScores(summary.byCisp, areas).values()]).toEqual([0.5, 0.5]);
+    expect(concentrationScores(summary.byCisp, areas).get(1)).toBeLessThan(0.05);
+  });
+
   it('normalizes the index per km² to the 95th percentile', () => {
-    const scores = historicalScores(
-      parseIspCsv(ISP),
+    const scores = concentrationScores(
+      parseIspCsv(ISP).byCisp,
       new Map([
         [1, 2],
         [4, 2],
