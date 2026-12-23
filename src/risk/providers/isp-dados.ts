@@ -3,6 +3,7 @@
  * latin-1. There is no hour of day in the series.
  */
 import { pointInGeometry } from '../geo';
+import { timedFetch } from '../http';
 import { clamp01, round3 } from '../score';
 import type { LngLat, ZoneRecord } from '../types';
 import type { RiskDataProvider, ZoneUpsert } from './provider';
@@ -125,7 +126,7 @@ export const ispDados: RiskDataProvider = {
     const stored = await ctx.zones();
     const districts = stored.filter((z) => z.kind === 'cisp');
     if (districts.length === 0) return [];
-    const response = await ctx.fetch(ctx.env.ISP_CSV_URL || ISP_CSV_URL);
+    const response = await timedFetch(ctx, 'ISP', ctx.env.ISP_CSV_URL || ISP_CSV_URL);
     if (!response.ok) throw new Error(`ISP answered ${response.status}`);
     const summary = parseIspCsv(decodeLatin1(new Uint8Array(await response.arrayBuffer())));
     // Districts outside the stored cut keep the statewide percentile recorded with each zone.

@@ -72,7 +72,18 @@ export interface Env {
   FOGO_CRUZADO_EMAIL?: string;
   FOGO_CRUZADO_PASSWORD?: string;
   FOGOCRUZADO_BASE_URL?: string;
+  /** State codes to read, comma separated (default RJ,PE,BA,PA). */
+  FOGOCRUZADO_STATES?: string;
+  /** Older single-state setting, a name or a code. */
   FOGOCRUZADO_STATE?: string;
+  /** Time limit of each call to a risk source (default 10000). */
+  RISK_FETCH_TIMEOUT_MS?: string;
+  /** Enables the web search of recent mentions of an area; server side only. */
+  OPENROUTER_API_KEY?: string;
+  OPENROUTER_BUZZ_MODEL?: string;
+  /** Ceiling of that search per day (default 0.80). */
+  OPENROUTER_DAILY_BUDGET_USD?: string;
+  OPENROUTER_BASE_URL?: string;
   ISP_CSV_URL?: string;
   DATARIO_FAVELAS_URL?: string;
   /** "off" stops the scheduled download of public data / the loading of the bundled snapshot. */

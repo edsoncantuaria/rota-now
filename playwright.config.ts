@@ -8,6 +8,8 @@ export const TILE_PORT = 18895;
 export const MP_PORT = 18896;
 export const ADMIN_PORT = 18897;
 export const OSRM_PORT = 18898;
+export const FOGO_PORT = 18899;
+export const OPENROUTER_PORT = 18892;
 export const APK_URL = 'https://downloads.example.com/rotanow-courier.apk';
 
 const persist = '.wrangler/e2e';
@@ -35,6 +37,12 @@ const vars = {
   MERCADOPAGO_ACCESS_TOKEN: 'APP_USR-e2e-token',
   MERCADOPAGO_API_URL: `http://127.0.0.1:${MP_PORT}`,
   MERCADOPAGO_WEBHOOK_SECRET: 'e2e-mp-secret',
+  // Doubles with made-up credentials: no live source or paid search is ever reached.
+  FOGO_CRUZADO_EMAIL: 'e2e@rotanow.test',
+  FOGO_CRUZADO_PASSWORD: 'e2e-pass',
+  FOGOCRUZADO_BASE_URL: `http://127.0.0.1:${FOGO_PORT}`,
+  OPENROUTER_API_KEY: 'e2e-not-a-key',
+  OPENROUTER_BASE_URL: `http://127.0.0.1:${OPENROUTER_PORT}`,
 };
 
 const server = [

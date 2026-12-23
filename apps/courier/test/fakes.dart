@@ -546,6 +546,22 @@ class FakeBackend {
     'safe_pickup_suggestion': critical ? {'lat': -22.9042, 'lng': -43.2150} : null,
     'stops_in_critical': critical ? [1] : [],
     'warnings': critical ? ['stop_access_through_risk'] : [],
+    'coverage': 'full',
+    'label': 'safe',
+    'sources': {
+      'lastSyncAt': 1700000100000,
+      'live': [
+        {'id': 'fogocruzado', 'status': 'ok', 'truncated': false},
+      ],
+      'liveAreas': ['RJ'],
+      'watchesRoute': true,
+      'baseline': {
+        'periodFrom': '2025-12',
+        'periodTo': '2026-11',
+        'limitsYear': '2019',
+      },
+    },
+    'speed_cameras': {'items': [], 'collectedAt': '2026-12-23'},
   };
   String podPin = '4271';
   bool sharing = true;

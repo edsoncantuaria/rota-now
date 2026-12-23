@@ -20,6 +20,7 @@ import type { AppBindings } from '../env';
 import { notify, openSocket } from '../live/notify';
 import { allow } from '../lib/rate-limit';
 import { reportDetour } from '../risk/detours';
+import { syncIfStale } from '../risk/on-demand';
 import { riskRoute } from '../risk/route';
 import { detourInput, parseBBox, riskRouteInput } from '../risk/validation';
 import { scoredArea } from '../risk/zones';
@@ -52,7 +53,7 @@ import { lookupCep } from '../services/cep';
 import { submitPod } from '../services/pod';
 import { POSITION_LIMIT, ingestPositions } from '../services/positions';
 import { pushTrackingOrder } from '../services/tracking';
-import { clientIp, readBody, readJson } from './http';
+import { clientIp, inBackground, readBody, readJson } from './http';
 import { ipGeo } from './ip-geo';
 import { routeFromQuery } from './planning';
 
@@ -675,6 +676,7 @@ courierAppRoutes.post('/routes/risk', async (c) => {
     body.data,
     now,
   );
+  inBackground(c, syncIfStale(db, c.env, now));
   return result ? c.json(result) : c.json({ error: 'routing_unavailable' }, 502);
 });
 

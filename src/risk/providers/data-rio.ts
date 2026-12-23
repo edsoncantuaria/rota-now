@@ -7,6 +7,7 @@ import {
   simplifyRing,
   type BBox,
 } from '../geo';
+import { timedFetch } from '../http';
 import type { LngLat, MultiPolygon } from '../types';
 import { toMultiPolygon } from './geojson';
 import { cispAt } from './isp-dados';
@@ -80,7 +81,7 @@ export const dataRio: RiskDataProvider = {
     const base = ctx.env.DATARIO_FAVELAS_URL || DATARIO_FAVELAS_URL;
     const favelas: Favela[] = [];
     for (let offset = 0; offset < 10 * PAGE; offset += PAGE) {
-      const response = await ctx.fetch(favelaQuery(base, offset));
+      const response = await timedFetch(ctx, 'Data.Rio', favelaQuery(base, offset));
       if (!response.ok) throw new Error(`Data.Rio answered ${response.status}`);
       const payload = (await response.json()) as { features?: unknown[] };
       favelas.push(...parseFavelas(payload));

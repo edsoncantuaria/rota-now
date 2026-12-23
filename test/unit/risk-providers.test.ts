@@ -102,7 +102,7 @@ describe('Fogo Cruzado v2', () => {
     });
   });
 
-  it('discovers the state id, and logs in again after a 401', async () => {
+  it('discovers the state id, and renews the session after a 401', async () => {
     forgetToken();
     let logins = 0;
     let rejected = false;
@@ -112,6 +112,7 @@ describe('Fogo Cruzado v2', () => {
       if (url.endsWith('/auth/login'))
         return json({ data: { accessToken: `t${++logins}`, expiresIn: 3600 } });
       if (url.endsWith('/states')) return json({ data: [{ id: 'rj', name: 'Rio de Janeiro' }] });
+      if (url.endsWith('/auth/refresh')) return json({}, 401);
       if (!rejected) {
         rejected = true;
         return json({}, 401);

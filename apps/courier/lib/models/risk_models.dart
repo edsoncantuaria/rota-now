@@ -2,6 +2,9 @@
 library;
 
 import 'models.dart';
+import 'risk_sources.dart';
+
+export 'risk_sources.dart';
 
 /// Stable ids shared with the server; the order is the order shown to the driver.
 enum DetourCategory {
@@ -134,6 +137,35 @@ class RiskOption {
   final int exposureM;
 }
 
+enum RiskCoverage {
+  full,
+  partial,
+  none;
+
+  static RiskCoverage parse(Object? value) => RiskCoverage.values.firstWhere(
+    (coverage) => coverage.name == value,
+    orElse: () => RiskCoverage.partial,
+  );
+}
+
+/// Only [safe] may be called a safe route on screen.
+enum RouteLabel {
+  safe('safe', 'risk.safe'),
+  lowestEstimated('lowest_estimated', 'risk.lowest'),
+  noData('no_data', 'risk.noData');
+
+  const RouteLabel(this.id, this.textKey);
+
+  final String id;
+  final String textKey;
+
+  /// An answer that does not say is never taken as safe.
+  static RouteLabel parse(Object? value) => RouteLabel.values.firstWhere(
+    (label) => label.id == value,
+    orElse: () => RouteLabel.lowestEstimated,
+  );
+}
+
 class RiskComparison {
   const RiskComparison({
     required this.safe,
@@ -144,6 +176,10 @@ class RiskComparison {
     required this.destinationCritical,
     required this.pickupSuggestion,
     required this.warnings,
+    required this.coverage,
+    required this.label,
+    required this.sources,
+    required this.cameras,
   });
 
   factory RiskComparison.fromJson(Map<String, dynamic> map) {
@@ -162,6 +198,10 @@ class RiskComparison {
             )
           : null,
       warnings: [for (final item in _list(map['warnings'])) '$item'],
+      coverage: RiskCoverage.parse(map['coverage']),
+      label: RouteLabel.parse(map['label']),
+      sources: RiskSources.fromJson(map['sources']),
+      cameras: SpeedCameras.fromJson(map['speed_cameras']),
     );
   }
 
@@ -173,6 +213,10 @@ class RiskComparison {
   final bool destinationCritical;
   final GeoPoint? pickupSuggestion;
   final List<String> warnings;
+  final RiskCoverage coverage;
+  final RouteLabel label;
+  final RiskSources sources;
+  final SpeedCameras cameras;
 
   bool get demo =>
       warnings.contains('demo_data') || zones.any((zone) => zone.demo);

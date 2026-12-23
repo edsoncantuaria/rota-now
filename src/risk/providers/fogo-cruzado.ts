@@ -4,14 +4,24 @@
  * Commercial use has to be cleared with the provider before production.
  */
 import type { Env } from '../../env';
+import { RateLimitError } from '../http';
+import { TIMEZONE } from '../score';
 import type { RiskEventInput } from '../types';
+import { CredentialsError, fogoGet } from './fogo-cruzado-auth';
 import type { ProviderContext, RiskDataProvider } from './provider';
 
-export const FOGOCRUZADO_BASE_URL = 'https://api-service.fogocruzado.org.br/api/v2';
-export const DEFAULT_STATE = 'Rio de Janeiro';
+export { FOGOCRUZADO_BASE_URL, forgetToken } from './fogo-cruzado-auth';
+
+export const STATE_NAMES: Record<string, string> = {
+  RJ: 'Rio de Janeiro',
+  PE: 'Pernambuco',
+  BA: 'Bahia',
+  PA: 'Pará',
+};
 const TTL_MS = 4 * 3_600_000;
 const RADIUS_M = 400;
-const MAX_PAGES = 5;
+export const MAX_PAGES = 5;
+const PAGE_SIZE = 100;
 
 interface Occurrence {
   id?: string;
@@ -24,6 +34,17 @@ interface Occurrence {
   contextInfo?: { mainReason?: { name?: string } };
 }
 
+/** The API publishes Brasília time: a date without offset or Z is read as -03:00. */
+export function parseBrasiliaDate(value: string): number {
+  const iso = value.trim().replace(' ', 'T');
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(iso)) return Date.parse(iso);
+  return Date.parse(`${iso.includes('T') ? iso : `${iso}T00:00:00`}-03:00`);
+}
+
+/** AAAA-MM-DD on the Brasília calendar, the one the date filters use. */
+export const brasiliaDay = (at: number): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE }).format(at);
+
 /** Occurrences become events. Victim data is personal and is never stored. */
 export function parseOccurrences(payload: unknown, now: number): RiskEventInput[] {
   const rows = (payload as { data?: Occurrence[] })?.data;
@@ -31,7 +52,7 @@ export function parseOccurrences(payload: unknown, now: number): RiskEventInput[
   return rows.flatMap((row) => {
     const lat = Number(row.latitude);
     const lng = Number(row.longitude);
-    const at = Date.parse(row.date ?? '');
+    const at = parseBrasiliaDate(row.date ?? '');
     if (!row.id || !row.latitude || !row.longitude || !Number.isFinite(lat + lng + at)) return [];
     if (at + TTL_MS <= now) return [];
     return [
@@ -55,81 +76,90 @@ export function parseOccurrences(payload: unknown, now: number): RiskEventInput[
   });
 }
 
-const base = (env: Env): string =>
-  (env.FOGOCRUZADO_BASE_URL || FOGOCRUZADO_BASE_URL).replace(/\/+$/, '');
+const fold = (text: string): string =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .trim()
+    .toUpperCase();
 
-interface Token {
-  key: string;
-  value: string;
-  expiresAt: number;
-}
-let cached: Token | null = null;
-
-export const forgetToken = (): void => {
-  cached = null;
-};
-
-async function login(ctx: ProviderContext): Promise<string> {
-  const key = `${base(ctx.env)}|${ctx.env.FOGO_CRUZADO_EMAIL}`;
-  if (cached?.key === key && cached.expiresAt > ctx.now + 60_000) return cached.value;
-  const response = await ctx.fetch(`${base(ctx.env)}/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      email: ctx.env.FOGO_CRUZADO_EMAIL,
-      password: ctx.env.FOGO_CRUZADO_PASSWORD,
-    }),
+/** State codes to read: the list, else the older single variable (name or code), else all four. */
+export function wantedStates(env: Env): string[] {
+  const raw = env.FOGOCRUZADO_STATES || env.FOGOCRUZADO_STATE || Object.keys(STATE_NAMES).join(',');
+  const codes = raw.split(',').map((item) => {
+    const wanted = fold(item);
+    const byName = Object.entries(STATE_NAMES).find(([, name]) => fold(name) === wanted);
+    return byName?.[0] ?? wanted;
   });
-  if (!response.ok) throw new Error(`Fogo Cruzado login answered ${response.status}`);
-  const { data } = (await response.json()) as {
-    data?: { accessToken?: string; expiresIn?: number };
-  };
-  if (!data?.accessToken) throw new Error('Fogo Cruzado login without token');
-  cached = { key, value: data.accessToken, expiresAt: ctx.now + (data.expiresIn ?? 3600) * 1000 };
-  return data.accessToken;
+  return [...new Set(codes.filter(Boolean))];
 }
 
-async function get(ctx: ProviderContext, path: string): Promise<unknown> {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const token = await login(ctx);
-    const response = await ctx.fetch(`${base(ctx.env)}${path}`, {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    if (response.status === 401) {
-      forgetToken();
-      continue;
-    }
-    if (!response.ok) throw new Error(`Fogo Cruzado answered ${response.status}`);
-    return response.json();
+async function stateIds(ctx: ProviderContext): Promise<Map<string, string>> {
+  const states = (await fogoGet(ctx, '/states')) as { data?: { id: string; name: string }[] };
+  const ids = new Map<string, string>();
+  for (const code of wantedStates(ctx.env)) {
+    const name = fold(STATE_NAMES[code] ?? code);
+    const found = states.data?.find((s) => fold(s.name) === name);
+    if (found) ids.set(code, found.id);
   }
-  throw new Error('Fogo Cruzado rejected the credentials');
+  if (ids.size === 0) throw new Error('Fogo Cruzado does not list any of the configured states');
+  return ids;
 }
 
-const day = (at: number): string => new Date(at).toISOString().slice(0, 10);
+interface StatePage {
+  events: RiskEventInput[];
+  truncated: boolean;
+}
+
+async function stateEvents(ctx: ProviderContext, id: string): Promise<StatePage> {
+  const events: RiskEventInput[] = [];
+  const window =
+    `&initialdate=${brasiliaDay(ctx.now - 86_400_000)}` + `&finaldate=${brasiliaDay(ctx.now)}`;
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const payload = (await fogoGet(
+      ctx,
+      `/occurrences?order=DESC&page=${page}&take=${PAGE_SIZE}&idState=${encodeURIComponent(id)}${window}`,
+    )) as { pageMeta?: { hasNextPage?: boolean } };
+    events.push(...parseOccurrences(payload, ctx.now));
+    if (!payload.pageMeta?.hasNextPage) return { events, truncated: false };
+  }
+  return { events, truncated: true };
+}
+
+/** One state failing keeps the others; a rate limit or a refused account stops the round. */
+async function fetchEvents(ctx: ProviderContext): Promise<RiskEventInput[]> {
+  const events: RiskEventInput[] = [];
+  const done: string[] = [];
+  let truncated = false;
+  let failure: unknown = null;
+  for (const [code, id] of await stateIds(ctx)) {
+    try {
+      const page = await stateEvents(ctx, id);
+      events.push(...page.events);
+      truncated ||= page.truncated;
+      done.push(code);
+    } catch (error) {
+      failure = error;
+      if (error instanceof RateLimitError || error instanceof CredentialsError) break;
+    }
+  }
+  if (failure && done.length === 0) throw failure;
+  ctx.report?.({
+    states: done,
+    truncated,
+    ...(failure instanceof Error ? { error: failure.message } : {}),
+    ...(failure instanceof RateLimitError ? { rateLimitedUntil: failure.retryAt } : {}),
+  });
+  return events;
+}
 
 export const fogoCruzado: RiskDataProvider = {
   id: 'fogocruzado',
-  uf: ['RJ', 'PE', 'BA', 'PA'],
+  uf: Object.keys(STATE_NAMES),
   intervalMs: 10 * 60_000,
   status: (env) =>
     env.FOGO_CRUZADO_EMAIL && env.FOGO_CRUZADO_PASSWORD
       ? { enabled: true }
       : { enabled: false, reason: 'missing_credentials' },
-  async fetchEvents(ctx) {
-    const wanted = ctx.env.FOGOCRUZADO_STATE || DEFAULT_STATE;
-    const states = (await get(ctx, '/states')) as { data?: { id: string; name: string }[] };
-    const state = states.data?.find((s) => s.name === wanted);
-    if (!state) throw new Error(`Fogo Cruzado does not list the state ${wanted}`);
-    const events: RiskEventInput[] = [];
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const payload = (await get(
-        ctx,
-        `/occurrences?order=DESC&page=${page}&take=100&idState=${encodeURIComponent(state.id)}` +
-          `&initialdate=${day(ctx.now - 86_400_000)}&finaldate=${day(ctx.now)}`,
-      )) as { pageMeta?: { hasNextPage?: boolean } };
-      events.push(...parseOccurrences(payload, ctx.now));
-      if (!payload.pageMeta?.hasNextPage) break;
-    }
-    return events;
-  },
+  fetchEvents,
 };

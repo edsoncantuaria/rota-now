@@ -56,7 +56,16 @@ VALHALLA_BASE_URL=
 FOGO_CRUZADO_EMAIL=
 FOGO_CRUZADO_PASSWORD=
 FOGOCRUZADO_BASE_URL=
+# State codes read from Fogo Cruzado (default RJ,PE,BA,PA). FOGOCRUZADO_STATE still works.
+FOGOCRUZADO_STATES=
 FOGOCRUZADO_STATE=
+# Time limit of each call to a risk source, in milliseconds (default 10000).
+RISK_FETCH_TIMEOUT_MS=
+# Web search of recent mentions of an area (server side only). Without a key the card says so.
+OPENROUTER_API_KEY=
+OPENROUTER_BUZZ_MODEL=
+# Daily spending ceiling of that search in US dollars (default 0.80).
+OPENROUTER_DAILY_BUDGET_USD=
 ISP_CSV_URL=
 DATARIO_FAVELAS_URL=
 RISK_SYNC=

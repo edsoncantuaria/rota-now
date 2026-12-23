@@ -1,5 +1,13 @@
 # Changelog
 
+## Honest route risk, live sources, cameras and mentions — 2026-12-23
+
+- Every risk route states its coverage (`full`, `partial`, `none`) and the only title the safer option may carry. Outside the area with data it is never called safe; web and app show the alert, the heuristic notice, the state of the live sources and the last reading.
+- Fogo Cruzado: several states (`FOGOCRUZADO_STATES`, default RJ, PE, BA, PA), Brasília time, session refresh, time limits on every source, HTTP 429 with `Retry-After`, and a warning when the page cap cuts the list.
+- Without a cron, live sources are read on demand (at most every 15 minutes); demonstration events stay alive in the demo (migration `0013_risk_transparency`).
+- Fixed speed cameras from OpenStreetMap (ODbL), downloaded beforehand by `scripts/risk/update-speed-cameras.ts`.
+- "What people are saying about the area": recent web mentions through OpenRouter, only with a cited link, source and date and time; 30 minute cache and daily spending ceiling. It never changes a score or a route.
+
 ## Structured addresses, CEP first — 2026-12-23
 
 - The address starts with the CEP: a ViaCEP lookup fills street, neighbourhood, city and state. A CEP that is not found leaves the fields open for typing.

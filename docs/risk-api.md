@@ -100,6 +100,50 @@ straight-line stand-in.
 | `stop_access_through_risk`              | a stop is only reachable through a critical area      |
 | `traffic_provider_unsupported`          | the configured provider is ignored; hourly model used |
 | `demo_data`                             | demonstration events are part of the result           |
+| `no_risk_coverage`                      | no source covers the route: nothing is known          |
+| `partial_risk_coverage`                 | parts of the route, or kinds of risk, have no data    |
+| `live_data_truncated`                   | a live source hit its page cap                        |
+| `speed_camera_nearby`                   | a mapped fixed speed camera is within 40 m            |
+
+## Coverage, label and sources
+
+The route answer also carries:
+
+- `coverage`: `full` when the ISP-RJ district outlines lie under every stop and at least 98% of
+  both routes; `none` when neither they nor a live source cover it; `partial` otherwise. An area
+  watched only by Fogo Cruzado is `partial`: it reports shootings, not the other statistics.
+- `label`: `safe` only with full coverage, a full routing engine, every live source up to date and
+  reading the area of every stop, and no high or critical area on the route. `no_data` when
+  coverage is `none` and nothing scored. `lowest_estimated` otherwise. Clients must not call a
+  route safe unless the label is `safe`.
+- `sources`: `lastSyncAt` of the live source, `live[]` with `status`
+  (`ok`, `off`, `pending`, `failing`, `stale` after 30 minutes, `rate_limited`) and `truncated`,
+  `liveAreas`, `watchesRoute` (every live source is complete, current and reading this route), and
+  the periods of the bundled public data. The metro areas are rough boxes, an
+  operating parameter.
+- `speed_cameras`: `{items[], collectedAt, attribution}`; `collectedAt: null` means no base.
+
+## Live sources without a cron
+
+Looking at a route or at the sources starts a reading in the background when the last attempt is
+older than 15 minutes; one claim in the database keeps concurrent requests from repeating it. The
+answer does not wait for it.
+
+## Speed cameras
+
+`src/risk/seed/rio-speed-cameras.json` holds the fixed cameras of the city of Rio mapped in
+OpenStreetMap, © OpenStreetMap contributors, ODbL. Rebuild it by hand with
+`npx tsx scripts/risk/update-speed-cameras.ts`; the application never calls Overpass. The map is
+community made and may be incomplete.
+
+## `GET /api/risk/buzz?lat=&lng=&label=`
+
+Dispatcher session, 10 requests per minute. Searches the web through OpenRouter for reports of the
+last 72 hours about the neighbourhood or city named in `label` (never the street or number), or a
+cell of about 2 km. An item is kept only with a link the search itself cited, a source name and a
+publication date and time. Answers are cached for 30 minutes per area, spending stops at
+`OPENROUTER_DAILY_BUDGET_USD` per Brasília day (default 0.80, estimated at 0.03 per search until
+the real cost is known), and nothing here changes a score or a route.
 
 ### `GET /api/courier/risk/zones?bbox=minLng,minLat,maxLng,maxLat`
 
@@ -139,16 +183,19 @@ reports the same thing nearby or a dispatcher confirms it.
 
 ## Configuration
 
-| Variable                                                                                   | Effect                                                                   |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `GRAPHHOPPER_URL`, `GRAPHHOPPER_PROFILE`, `GRAPHHOPPER_API_KEY`                            | first engine choice; applies the whole cost scale                        |
-| `VALHALLA_BASE_URL`                                                                        | second choice; excludes blocked areas only                               |
-| `OSRM_BASE_URL`                                                                            | light mode, ranking street alternatives                                  |
-| `FOGO_CRUZADO_EMAIL`, `FOGO_CRUZADO_PASSWORD`, `FOGOCRUZADO_BASE_URL`, `FOGOCRUZADO_STATE` | enable the Fogo Cruzado events                                           |
-| `ISP_CSV_URL`, `DATARIO_FAVELAS_URL`                                                       | override the public data addresses                                       |
-| `RISK_SYNC`, `RISK_BASELINE`                                                               | `off` disables the scheduled sync or the bundled snapshot                |
-| `RISK_STRUCTURAL_FAVELA`                                                                   | structural weight of favela limits (default 0.6, an operating parameter) |
-| `TRAFFIC_PROVIDER`, `TRAFFIC_API_KEY`                                                      | reserved; no provider adapter ships, the hourly model is used            |
+| Variable                                                                     | Effect                                                                   |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `GRAPHHOPPER_URL`, `GRAPHHOPPER_PROFILE`, `GRAPHHOPPER_API_KEY`              | first engine choice; applies the whole cost scale                        |
+| `VALHALLA_BASE_URL`                                                          | second choice; excludes blocked areas only                               |
+| `OSRM_BASE_URL`                                                              | light mode, ranking street alternatives                                  |
+| `FOGO_CRUZADO_EMAIL`, `FOGO_CRUZADO_PASSWORD`, `FOGOCRUZADO_BASE_URL`        | enable the Fogo Cruzado events                                           |
+| `FOGOCRUZADO_STATES`                                                         | states read (default `RJ,PE,BA,PA`); `FOGOCRUZADO_STATE` still works     |
+| `RISK_FETCH_TIMEOUT_MS`                                                      | time limit of each call to a source (default 10000)                      |
+| `OPENROUTER_API_KEY`, `OPENROUTER_BUZZ_MODEL`, `OPENROUTER_DAILY_BUDGET_USD` | web mentions of an area; off without a key                               |
+| `ISP_CSV_URL`, `DATARIO_FAVELAS_URL`                                         | override the public data addresses                                       |
+| `RISK_SYNC`, `RISK_BASELINE`                                                 | `off` disables the scheduled sync or the bundled snapshot                |
+| `RISK_STRUCTURAL_FAVELA`                                                     | structural weight of favela limits (default 0.6, an operating parameter) |
+| `TRAFFIC_PROVIDER`, `TRAFFIC_API_KEY`                                        | reserved; no provider adapter ships, the hourly model is used            |
 
 ## Data sources
 

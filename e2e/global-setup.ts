@@ -2,13 +2,16 @@
 import { createServer } from 'node:http';
 import {
   ADMIN_PORT,
+  FOGO_PORT,
   GEOCODE_PORT,
   MP_PORT,
+  OPENROUTER_PORT,
   OSRM_PORT,
   SMTP_PORT,
   TILE_PORT,
 } from '../playwright.config';
 import { createOsrmDouble } from '../test/helpers/osrm-double';
+import { createFogoDouble, createOpenRouterDouble } from '../test/helpers/risk-doubles';
 import { createSmtpDouble } from '../test/helpers/smtp-double';
 import { CEPS, PLACES } from './places';
 import { startMercadoPagoDouble } from './mp-double';
@@ -21,6 +24,8 @@ const TILE_PNG = Buffer.from(
 const smtp = createSmtpDouble('normal');
 const osrm = createOsrmDouble();
 const mp = startMercadoPagoDouble();
+const fogo = createFogoDouble();
+const openRouter = createOpenRouterDouble();
 let tileCount = 0;
 
 /** Address search in the Nominatim dialect: matches by name, “nada” answers empty. */
@@ -101,6 +106,8 @@ export const servers: { close(done: () => void): unknown }[] = [
   tiles,
   admin,
   mp.server,
+  fogo.server,
+  openRouter.server,
 ];
 
 const listen = (
@@ -116,5 +123,7 @@ export default async function globalSetup(): Promise<void> {
     listen(tiles, TILE_PORT),
     listen(admin, ADMIN_PORT),
     listen(mp.server, MP_PORT),
+    listen(fogo.server, FOGO_PORT),
+    listen(openRouter.server, OPENROUTER_PORT),
   ]);
 }

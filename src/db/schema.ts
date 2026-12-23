@@ -585,6 +585,21 @@ export const riskSyncState = sqliteTable('risk_sync_state', {
   lastOkAt: integer('last_ok_at'),
   items: integer('items').notNull().default(0),
   error: text('error').notNull().default(''),
+  /** JSON report of the last run: states read, page cap, rate limit. */
+  meta: text('meta').notNull().default('{}'),
+});
+
+/** Recent mentions found on the web, per area, so the paid search is not repeated. */
+export const riskBuzzCache = sqliteTable('risk_buzz_cache', {
+  key: text('key').primaryKey(),
+  payload: text('payload').notNull(),
+  checkedAt: integer('checked_at').notNull(),
+});
+
+/** Money spent on the paid search per Brasília day, in millionths of a dollar. */
+export const riskBuzzSpend = sqliteTable('risk_buzz_spend', {
+  day: text('day').primaryKey(),
+  microUsd: integer('micro_usd').notNull().default(0),
 });
 
 /** Branding of the shipping labels. Graphics are validated `^GFA` fields (src/domain/gfa.ts). */

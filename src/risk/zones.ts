@@ -6,6 +6,7 @@ import { newId } from '../lib/crypto';
 import { levelScores, type ImportedShape, type ManualLevel } from './providers/manual-draw';
 import { bboxOfGeometry, type BBox } from './geo';
 import { ensureBaseline } from './baseline';
+import { keepDemoEventsLive } from './demo-events';
 import { evaluateZones } from './evaluate';
 import { recentDetourPoints } from './detours';
 import { toZone, zoneStatement, runBatched, activeEvents, zonesIn } from './store';
@@ -119,6 +120,7 @@ export async function removeManualZone(db: AppDb, businessId: string, id: string
 /** Every zone and live event of an area, scored for this hour: what the map layer draws. */
 export async function scoredArea(db: AppDb, env: Env, businessId: string, box: BBox, now: number) {
   await ensureBaseline(db, env, now);
+  await keepDemoEventsLive(db, env, now);
   const [zones, events, detours] = await Promise.all([
     zonesIn(db, businessId, box, now),
     activeEvents(db, businessId, now),

@@ -2,7 +2,7 @@ import { PencilLine, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
-import { formatClock } from '../lib/format';
+import { formatClock, formatDateTime } from '../lib/format';
 import type { LatLng } from '../lib/types';
 import { Button, Field, IconButton, Input, Segmented } from '../ui/base';
 import { Drawer, Section, useFeedback } from '../ui/overlay';
@@ -42,7 +42,7 @@ export function RiskPanel({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { t, errorText } = useI18n();
+  const { t, locale, errorText } = useI18n();
   const { toast, confirm } = useFeedback();
   const [zones, setZones] = useState<ManualZone[]>([]);
   const [events, setEvents] = useState<RiskEvent[]>([]);
@@ -240,6 +240,11 @@ export function RiskPanel({
                 <span>
                   {sourceText(p.id, t)}{' '}
                   <span className="text-soft">· {[p.uf].flat().join(', ')}</span>
+                  {p.enabled && p.lastSyncAt && (
+                    <span className="block text-xs text-soft">
+                      {t('risk.live.lastSync', { time: formatDateTime(p.lastSyncAt, locale) })}
+                    </span>
+                  )}
                 </span>
                 <span className="text-soft">
                   {p.error

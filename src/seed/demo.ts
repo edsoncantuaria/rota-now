@@ -1,6 +1,7 @@
 import { eventStatement } from '../risk/store';
 import { eq } from 'drizzle-orm';
 import { ensureBaseline, type BaselineEnv } from '../risk/baseline';
+import { DEMO_EVENT_TTL_MS } from '../risk/demo-events';
 import { deleteBusinessData } from '../services/account';
 import { DEMO_EMAIL } from '../demo';
 import { bearingDeg, planRoute, routeLengthM, type LatLng } from '../domain/geo';
@@ -477,7 +478,7 @@ async function insertDemoRisk(ctx: Ctx): Promise<void> {
         lng: event.lng,
         radiusM: event.category === 'barricade' ? 120 : 200,
         occurredAt: now,
-        expiresAt: now + 6 * 60 * MINUTE,
+        expiresAt: now + DEMO_EVENT_TTL_MS,
         confirmed: true,
         payload: { demonstration: true },
       },

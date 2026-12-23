@@ -6,14 +6,29 @@ import { formatClock, formatDistance } from '../lib/format';
 import type { LatLng, Vehicle } from '../lib/types';
 import { Button, CopyButton, cx } from '../ui/base';
 import { useFeedback } from '../ui/overlay';
-import { FAST_COLOR, SAFE_COLOR, sourceText, zoneName } from './bands';
-import type { RiskRoute, RiskZone, RouteOption } from './types';
+import { FAST_COLOR, SAFE_COLOR } from './bands';
+import { BuzzCard } from './BuzzCard';
+import { CameraNotice, RouteAlert, SourceStatus } from './RouteNotices';
+import type { RiskRoute, RouteLabel, RouteOption } from './types';
+import { ZoneList } from './ZoneList';
 
 export interface CompareStop extends LatLng {
   label?: string | undefined;
 }
 
 const MAX_STOPS = 25;
+const SAFE_LABELS = {
+  safe: 'risk.safe',
+  lowest_estimated: 'risk.lowest',
+  no_data: 'risk.noData',
+} as const satisfies Record<RouteLabel, string>;
+/** Said by the alert and the camera block, not repeated in the warning list. */
+const SHOWN_ELSEWHERE = [
+  'no_risk_coverage',
+  'partial_risk_coverage',
+  'live_data_truncated',
+  'speed_camera_nearby',
+];
 const minutes = (seconds: number) => Math.round(seconds / 60);
 
 /** Fastest route against the safest one for the same stops, with the evidence behind it. */
@@ -80,6 +95,12 @@ export function RouteCompare({
   };
 
   const km = (m: number) => formatDistance(m, locale);
+  // The alert already explains a limited engine.
+  const hidden = result?.label === 'safe' ? [] : ['engine_alternatives_only'];
+  const warnings =
+    result?.warnings.filter((code) => ![...SHOWN_ELSEWHERE, ...hidden].includes(code)) ?? [];
+  const destination = stops.at(-1);
+  const sameRoute = result?.delta.distance_m === 0 && result.delta.duration_s === 0;
 
   return (
     <div className="flex flex-col gap-2.5" data-testid="route-compare">
@@ -101,6 +122,7 @@ export function RouteCompare({
       )}
       {result && (
         <>
+          <RouteAlert result={result} />
           {result.destino_em_zona_critica && (
             <div
               role="alert"
@@ -138,7 +160,7 @@ export function RouteCompare({
                 <th className="w-[40%] py-1.5 font-normal text-soft" scope="col">
                   <span className="sr-only">{t('risk.measure')}</span>
                 </th>
-                <Head color={SAFE_COLOR} label={t('risk.safe')} />
+                <Head color={SAFE_COLOR} label={t(SAFE_LABELS[result.label])} />
                 <Head color={FAST_COLOR} label={t('risk.fast')} />
               </tr>
             </thead>
@@ -170,6 +192,7 @@ export function RouteCompare({
               />
             </tbody>
           </table>
+          {sameRoute && <p className="text-xs text-soft">{t('risk.same')}</p>}
           <ZoneList
             title={t('risk.avoided')}
             zones={result.zones.filter(
@@ -181,13 +204,18 @@ export function RouteCompare({
             title={t('risk.stillCrossed')}
             zones={result.zones.filter((z) => z.crossed_by?.includes('safe'))}
           />
-          {result.warnings.length > 0 && (
+          {warnings.length > 0 && (
             <ul className="rounded-[3px] border border-warn p-2 text-xs text-warn-ink">
-              {result.warnings.map((code) => (
+              {warnings.map((code) => (
                 <li key={code}>{warningText(code, t)}</li>
               ))}
             </ul>
           )}
+          <CameraNotice result={result} />
+          <SourceStatus result={result} />
+          <p className="text-xs font-semibold" data-testid="route-heuristic">
+            {t('risk.heuristic')}
+          </p>
           <p className="text-xs text-soft">
             {t('risk.trafficEstimate')} · {t('risk.engine', { engine: result.engine })}
             {result.degraded && ` · ${t('risk.degraded')}`}
@@ -198,6 +226,13 @@ export function RouteCompare({
             </span>
             <CopyButton value={result.audit_key} label={t('common.copy')} />
           </div>
+          {destination && (
+            <BuzzCard
+              lat={destination.lat}
+              lng={destination.lng}
+              label={destination.label?.slice(0, 200) ?? ''}
+            />
+          )}
         </>
       )}
     </div>
@@ -244,29 +279,5 @@ function Row({
         </td>
       ))}
     </tr>
-  );
-}
-
-function ZoneList({ title, zones, empty }: { title: string; zones: RiskZone[]; empty?: string }) {
-  const { t } = useI18n();
-  if (zones.length === 0 && !empty) return null;
-  return (
-    <div className="text-xs">
-      <p className="eyebrow">{title}</p>
-      {zones.length === 0 && <p className="text-soft">{empty}</p>}
-      <ul>
-        {zones.slice(0, 6).map((zone) => (
-          <li key={zone.id} className="flex justify-between gap-2">
-            <span className="min-w-0 truncate">
-              {zoneName(zone, t)}
-              <span className="text-soft"> · {sourceText(zone.source, t)}</span>
-              {zone.demo && <span className="text-warn-ink"> · {t('risk.demo')}</span>}
-            </span>
-            <span className="num shrink-0">{zone.score.toFixed(2)}</span>
-          </li>
-        ))}
-      </ul>
-      {zones.length > 6 && <p className="text-soft">{t('risk.more', { n: zones.length - 6 })}</p>}
-    </div>
   );
 }

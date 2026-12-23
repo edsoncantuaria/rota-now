@@ -1260,7 +1260,7 @@ paths:
       responses:
         '200':
           {
-            description: '{audit_key, engine, degraded, safe, fast, delta, traffic, zones, destino_em_zona_critica, requires_approval, safe_pickup_suggestion, stops_in_critical, warnings}; see docs/risk-api.md',
+            description: '{audit_key, engine, degraded, safe, fast, delta, traffic, zones, destino_em_zona_critica, requires_approval, safe_pickup_suggestion, stops_in_critical, coverage (full|partial|none), label (safe|lowest_estimated|no_data), sources, speed_cameras, warnings}; see docs/risk-api.md',
           }
         '400': { $ref: '#/components/responses/Invalid' }
         '429': { description: 'too_many_attempts' }
@@ -1347,6 +1347,21 @@ paths:
       summary: Data sources, routing engines and the baseline snapshot
       responses:
         '200': { description: '{providers, engines, baseline}' }
+  /api/risk/buzz:
+    get:
+      tags: [risk]
+      summary: Recent web mentions of an area (unverified); 10 requests per minute
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number } }
+        - { name: lng, in: query, required: true, schema: { type: number } }
+        - { name: label, in: query, required: false, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          {
+            description: '{enabled: false, reason: missing_api_key} or {enabled: true, status: ok|budget_exhausted|unavailable, place, checkedAt, items: [{summary, category, url, source, publishedAt}]}',
+          }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '429': { description: 'too_many_attempts' }
   /api/risk/audit/{key}:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string } }
@@ -1434,7 +1449,7 @@ paths:
       responses:
         '200':
           {
-            description: '{audit_key, engine, degraded, safe, fast, delta, traffic, zones, destino_em_zona_critica, requires_approval, safe_pickup_suggestion, stops_in_critical, warnings}; see docs/risk-api.md',
+            description: '{audit_key, engine, degraded, safe, fast, delta, traffic, zones, destino_em_zona_critica, requires_approval, safe_pickup_suggestion, stops_in_critical, coverage, label, sources, speed_cameras, warnings}; see docs/risk-api.md',
           }
         '400': { $ref: '#/components/responses/Invalid' }
         '429': { description: 'too_many_attempts' }

@@ -10,10 +10,20 @@ import '../state/courier_controller.dart';
 import '../state/risk_compare.dart';
 import '../widgets/app_map.dart';
 import '../widgets/common.dart';
+import '../widgets/risk_notices.dart';
 
 const _maxStops = 25;
 
-/// Safe route and fastest route side by side on the map, with the risk areas of both.
+/// Said by the alert and the footnotes, not repeated as warning cards.
+const _shownElsewhere = {
+  'demo_data',
+  'no_risk_coverage',
+  'partial_risk_coverage',
+  'live_data_truncated',
+  'speed_camera_nearby',
+};
+
+/// Lower-risk route and fastest route side by side on the map, with the risk areas of both.
 class RiskRoutesScreen extends StatefulWidget {
   const RiskRoutesScreen({super.key});
 
@@ -187,7 +197,10 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
       for (final warning in result.warnings)
         if (warning.startsWith('engine_failed_'))
           'risk.warning.engine'
-        else if (warning != 'demo_data')
+        else if (!_shownElsewhere.contains(warning) &&
+            // The alert already explains a limited engine.
+            !(warning == 'engine_alternatives_only' &&
+                result.label != RouteLabel.safe))
           'risk.warning.$warning',
     };
     return [
@@ -227,12 +240,27 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
         ),
         gap,
       ],
+      if (result.label != RouteLabel.safe) ...[RouteAlert(result), gap],
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: _option(context, result.safe, fast: false)),
+          Expanded(
+            child: _option(
+              context,
+              result.safe,
+              fast: false,
+              title: result.label.textKey,
+            ),
+          ),
           const SizedBox(width: 8),
-          Expanded(child: _option(context, result.fast, fast: true)),
+          Expanded(
+            child: _option(
+              context,
+              result.fast,
+              fast: true,
+              title: 'risk.fast',
+            ),
+          ),
         ],
       ),
       const SizedBox(height: 6),
@@ -259,10 +287,11 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
         [
           t('risk.estimate'),
           if (result.trafficSource == 'hourly_model') t('risk.traffic'),
-          t('risk.disclaimer'),
         ].join('. ').replaceAll('..', '.'),
         style: AppText.bodyStyle(context, size: 11.5, color: palette.soft),
       ),
+      gap,
+      RiskFootnotes(result),
       const SizedBox(height: 10),
       OutlinedButton.icon(
         key: const Key('riskRecompute'),
@@ -284,6 +313,7 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
     BuildContext context,
     RiskOption option, {
     required bool fast,
+    required String title,
   }) {
     final t = AppStrings.of(context);
     final palette = context.palette;
@@ -309,7 +339,7 @@ class _RiskRoutesScreenState extends State<RiskRoutesScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Eyebrow(t(fast ? 'risk.fast' : 'risk.safe')),
+              Eyebrow(t(title)),
               const SizedBox(height: 4),
               Text(
                 formatDuration(option.durationS),
