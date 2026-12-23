@@ -8,12 +8,12 @@ import type { SpeedCamera } from '../../src/risk/speed-cameras';
 
 const DEFAULT_URL = 'https://overpass-api.de/api/interpreter';
 const OUTPUT = 'src/risk/seed/rio-speed-cameras.json';
-/** South, west, north, east of the city of Rio de Janeiro. */
-const BBOX = '-23.10,-43.80,-22.74,-43.09';
 const ATTEMPTS = 4;
+/** The whole state of Rio de Janeiro, by its ISO 3166-2 area. */
 const QUERY = `[out:json][timeout:90];
-(node["highway"="speed_camera"](${BBOX});
- relation["type"="enforcement"]["enforcement"="maxspeed"](${BBOX}););
+area["ISO3166-2"="BR-RJ"]->.rj;
+(node["highway"="speed_camera"](area.rj);
+ relation["type"="enforcement"]["enforcement"="maxspeed"](area.rj););
 out body; node(r:"device"); out body;`;
 
 interface Element {

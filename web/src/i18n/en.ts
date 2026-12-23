@@ -482,6 +482,8 @@ export const en = {
   'risk.unconfirmed': 'Not confirmed',
   'risk.until': 'until {time}',
   'risk.confirmEvent': 'Confirm event',
+  'risk.sourceReach':
+    'In Rio de Janeiro state, live reading covers the metro area only; the rest of the state has the ISP-RJ historical base alone.',
   'risk.sources': 'Data sources',
   'risk.enabled': 'On',
   'risk.disabled': 'Not configured',
@@ -565,6 +567,9 @@ export const en = {
   'risk.alert.lowest': 'Lower risk by estimate only',
   'risk.alert.degraded': 'Limited routing engine: only street alternatives were compared.',
   'risk.alert.live': 'No complete, current reading of live shootings for this route.',
+  'risk.alert.historyOnly':
+    'A stop is outside the metro area read live: only the ISP-RJ historical base covers it.',
+  'risk.live.areas': 'metro area ({areas})',
   'risk.live.ok': 'up to date',
   'risk.live.off': 'off',
   'risk.live.noCredentials': 'off (no credentials)',
@@ -857,6 +862,7 @@ export const en = {
   'solo.paused': 'Sharing paused: the position shown is not live.',
   'solo.stale': 'Out of signal: the map shows the last position received.',
   'solo.inactive': 'Access: {state}. This driver is not operating.',
+  'location.state': 'Whole state',
   'location.fit': 'Fit view',
   'change.title': 'Route changes',
   'change.status.pending': 'Waiting for the driver',

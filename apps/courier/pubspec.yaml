@@ -39,6 +39,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/geo/rj-state.json
   fonts:
     - family: PlusJakartaSans
       fonts:

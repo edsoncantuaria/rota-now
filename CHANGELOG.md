@@ -1,5 +1,15 @@
 # Changelog
 
+## The whole state of Rio de Janeiro — 2026-12-23
+
+- Maps (web and courier app) open on the whole state, with its outline; "Fit" narrows the board to the operation.
+- ISP-RJ baseline for all 137 police districts and 92 municipalities (it covered 36 districts of the capital), each with its municipality; favela limits of the whole capital. Databases with the older cut reload it.
+- Fixed statistics of districts that serve several municipalities: the quoted municipality list shifted their columns.
+- Speed cameras of the whole state.
+- The zone layer works on a state-wide view.
+- The live area of Rio is the outline of the metro municipalities Fogo Cruzado reports on; routes elsewhere in the state say they have historical statistics only.
+- Fogo Cruzado: times marked `Z` are read as Brasília time, and the client identifies itself.
+
 ## Honest route risk, live sources, cameras and mentions — 2026-12-23
 
 - Every risk route states its coverage (`full`, `partial`, `none`) and the only title the safer option may carry. Outside the area with data it is never called safe; web and app show the alert, the heuristic notice, the state of the live sources and the last reading.

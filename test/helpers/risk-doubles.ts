@@ -6,12 +6,17 @@ const reply = (response: import('node:http').ServerResponse, data: unknown) => {
   response.end(JSON.stringify(data));
 };
 
+/** A moment the way the API writes it: Brasília wall time with a `Z` it does not mean. */
+export const brasiliaStamp = (at: number): string => new Date(at - 3 * 3_600_000).toISOString();
+
 /** One state (RJ) with one occurrence at the given point, one hour old. */
 export function createFogoDouble(at = { lat: -22.9035, lng: -43.56 }) {
   const paths: string[] = [];
+  const agents: string[] = [];
   const server: Server = createServer((request, response) => {
     const path = request.url ?? '';
     paths.push(path);
+    agents.push(request.headers['user-agent'] ?? '');
     if (path === '/auth/login') return reply(response, { data: { accessToken: 'double-token' } });
     if (path === '/states')
       return reply(response, { data: [{ id: 'rj', name: 'Rio de Janeiro' }] });
@@ -22,13 +27,13 @@ export function createFogoDouble(at = { lat: -22.9035, lng: -43.56 }) {
           id: 'occurrence-test',
           latitude: String(at.lat),
           longitude: String(at.lng),
-          date: new Date(Date.now() - 3_600_000).toISOString(),
+          date: brasiliaStamp(Date.now() - 3_600_000),
           victims: [],
         },
       ],
     });
   });
-  return { server, paths };
+  return { server, paths, agents };
 }
 
 /**

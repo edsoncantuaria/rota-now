@@ -484,6 +484,8 @@ export const es: Dictionary = {
   'risk.unconfirmed': 'Sin confirmar',
   'risk.until': 'hasta las {time}',
   'risk.confirmEvent': 'Confirmar evento',
+  'risk.sourceReach':
+    'En el estado de Río, la lectura en vivo cubre solo el área metropolitana; el interior tiene únicamente la base histórica del ISP-RJ.',
   'risk.sources': 'Fuentes de datos',
   'risk.enabled': 'Activa',
   'risk.disabled': 'No configurada',
@@ -568,6 +570,9 @@ export const es: Dictionary = {
   'risk.alert.lowest': 'Menor riesgo solo por estimación',
   'risk.alert.degraded': 'Motor de rutas limitado: solo se compararon alternativas de calles.',
   'risk.alert.live': 'Sin una lectura completa y actual de tiroteos en vivo para este trayecto.',
+  'risk.alert.historyOnly':
+    'Hay una parada fuera del área metropolitana leída en vivo: allí solo hay la base histórica del ISP-RJ.',
+  'risk.live.areas': 'área metropolitana ({areas})',
   'risk.live.ok': 'actualizado',
   'risk.live.off': 'desactivado',
   'risk.live.noCredentials': 'desactivado (sin credencial)',
@@ -862,6 +867,7 @@ export const es: Dictionary = {
   'solo.paused': 'Ubicación en pausa: la posición no es en vivo.',
   'solo.stale': 'Sin señal: el mapa muestra la última posición recibida.',
   'solo.inactive': 'Acceso: {state}. Este conductor no está operando.',
+  'location.state': 'Ver el estado',
   'location.fit': 'Encuadrar',
   'change.title': 'Cambios de ruta',
   'change.status.pending': 'Esperando al conductor',

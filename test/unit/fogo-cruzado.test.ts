@@ -100,6 +100,23 @@ describe('Fogo Cruzado session', () => {
   });
 });
 
+describe('Fogo Cruzado client identity', () => {
+  it('names itself on login, refresh and every read', async () => {
+    const api = fakeApi();
+    await run(api.fetcher).events;
+    await run(api.fetcher, {}, NOW + 2 * HOUR).events;
+    const sent = vi.mocked(api.fetcher).mock.calls.map(([url, init]) => ({
+      path: new URL(String(url)).pathname,
+      agent: new Headers(init?.headers).get('user-agent'),
+    }));
+    for (const path of ['/auth/login', '/auth/refresh', '/states', '/occurrences'])
+      expect(sent.some((call) => call.path.endsWith(path))).toBe(true);
+    expect(new Set(sent.map((call) => call.agent))).toEqual(
+      new Set(['RotaNow/1.0 (+https://rotanow.edsondev.com.br)']),
+    );
+  });
+});
+
 describe('Fogo Cruzado reading', () => {
   it('reads RJ, PE, BA and PA by default and honours both settings', async () => {
     const api = fakeApi();
@@ -146,11 +163,12 @@ describe('Fogo Cruzado reading', () => {
 });
 
 describe('time and limits', () => {
-  it('reads dates without offset as Brasília time and keeps explicit ones', () => {
+  it('reads Z and missing offset as Brasília time and keeps numeric offsets', () => {
     const expected = Date.parse('2026-12-23T14:00:00Z');
     expect(parseBrasiliaDate('2026-12-23T11:00:00')).toBe(expected);
     expect(parseBrasiliaDate('2026-12-23 11:00:00')).toBe(expected);
-    expect(parseBrasiliaDate('2026-12-23T14:00:00.000Z')).toBe(expected);
+    expect(parseBrasiliaDate('2026-12-23T11:00:00.000Z')).toBe(expected);
+    expect(parseBrasiliaDate('2026-12-23T14:00:00+00:00')).toBe(expected);
     expect(parseBrasiliaDate('2026-12-23T11:00:00-03:00')).toBe(expected);
     expect(parseOccurrences({ data: [occurrence('a')] }, NOW)[0]!.occurredAt).toBe(expected);
   });

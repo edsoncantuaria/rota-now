@@ -35,6 +35,7 @@ class RiskSources {
     required this.live,
     required this.watchedAreas,
     required this.watchesRoute,
+    required this.historyOnlyStops,
     required this.lastSyncAt,
     required this.baseline,
   });
@@ -46,6 +47,7 @@ class RiskSources {
       live: [for (final item in _list(map['live'])) LiveSource.fromJson(item)],
       watchedAreas: [for (final area in _list(map['liveAreas'])) '$area'],
       watchesRoute: map['watchesRoute'] == true,
+      historyOnlyStops: map['historyOnlyStops'] == true,
       lastSyncAt: map['lastSyncAt'] is num
           ? (map['lastSyncAt'] as num).toInt()
           : null,
@@ -62,6 +64,9 @@ class RiskSources {
   final List<LiveSource> live;
   final List<String> watchedAreas;
   final bool watchesRoute;
+
+  /// Some stop has public statistics only: no live source reads the place where it is.
+  final bool historyOnlyStops;
   final int? lastSyncAt;
   final ({String from, String to, String limitsYear})? baseline;
 }

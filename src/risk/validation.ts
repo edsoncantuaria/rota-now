@@ -1,4 +1,5 @@
 import { VEHICLES } from '../domain/orders';
+import { MAX_BBOX_SPAN_DEG } from '../domain/region';
 import { z } from 'zod';
 import { DETOUR_CATEGORIES, isReasonOf, type DetourCategory } from './categories';
 import { MANUAL_LEVELS } from './providers/manual-draw';
@@ -54,12 +55,12 @@ export const detourInput = z
     path: ['note'],
   });
 
-/** `bbox=minLng,minLat,maxLng,maxLat`, at most about two degrees on a side. */
+/** `bbox=minLng,minLat,maxLng,maxLat`, at most `MAX_BBOX_SPAN_DEG` on a side. */
 export function parseBBox(raw: string | undefined) {
   const [minLng, minLat, maxLng, maxLat] = (raw ?? '').split(',').map(Number);
   const values = [minLng, minLat, maxLng, maxLat];
   if (!raw || values.some((v) => v === undefined || !Number.isFinite(v))) return null;
-  if (maxLng! <= minLng! || maxLat! <= minLat! || maxLng! - minLng! > 2 || maxLat! - minLat! > 2)
-    return null;
+  if (maxLng! <= minLng! || maxLat! <= minLat!) return null;
+  if (Math.max(maxLng! - minLng!, maxLat! - minLat!) > MAX_BBOX_SPAN_DEG) return null;
   return { minLng: minLng!, minLat: minLat!, maxLng: maxLng!, maxLat: maxLat! };
 }

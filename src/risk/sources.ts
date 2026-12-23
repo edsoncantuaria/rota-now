@@ -3,29 +3,48 @@ import type { AppDb } from '../db/client';
 import { riskSyncState } from '../db/schema';
 import type { Env } from '../env';
 import { baseline } from './baseline';
-import { bboxIntersects, type BBox } from './geo';
+import { bboxIntersects, bboxOfGeometry, pathDistanceM, pointInGeometry, type BBox } from './geo';
 import { PROVIDERS } from './providers/registry';
 import type { SyncReport } from './providers/provider';
-import type { LngLat } from './types';
+import metro from './seed/rj-metro.json';
+import type { LngLat, MultiPolygon } from './types';
 
 /** Older than this and a live source is reported as out of date. */
 export const STALE_AFTER_MS = 30 * 60_000;
 /** Older than this and it no longer counts as covering anything. */
 const COVERS_FOR_MS = 60 * 60_000;
 
+export interface LiveArea extends BBox {
+  /** Real outline, when the box alone would claim places the source does not read. */
+  geometry?: MultiPolygon;
+}
+
+/** A stop on the waterfront must not fall out of a simplified outline. */
+const EDGE_TOLERANCE_M = 500;
+
+const rjMetro = metro as unknown as MultiPolygon;
+
 /**
- * Extent of the metro areas Fogo Cruzado reports on. An operating parameter: a rough box around
- * each region, not an official limit.
+ * Extent of the metro areas Fogo Cruzado reports on. Rio de Janeiro is the outline of its 21
+ * municipalities (IBGE); the other states are a rough box, an operating parameter.
  */
-export const METRO_AREAS: Record<string, BBox> = {
-  RJ: { minLng: -44.05, minLat: -23.1, maxLng: -42.6, maxLat: -22.4 },
+export const METRO_AREAS: Record<string, LiveArea> = {
+  RJ: { ...bboxOfGeometry(rjMetro), geometry: rjMetro },
   PE: { minLng: -35.2, minLat: -8.6, maxLng: -34.8, maxLat: -7.7 },
   BA: { minLng: -38.7, minLat: -13.1, maxLng: -38.0, maxLat: -12.5 },
   PA: { minLng: -48.65, minLat: -1.55, maxLng: -47.9, maxLat: -1.0 },
 };
 
-export const inArea = ([lng, lat]: LngLat, box: BBox): boolean =>
-  bboxIntersects({ minLng: lng, minLat: lat, maxLng: lng, maxLat: lat }, box);
+export function inArea(point: LngLat, area: LiveArea): boolean {
+  const [lng, lat] = point;
+  if (!bboxIntersects({ minLng: lng, minLat: lat, maxLng: lng, maxLat: lat }, area)) return false;
+  const { geometry } = area;
+  return (
+    !geometry ||
+    pointInGeometry(point, geometry) ||
+    geometry.some((polygon) => pathDistanceM(point, polygon[0]!) <= EDGE_TOLERANCE_M)
+  );
+}
 
 export function parseReport(meta: string | null | undefined): SyncReport {
   try {
@@ -59,14 +78,14 @@ function stateOf(env: Env, row: SyncRow | undefined, now: number): LiveState {
 export interface LiveReading {
   sources: LiveSource[];
   /** Metro areas a live source read recently. */
-  covered: BBox[];
+  covered: LiveArea[];
 }
 
 export async function liveReading(db: AppDb, env: Env, now: number): Promise<LiveReading> {
   const rows = new Map(
     (await db.select().from(riskSyncState).all()).map((row) => [row.provider, row]),
   );
-  const covered: BBox[] = [];
+  const covered: LiveArea[] = [];
   const sources = PROVIDERS.filter((p) => p.fetchEvents).map((provider): LiveSource => {
     const { enabled, reason } = provider.status(env);
     const row = rows.get(provider.id);

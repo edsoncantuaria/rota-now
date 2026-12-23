@@ -44,6 +44,8 @@ export interface RouteSources {
   lastSyncAt: number | null;
   live: LiveSource[];
   liveAreas: string[];
+  /** Some stop has public statistics only: no live source reads the place where it is. */
+  historyOnlyStops: boolean;
   watchesRoute: boolean;
   baseline: { periodFrom: string; periodTo: string; limitsYear: string | null } | null;
 }

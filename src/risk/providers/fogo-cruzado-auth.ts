@@ -8,6 +8,8 @@ import type { ProviderContext } from './provider';
 
 export const FOGOCRUZADO_BASE_URL = 'https://api-service.fogocruzado.org.br/api/v2';
 const SOURCE = 'Fogo Cruzado';
+/** With the runtime's default agent the API answers 200 with an empty object. */
+export const USER_AGENT = 'RotaNow/1.0 (+https://rotanow.edsondev.com.br)';
 const EXPIRY_MARGIN_MS = 60_000;
 
 export const baseUrl = (env: Env): string =>
@@ -45,7 +47,7 @@ async function readToken(ctx: ProviderContext, response: Response): Promise<stri
 async function login(ctx: ProviderContext): Promise<string> {
   const response = await timedFetch(ctx, SOURCE, `${baseUrl(ctx.env)}/auth/login`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'user-agent': USER_AGENT },
     body: JSON.stringify({
       email: ctx.env.FOGO_CRUZADO_EMAIL,
       password: ctx.env.FOGO_CRUZADO_PASSWORD,
@@ -60,7 +62,7 @@ async function refresh(ctx: ProviderContext, current: string): Promise<string | 
   try {
     const response = await timedFetch(ctx, SOURCE, `${baseUrl(ctx.env)}/auth/refresh`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${current}` },
+      headers: { authorization: `Bearer ${current}`, 'user-agent': USER_AGENT },
     });
     return response.ok ? await readToken(ctx, response) : null;
   } catch (error) {
@@ -84,7 +86,7 @@ export async function fogoGet(ctx: ProviderContext, path: string): Promise<unkno
     if (attempt === 2) forgetToken();
     const token = await accessToken(ctx, attempt === 1);
     const response = await timedFetch(ctx, SOURCE, `${baseUrl(ctx.env)}${path}`, {
-      headers: { authorization: `Bearer ${token}` },
+      headers: { authorization: `Bearer ${token}`, 'user-agent': USER_AGENT },
     });
     if (response.status === 401) continue;
     if (!response.ok) throw new Error(`Fogo Cruzado answered ${response.status}`);

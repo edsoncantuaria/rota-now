@@ -4,7 +4,7 @@
  */
 import type { AppDb } from '../db/client';
 import type { Env } from '../env';
-import { coverageOf, type Coverage } from './coverage';
+import { coverageOf, statisticsAt, type Coverage } from './coverage';
 import { pointInGeometry } from './geo';
 import { baselinePeriod, inArea, liveReading, METRO_AREAS, type LiveSource } from './sources';
 import { camerasNear } from './speed-cameras';
@@ -45,6 +45,9 @@ export async function transparencyOf(db: AppDb, env: Env, facts: Facts, now: num
   const coverage = coverageOf({ stops: facts.stops, paths, zones: facts.zones, live: covered });
   const watched = facts.stops.map((stop) => Number(covered.some((box) => inArea(stop, box))));
   const liveOk = watches(sources, facts.stops, watched);
+  const known = statisticsAt(facts.zones);
+  const areas = Object.values(METRO_AREAS);
+  const historyOnly = (stop: LngLat) => known(stop) && !areas.some((area) => inArea(stop, area));
   const cameras = camerasNear(facts.safe.path, facts.fast.path);
   const label = labelOf(facts, coverage, liveOk);
   const warnings = [
@@ -61,6 +64,8 @@ export async function transparencyOf(db: AppDb, env: Env, facts: Facts, now: num
       lastSyncAt: Math.max(0, ...sources.map((s) => s.lastSyncAt ?? 0)) || null,
       live: sources,
       liveAreas: Object.keys(METRO_AREAS).filter((uf) => covered.includes(METRO_AREAS[uf]!)),
+      /** Some stop has public statistics only: no live source reads the place where it is. */
+      historyOnlyStops: facts.stops.some(historyOnly),
       /** Every live source is complete, current and reading the area of every stop. */
       watchesRoute: liveOk,
       baseline: baselinePeriod(env),

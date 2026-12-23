@@ -1274,7 +1274,7 @@ paths:
             name: bbox,
             in: query,
             schema: { type: string },
-            description: 'minLng,minLat,maxLng,maxLat (at most 2 degrees per side)',
+            description: 'minLng,minLat,maxLng,maxLat (at most 16 degrees per side; above 2, favelas are omitted and districts simplified)',
           }
       responses:
         '200': { description: '{manual} without bbox, {zones} with bbox' }
@@ -1464,7 +1464,7 @@ paths:
             name: bbox,
             in: query,
             schema: { type: string },
-            description: 'minLng,minLat,maxLng,maxLat (at most 2 degrees per side)',
+            description: 'minLng,minLat,maxLng,maxLat (at most 16 degrees per side; above 2, favelas are omitted and districts simplified)',
           }
       responses:
         '200': { description: '{generatedAt, zones}' }

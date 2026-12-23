@@ -30,7 +30,10 @@ class RouteAlert extends StatelessWidget {
       message: [
         if (text != null) t(text),
         if (result.degraded) t('risk.alert.degraded'),
-        if (!result.sources.watchesRoute) t('risk.alert.live'),
+        if (result.sources.historyOnlyStops)
+          t('risk.alert.historyOnly')
+        else if (!result.sources.watchesRoute)
+          t('risk.alert.live'),
       ].join(' '),
     );
   }
@@ -50,7 +53,7 @@ class RiskFootnotes extends StatelessWidget {
     final lines = <String>[
       for (final source in sources.live)
         '${t('risk.source.${source.id}')}: ${t(source.noCredentials ? 'risk.live.noCredentials' : 'risk.live.${source.status}')}'
-            '${sources.watchedAreas.isEmpty ? '' : ' · ${sources.watchedAreas.join(', ')}'}'
+            '${sources.watchedAreas.isEmpty ? '' : ' · ${t('risk.live.areas', {'areas': sources.watchedAreas.join(', ')})}'}'
             '${source.truncated ? '. ${t('risk.live.truncated')}' : ''}',
       sources.lastSyncAt == null
           ? t('risk.live.never')

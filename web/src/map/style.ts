@@ -1,5 +1,6 @@
-import maplibregl, { type Map as MapLibre } from 'maplibre-gl';
+import maplibregl, { type GeoJSONSourceSpecification, type Map as MapLibre } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
+import stateOutline from './rj-state.json';
 
 let protocolReady = false;
 
@@ -38,4 +39,23 @@ export function tintStyle(map: MapLibre, theme: 'light' | 'dark'): void {
   for (const [layer, property, value] of paint)
     if (map.getLayer(layer)) map.setPaintProperty(layer, property, value);
   if (theme === 'dark') liftStreets(map);
+}
+
+/** A thin line around the state (IBGE mesh), so it stays recognisable when zoomed out. */
+export function drawStateOutline(map: MapLibre, theme: 'light' | 'dark'): void {
+  if (map.getSource('state')) return;
+  map.addSource('state', {
+    type: 'geojson',
+    data: stateOutline as unknown as GeoJSONSourceSpecification['data'],
+  });
+  map.addLayer({
+    id: 'state-line',
+    type: 'line',
+    source: 'state',
+    paint: {
+      'line-color': theme === 'dark' ? '#8fa0b3' : '#3d4a57',
+      'line-width': 1.2,
+      'line-opacity': 0.55,
+    },
+  });
 }

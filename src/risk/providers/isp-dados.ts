@@ -19,7 +19,10 @@ export interface CispCounts {
 
 export interface CispStats {
   cisp: number;
+  /** IBGE code; 9999999 when the district serves more than one municipality. */
   municipality: string;
+  /** Names of the municipalities the district serves. */
+  municipalityNames: string[];
   counts: CispCounts;
 }
 
@@ -46,7 +49,9 @@ export function decodeLatin1(bytes: Uint8Array): string {
   return out;
 }
 
-const cells = (line: string): string[] => line.split(';').map((c) => c.replace(/^"|"$/g, ''));
+/** Splits on ';' outside quotes: districts of several municipalities list them in one cell. */
+const cells = (line: string): string[] =>
+  Array.from(line.matchAll(/(?:^|;)(?:"([^"]*)"|([^;]*))/g), (m) => m[1] ?? m[2] ?? '');
 
 /** Sums the last `months` months present in the file, per CISP. */
 export function parseIspCsv(text: string, months = 12): IspSummary {
@@ -62,6 +67,8 @@ export function parseIspCsv(text: string, months = 12): IspSummary {
     mes: column('mes'),
     ano: column('ano'),
     mcirc: column('mcirc'),
+    // Only the seed builder needs the names; the weekly refresh works without them.
+    munic: header.indexOf('munic'),
     counts: COLUMNS.map((name) => [name, column(name)] as const),
   };
   const rows = lines.slice(1).map(cells);
@@ -76,6 +83,7 @@ export function parseIspCsv(text: string, months = 12): IspSummary {
     const stats = byCisp.get(cisp) ?? {
       cisp,
       municipality: row[at.mcirc] ?? '',
+      municipalityNames: (row[at.munic] ?? '').split(';').filter(Boolean),
       counts: { roubo_carga: 0, roubo_veiculo: 0, roubo_transeunte: 0, hom_doloso: 0 },
     };
     for (const [name, index] of at.counts) stats.counts[name] += Number(row[index]) || 0;

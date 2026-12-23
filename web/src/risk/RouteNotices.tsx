@@ -28,7 +28,11 @@ export function RouteAlert({ result }: { result: RiskRoute }) {
       {result.coverage === 'none' && <p className="mt-1">{t('risk.alert.noneText')}</p>}
       {result.coverage === 'partial' && <p className="mt-1">{t('risk.alert.partialText')}</p>}
       {result.degraded && <p className="mt-1">{t('risk.alert.degraded')}</p>}
-      {!result.sources.watchesRoute && <p className="mt-1">{t('risk.alert.live')}</p>}
+      {result.sources.historyOnlyStops ? (
+        <p className="mt-1">{t('risk.alert.historyOnly')}</p>
+      ) : (
+        !result.sources.watchesRoute && <p className="mt-1">{t('risk.alert.live')}</p>
+      )}
     </div>
   );
 }
@@ -52,7 +56,7 @@ export function SourceStatus({ result }: { result: RiskRoute }) {
         {live.map((source) => (
           <li key={source.id}>
             {sourceText(source.id, t)}: {statusText(source)}
-            {liveAreas.length > 0 && ` · ${liveAreas.join(', ')}`}
+            {liveAreas.length > 0 && ` · ${t('risk.live.areas', { areas: liveAreas.join(', ') })}`}
             {source.truncated && <span className="block">{t('risk.live.truncated')}</span>}
           </li>
         ))}

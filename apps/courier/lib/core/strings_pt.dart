@@ -409,6 +409,9 @@ const Map<String, String> stringsPt = {
   'risk.alert.lowest': 'Menor risco apenas por estimativa',
   'risk.alert.degraded': 'Motor de rotas limitado: só alternativas de rua foram comparadas.',
   'risk.alert.live': 'Sem leitura completa e atual de tiroteios ao vivo para este trajeto.',
+  'risk.alert.historyOnly':
+      'Há parada fora da região metropolitana lida ao vivo: ali só há a base histórica do ISP-RJ.',
+  'risk.live.areas': 'região metropolitana ({areas})',
   'risk.live.ok': 'atualizado',
   'risk.live.off': 'desligado',
   'risk.live.noCredentials': 'desligado (sem credencial)',

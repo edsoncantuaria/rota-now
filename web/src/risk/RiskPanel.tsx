@@ -234,6 +234,9 @@ export function RiskPanel({
 
       {sources && (
         <Section title={t('risk.sources')}>
+          <p className="mb-1.5 text-xs text-soft" data-testid="source-reach">
+            {t('risk.sourceReach')}
+          </p>
           <ul className="text-[13px]">
             {sources.providers.map((p) => (
               <li key={p.id} className="flex justify-between gap-2 py-0.5">

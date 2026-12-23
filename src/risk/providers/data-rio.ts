@@ -16,12 +16,12 @@ import type { RiskDataProvider } from './provider';
 export const DATARIO_FAVELAS_URL =
   'https://pgeo3.rio.rj.gov.br/arcgis/rest/services/SABREN/Limites_de_Favelas/FeatureServer/13/query';
 
-/** The cut shipped with the product: Centro, Zona Sul and Zona Norte of Rio. */
-export const DEFAULT_BBOX: BBox = {
-  minLng: -43.4,
-  minLat: -23.01,
-  maxLng: -43.14,
-  maxLat: -22.82,
+/** The whole city of Rio: the only one whose favela limits this source publishes. */
+export const CITY_BBOX: BBox = {
+  minLng: -43.8,
+  minLat: -23.1,
+  maxLng: -43.09,
+  maxLat: -22.74,
 };
 export const SIMPLIFY_M = 25;
 export const PAGE = 1000;
@@ -46,7 +46,7 @@ export const simplifyGeometry = (geometry: MultiPolygon, toleranceM: number): Mu
     ),
   );
 
-export function parseFavelas(payload: unknown, bbox: BBox = DEFAULT_BBOX): Favela[] {
+export function parseFavelas(payload: unknown, bbox: BBox = CITY_BBOX): Favela[] {
   const features = (payload as { features?: unknown[] })?.features;
   if (!Array.isArray(features)) throw new Error('Data.Rio answer is not a FeatureCollection');
   const out: Favela[] = [];

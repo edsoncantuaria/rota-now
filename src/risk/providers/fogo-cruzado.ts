@@ -34,10 +34,13 @@ interface Occurrence {
   contextInfo?: { mainReason?: { name?: string } };
 }
 
-/** The API publishes Brasília time: a date without offset or Z is read as -03:00. */
+/**
+ * The API publishes Brasília time and marks it with a `Z` it does not mean, so `Z` and no offset
+ * are both read as -03:00. A numeric offset is taken as written.
+ */
 export function parseBrasiliaDate(value: string): number {
-  const iso = value.trim().replace(' ', 'T');
-  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(iso)) return Date.parse(iso);
+  const iso = value.trim().replace(' ', 'T').replace(/Z$/i, '');
+  if (/[+-]\d{2}:?\d{2}$/.test(iso)) return Date.parse(iso);
   return Date.parse(`${iso.includes('T') ? iso : `${iso}T00:00:00`}-03:00`);
 }
 

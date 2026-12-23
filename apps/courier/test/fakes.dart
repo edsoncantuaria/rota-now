@@ -555,6 +555,7 @@ class FakeBackend {
       ],
       'liveAreas': ['RJ'],
       'watchesRoute': true,
+      'historyOnlyStops': false,
       'baseline': {
         'periodFrom': '2025-12',
         'periodTo': '2026-11',

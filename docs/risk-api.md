@@ -118,9 +118,13 @@ The route answer also carries:
   route safe unless the label is `safe`.
 - `sources`: `lastSyncAt` of the live source, `live[]` with `status`
   (`ok`, `off`, `pending`, `failing`, `stale` after 30 minutes, `rate_limited`) and `truncated`,
-  `liveAreas`, `watchesRoute` (every live source is complete, current and reading this route), and
-  the periods of the bundled public data. The metro areas are rough boxes, an
-  operating parameter.
+  `liveAreas`, `historyOnlyStops` (a stop has police district statistics but lies where no live
+  source reads), `watchesRoute` (every live source is complete, current and reading this route),
+  and the periods of the bundled public data. The Rio de Janeiro metro area is the outline of the
+  21 municipalities Fogo Cruzado reports on (IBGE mesh, with 500 m of slack at the edges);
+  Petrópolis, which IBGE also lists in the metro region, is not one of them. The areas of the other
+  states are rough boxes, an operating parameter. The rest of the state of Rio has the ISP-RJ
+  history only.
 - `speed_cameras`: `{items[], collectedAt, attribution}`; `collectedAt: null` means no base.
 
 ## Live sources without a cron
@@ -131,7 +135,7 @@ answer does not wait for it.
 
 ## Speed cameras
 
-`src/risk/seed/rio-speed-cameras.json` holds the fixed cameras of the city of Rio mapped in
+`src/risk/seed/rio-speed-cameras.json` holds the fixed cameras of the state of Rio de Janeiro mapped in
 OpenStreetMap, © OpenStreetMap contributors, ODbL. Rebuild it by hand with
 `npx tsx scripts/risk/update-speed-cameras.ts`; the application never calls Overpass. The map is
 community made and may be incomplete.
@@ -147,8 +151,8 @@ the real cost is known), and nothing here changes a score or a route.
 
 ### `GET /api/courier/risk/zones?bbox=minLng,minLat,maxLng,maxLat`
 
-`{generatedAt, zones}`: every non-free zone of the box (at most 2 degrees per side), for the
-map layer. Refresh it when a `{type:"risk"}` event arrives on the live channel.
+`{generatedAt, zones}`: every non-free zone of the box (at most 16 degrees per side), for the
+map layer. Above 2 degrees favelas are left out and district outlines are simplified. Refresh it when a `{type:"risk"}` event arrives on the live channel.
 
 ### `POST /api/courier/detours`
 
@@ -199,11 +203,21 @@ reports the same thing nearby or a dispatcher confirms it.
 
 ## Data sources
 
-| Source                              | Content                                | Update in the Worker                                     |
-| ----------------------------------- | -------------------------------------- | -------------------------------------------------------- |
-| ISP-RJ                              | monthly statistics per police district | statistics only; limits via `scripts/risk/build-seed.ts` |
-| Data.Rio (Instituto Pereira Passos) | favela limits of the city of Rio       | limits                                                   |
-| Fogo Cruzado                        | shootings, with account credentials    | events                                                   |
+| Source                              | Content                                 | Update in the Worker                                     |
+| ----------------------------------- | --------------------------------------- | -------------------------------------------------------- |
+| ISP-RJ                              | monthly statistics of all 137 districts | statistics only; limits via `scripts/risk/build-seed.ts` |
+| Data.Rio (Instituto Pereira Passos) | favela limits of the city of Rio        | limits                                                   |
+| Fogo Cruzado                        | shootings, with account credentials     | events                                                   |
 
 Sources, licenses and collection date of the bundled snapshot are inside
 `src/risk/seed/rio-baseline.json` and shown in the risk panel.
+
+The cut covers the whole state: 137 police districts serving its 92 municipalities, plus the
+favela limits of the capital. A database holding an older cut loads the new one on the next risk
+request. The historical index is per km² against the 95th percentile of all districts, so large
+rural districts score close to zero: that is a low density of records, not a guarantee. The state
+outline drawn on the maps and the metro outlines come from the IBGE mesh API.
+
+Fogo Cruzado marks its times with `Z`, but they are Brasília time: `Z` and a missing offset are
+read as -03:00. Every call identifies the client in `User-Agent`; with a default agent the API
+answers an empty object.

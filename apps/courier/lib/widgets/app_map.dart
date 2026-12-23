@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -59,6 +61,27 @@ class MapStopMarker {
 }
 
 LatLng _latLng(GeoPoint point) => LatLng(point.lat, point.lng);
+
+/// The whole state of Rio de Janeiro: what a map with nothing to frame shows.
+final LatLngBounds stateBounds = LatLngBounds(const LatLng(-23.38, -44.89), const LatLng(-20.76, -40.95));
+
+final CameraFit _stateFit = CameraFit.bounds(bounds: stateBounds, padding: const EdgeInsets.all(12));
+
+/// Outline of the state (IBGE mesh), shipped with the app and read once.
+List<List<LatLng>>? _stateOutline;
+
+Future<void> _loadStateOutline() async {
+  final raw = await rootBundle.loadString('assets/geo/rj-state.json', cache: false);
+  final feature = jsonDecode(raw) as Map<String, dynamic>;
+  final geometry = feature['geometry'] as Map<String, dynamic>;
+  _stateOutline = [
+    for (final polygon in geometry['coordinates'] as List<dynamic>)
+      [
+        for (final point in (polygon as List<dynamic>).first as List<dynamic>)
+          LatLng(((point as List<dynamic>)[1] as num).toDouble(), (point[0] as num).toDouble()),
+      ],
+  ];
+}
 
 /// Map colors of the risk bands, the same as in the web Command Center.
 Color riskColor(RiskBand band) => switch (band) {
@@ -138,6 +161,11 @@ class _CourierMapState extends State<CourierMap> with TickerProviderStateMixin {
     _from = widget.courierPosition;
     _to = widget.courierPosition;
     WidgetsBinding.instance.addPostFrameCallback((_) => _fitToContent(force: true));
+    if (_stateOutline == null) {
+      _loadStateOutline().then((_) {
+        if (mounted) setState(() {});
+      });
+    }
   }
 
   @override
@@ -207,7 +235,11 @@ class _CourierMapState extends State<CourierMap> with TickerProviderStateMixin {
     ];
     if (points.isEmpty) {
       final center = widget.initialCenter;
-      if (center != null) _map.move(_latLng(center), widget.initialZoom);
+      if (center != null) {
+        _map.move(_latLng(center), widget.initialZoom);
+      } else {
+        _map.fitCamera(_stateFit);
+      }
       return;
     }
     if (points.length == 1) {
@@ -313,8 +345,9 @@ class _CourierMapState extends State<CourierMap> with TickerProviderStateMixin {
         FlutterMap(
           mapController: _map,
           options: MapOptions(
-            initialCenter: _latLng(center ?? const GeoPoint(-22.9068, -43.1729)),
+            initialCenter: center == null ? stateBounds.center : _latLng(center),
             initialZoom: widget.initialZoom,
+            initialCameraFit: center == null ? _stateFit : null,
             minZoom: 3,
             maxZoom: 19,
             backgroundColor: palette.mapBackground,
@@ -338,6 +371,13 @@ class _CourierMapState extends State<CourierMap> with TickerProviderStateMixin {
                 tileProvider: widget.tileProvider ?? AppTiles.provider(),
                 maxZoom: 19,
                 keepBuffer: 2,
+              ),
+            if (_stateOutline case final outline?)
+              PolylineLayer(
+                polylines: [
+                  for (final ring in outline)
+                    Polyline(points: ring, strokeWidth: 1.2, color: palette.soft.withValues(alpha: 0.6)),
+                ],
               ),
             if (widget.zones.isNotEmpty)
               PolygonLayer(

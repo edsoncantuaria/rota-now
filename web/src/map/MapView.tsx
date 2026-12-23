@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Check, MapPin, TriangleAlert } from 'lucide-react';
 import maplibregl, { type GeoJSONSource, type Map as MapLibre } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
+import { RJ_BOUNDS } from '../../../src/domain/region';
 import { useI18n } from '../i18n';
 import { circle, type LngLat } from '../lib/geo';
 import { useTheme } from '../lib/prefs';
@@ -8,7 +9,7 @@ import { FLEET } from '../lib/vehicles';
 import { VehicleIcon } from '../ui/VehicleIcon';
 import type { AppConfig, LatLng, Vehicle } from '../lib/types';
 import { GLIDE_MS, reducedMotion, syncMarkers, type Held, type MarkIcon } from './markers';
-import { registerPmtiles, tintStyle } from './style';
+import { drawStateOutline, registerPmtiles, tintStyle } from './style';
 import { drawZones, zoneTooltip } from './zones';
 
 export interface MapStop extends LatLng {
@@ -104,7 +105,11 @@ export interface MapViewProps {
   onUserMove?: (() => void) | undefined;
 }
 
-const RIO: LngLat = [-43.178, -22.915];
+/** What a map with nothing to frame shows: the whole state. */
+const STATE_VIEW: [LngLat, LngLat] = [
+  [RJ_BOUNDS.minLng, RJ_BOUNDS.minLat],
+  [RJ_BOUNDS.maxLng, RJ_BOUNDS.maxLat],
+];
 
 /** Icons the HTML markers draw, keyed by the name a stop or pin asks for. */
 const MARK_ICONS = {
@@ -155,8 +160,8 @@ export function MapView(props: MapViewProps) {
       instance = new maplibregl.Map({
         container: host.current,
         style: styleUrl,
-        center: RIO,
-        zoom: 12.6,
+        bounds: STATE_VIEW,
+        fitBoundsOptions: { padding: 16 },
         attributionControl: { compact: false },
         interactive: latest.current.interactive ?? true,
         dragRotate: false,
@@ -171,6 +176,7 @@ export function MapView(props: MapViewProps) {
     instance.on('style.load', () => {
       styleReady.current = true;
       tintStyle(instance, themeRef.current);
+      drawStateOutline(instance, themeRef.current);
       setStyleTick((v) => v + 1);
     });
     instance.on('error', (event) => {
@@ -178,6 +184,13 @@ export function MapView(props: MapViewProps) {
     });
     const report = () => {
       const view = instance.getBounds();
+      // The visible area, readable from outside the canvas.
+      host.current?.parentElement?.setAttribute(
+        'data-view',
+        [view.getWest(), view.getSouth(), view.getEast(), view.getNorth(), instance.getZoom()]
+          .map((v) => v.toFixed(2))
+          .join(','),
+      );
       latest.current.onView?.({
         minLng: view.getWest(),
         minLat: view.getSouth(),

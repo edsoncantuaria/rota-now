@@ -5,13 +5,34 @@ import { riskZones } from '../db/schema';
 import { newId } from '../lib/crypto';
 import { levelScores, type ImportedShape, type ManualLevel } from './providers/manual-draw';
 import { bboxOfGeometry, type BBox } from './geo';
+import { simplifyGeometry } from './providers/data-rio';
 import { ensureBaseline } from './baseline';
 import { keepDemoEventsLive } from './demo-events';
 import { evaluateZones } from './evaluate';
 import { recentDetourPoints } from './detours';
 import { toZone, zoneStatement, runBatched, activeEvents, zonesIn } from './store';
 import type { Env } from '../env';
-import type { ZoneRecord } from './types';
+import type { ScoredZone, ZoneRecord } from './types';
+
+/** Up to this span the answer carries every zone in full detail. */
+const DETAIL_SPAN_DEG = 2;
+/** District outlines lose about this many meters for each degree shown: under a screen pixel. */
+const SIMPLIFY_M_PER_DEG = 60;
+
+/**
+ * On a wide view favelas are smaller than a pixel and districts need far fewer vertices, which
+ * keeps the answer for the whole state light. Scores are computed before anything is dropped.
+ */
+function forSpan(zones: ScoredZone[], spanDeg: number): ScoredZone[] {
+  if (spanDeg <= DETAIL_SPAN_DEG) return zones;
+  return zones
+    .filter((z) => z.kind !== 'favela')
+    .map((z) =>
+      z.kind === 'cisp'
+        ? { ...z, geometry: simplifyGeometry(z.geometry, spanDeg * SIMPLIFY_M_PER_DEG) }
+        : z,
+    );
+}
 
 export const levelOf = (zone: ZoneRecord): ManualLevel =>
   zone.manualBlock ? 'block' : zone.historical > 0 ? 'high' : 'attention';
@@ -129,7 +150,8 @@ export async function scoredArea(db: AppDb, env: Env, businessId: string, box: B
   const near = events.filter(
     (e) => e.lng >= box.minLng && e.lng <= box.maxLng && e.lat >= box.minLat && e.lat <= box.maxLat,
   );
-  return evaluateZones(zones, near, detours, now, now).map((z) => ({
+  const span = Math.max(box.maxLng - box.minLng, box.maxLat - box.minLat);
+  return forSpan(evaluateZones(zones, near, detours, now, now), span).map((z) => ({
     ...z,
     geometry: { type: 'MultiPolygon' as const, coordinates: z.geometry },
   }));
