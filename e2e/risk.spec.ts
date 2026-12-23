@@ -1,6 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { expectAccessible, newBusiness, newCourier, newOrder, openBoard, watch } from './helpers';
+import {
+  expectAccessible,
+  newBusiness,
+  newCourier,
+  newOrder,
+  openBoard,
+  watch,
+  field,
+} from './helpers';
 
 const DEST = { lat: -22.9312, lng: -43.1779 };
 
@@ -120,7 +128,9 @@ test('creates a load picked up at a one-off address chosen on the map', async ({
   // Back to typing to name the place; the pin chosen on the map stays.
   const pickup = modal.getByRole('group', { name: 'How to set Pickup address' });
   await pickup.getByRole('button', { name: 'Type address' }).click();
-  await modal.getByRole('textbox', { name: 'Pickup address' }).fill('Rua do Lavradio 70');
+  await field(modal, 'Pickup address', 'Street').fill('Rua do Lavradio 70');
+  // A number read from the first point does not follow another street.
+  await expect(field(modal, 'Pickup address', 'Number')).toHaveValue('');
   await modal.getByRole('button', { name: 'Pick on map' }).last().click();
   await modal
     .getByTestId('map')
@@ -130,7 +140,7 @@ test('creates a load picked up at a one-off address chosen on the map', async ({
     .getByRole('group', { name: 'How to set Delivery address' })
     .getByRole('button', { name: 'Type address' })
     .click();
-  await modal.getByRole('textbox', { name: 'Delivery address' }).fill('Rua do Catete 310');
+  await field(modal, 'Delivery address', 'Street').fill('Rua do Catete 310');
   await modal.getByRole('button', { name: 'Create load' }).click();
   await expect(page.getByTestId('delivery-code')).toBeVisible();
 });

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { ADMIN_PORT, PORT, TILE_PORT } from '../playwright.config';
 
@@ -210,3 +210,11 @@ export async function submitProof(
   });
   expect(res.status(), await res.text()).toBe(200);
 }
+
+/** One address block of a form, by its title. */
+export const address = (scope: Page | Locator, title: string): Locator =>
+  scope.getByRole('group', { name: title, exact: true });
+
+/** One free field of an address block. */
+export const field = (scope: Page | Locator, title: string, name: string): Locator =>
+  address(scope, title).getByRole('textbox', { name, exact: true });

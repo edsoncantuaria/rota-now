@@ -8,6 +8,7 @@ import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { LOCALES, useI18n } from '../i18n';
 import { api } from '../lib/api';
@@ -107,7 +108,10 @@ export function Field({
 export const inputClass =
   'min-h-10 w-full min-w-0 rounded-[3px] border border-line bg-sheet px-3 text-[14px] text-ink placeholder:text-soft aria-[invalid=true]:border-danger';
 
-export function Input({ className = '', ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({
+  className = '',
+  ...rest
+}: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input className={cx(inputClass, className)} {...rest} />;
 }
 

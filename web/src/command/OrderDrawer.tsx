@@ -151,7 +151,19 @@ export function OrderDrawer({
           <dt className="text-soft">{t('order.pickup')}</dt>
           <dd>{order.store.name}</dd>
           <dt className="text-soft">{t('order.dropoff')}</dt>
-          <dd>{order.address}</dd>
+          <dd>
+            {order.address}
+            {!order.street && (order.houseNumber || order.complement) && (
+              <span className="block">
+                {[order.houseNumber, order.complement].filter(Boolean).join(', ')}
+              </span>
+            )}
+            {order.reference && (
+              <span className="block text-xs text-soft">
+                {t('address.reference')}: {order.reference}
+              </span>
+            )}
+          </dd>
           <dt className="text-soft">{t('order.due')}</dt>
           <dd className={cx('num', order.lateMin > 0 && 'font-bold text-danger')}>
             {formatClock(order.dueAt)}

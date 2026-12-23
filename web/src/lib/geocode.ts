@@ -5,6 +5,19 @@ export interface GeoResult extends LatLng {
   label: string;
   number?: string;
   approximate?: boolean;
+  street?: string;
+  district?: string;
+  city?: string;
+  uf?: string;
+  cep?: string;
+}
+
+export interface CepAddress {
+  cep: string;
+  street: string;
+  district: string;
+  city: string;
+  uf: string;
 }
 
 export async function searchAddress(query: string, suggest = false): Promise<GeoResult[]> {
@@ -15,8 +28,11 @@ export async function searchAddress(query: string, suggest = false): Promise<Geo
   return res.results;
 }
 
-/** Street address of a map point; empty when the provider knows nothing there. */
-export async function reverseGeocode({ lat, lng }: LatLng): Promise<string> {
+export const lookupCep = (cep: string): Promise<CepAddress> =>
+  api<CepAddress>(`/api/geocode/cep?cep=${cep}`);
+
+/** Address of a map point; null when the provider knows nothing there. */
+export async function reverseGeocode({ lat, lng }: LatLng): Promise<GeoResult | null> {
   const res = await api<{ results: GeoResult[] }>(`/api/geocode/reverse?lat=${lat}&lng=${lng}`);
-  return res.results[0]?.label.slice(0, 160) ?? '';
+  return res.results[0] ?? null;
 }

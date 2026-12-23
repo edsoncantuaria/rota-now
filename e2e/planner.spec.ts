@@ -7,6 +7,8 @@ import {
   newOrder,
   openBoard,
   watch,
+  address,
+  field,
 } from './helpers';
 
 async function openPlanner(page: Page): Promise<Locator> {
@@ -22,11 +24,9 @@ const toStep = (panel: Locator, name: string) =>
   panel.getByRole('button', { name: new RegExp(name) }).click();
 
 /** Types an address in a planner field and picks the first search result. */
-async function place(panel: Locator, field: string, query: string): Promise<void> {
-  const input = panel.getByRole('textbox', { name: field, exact: true });
-  await input.fill(query);
-  await input.press('Enter');
-  await panel
+async function place(panel: Locator, title: string, query: string): Promise<void> {
+  await field(panel, title, 'Street').fill(query);
+  await address(panel, title)
     .getByRole('button', { name: new RegExp(query) })
     .last()
     .click();
@@ -89,7 +89,7 @@ test('ends at B, with a pair placed by clicking the map', async ({ page }) => {
   await page.mouse.click(1100, 560);
   await expect(panel.getByTestId('pair')).toHaveCount(1);
   // The clicked point is turned into an address.
-  await expect(panel.getByLabel('Delivery 1', { exact: true })).toHaveValue(/Rua do Catete/);
+  await expect(field(panel, 'Delivery 1', 'Street')).toHaveValue(/Rua do Catete/);
   await calculate(panel);
   const rows = panel.getByTestId('timeline').getByRole('listitem');
   await expect(rows.last()).toContainText('Finish');
@@ -98,14 +98,15 @@ test('ends at B, with a pair placed by clicking the map', async ({ page }) => {
 
 test('keeps the house number and says when the point is approximate', async ({ page }) => {
   const panel = await openPlanner(page);
-  const start = panel.getByRole('textbox', { name: 'Start point A', exact: true });
-  await start.fill('Rua do Catete, 310, Rio de Janeiro');
-  await start.press('Enter');
-  await panel
+  const start = address(panel, 'Start point A');
+  await field(panel, 'Start point A', 'Number').fill('310');
+  await field(panel, 'Start point A', 'City').fill('Rio de Janeiro');
+  await field(panel, 'Start point A', 'Street').fill('Rua do Catete');
+  await start
     .getByRole('button', { name: /Rua do Catete, 310/ })
     .first()
     .click();
-  await expect(start).toHaveValue(/Rua do Catete, 310/);
+  await expect(field(panel, 'Start point A', 'Number')).toHaveValue('310');
   await expect(panel.getByTestId('approximate')).toBeVisible();
   await expect(page.getByTestId('map-pin')).toHaveCount(1);
 });

@@ -1,6 +1,7 @@
 /// Route Planner draft model and request builder (mirrors the web planner contract).
 library;
 
+import '../models/address.dart';
 import '../models/models.dart';
 
 class PlaceDraft {
@@ -12,16 +13,22 @@ class PlaceDraft {
     this.dueBy = '',
     this.dwell = '3',
     this.approximate = false,
+    this.parts = const AddressParts(),
+    this.fromMap = false,
+    this.auto = false,
   });
 
   factory PlaceDraft.at(GeoPoint point, [String? label]) => PlaceDraft(
     lat: point.lat,
     lng: point.lng,
-    text: label ?? '${point.lat.toStringAsFixed(5)}, ${point.lng.toStringAsFixed(5)}',
+    text: label ?? _coordinates(point),
+    fromMap: true,
   );
 
   final double? lat;
   final double? lng;
+
+  /// The composed address, or the coordinates of a bare point.
   final String text;
   final String readyFrom;
   final String dueBy;
@@ -29,6 +36,13 @@ class PlaceDraft {
 
   /// The point is on the street, not at the typed number.
   final bool approximate;
+  final AddressParts parts;
+
+  /// The pin was placed by hand: it stays while the fields change.
+  final bool fromMap;
+
+  /// The fields were read from a map point, so another point may replace them.
+  final bool auto;
 
   bool get located => lat != null && lng != null;
 
@@ -44,6 +58,9 @@ class PlaceDraft {
     String? dueBy,
     String? dwell,
     bool? approximate,
+    AddressParts? parts,
+    bool? fromMap,
+    bool? auto,
     bool clearCoords = false,
   }) => PlaceDraft(
     lat: clearCoords ? null : (lat ?? this.lat),
@@ -54,8 +71,115 @@ class PlaceDraft {
     dwell: dwell ?? this.dwell,
     // A new or removed point is not the one that was approximate.
     approximate: approximate ?? (!clearCoords && lat == null && this.approximate),
+    parts: parts ?? this.parts,
+    fromMap: fromMap ?? this.fromMap,
+    auto: auto ?? this.auto,
   );
+
+  /// Fields typed or filled: the text follows, and a searched pin that no longer fits goes.
+  PlaceDraft edit(AddressParts typed) {
+    // Number, district and CEP read from a map point belong to the street read with them.
+    final next = auto && typed.street != parts.street
+        ? typed.copyWith(houseNumber: '', district: '', cep: '')
+        : typed;
+    final moved =
+        next.street != parts.street ||
+        next.city != parts.city ||
+        next.uf != parts.uf ||
+        next.cep != parts.cep ||
+        (next.houseNumber != parts.houseNumber && !approximate);
+    final composed = next.compose();
+    return copyWith(
+      parts: next,
+      text: next.street.isNotEmpty || parts.street.isNotEmpty || text.isEmpty ? composed : text,
+      clearCoords: moved && !fromMap,
+      auto: false,
+    );
+  }
+
+  /// A point placed by hand; typed fields stay, fields read from the previous point go.
+  PlaceDraft atPoint(GeoPoint point) {
+    final kept = auto
+        ? AddressParts(complement: parts.complement, reference: parts.reference)
+        : parts;
+    return copyWith(
+      lat: point.lat,
+      lng: point.lng,
+      parts: kept,
+      text: kept.street.isEmpty ? _coordinates(point) : kept.compose(),
+      approximate: false,
+      fromMap: true,
+      auto: false,
+    );
+  }
+
+  /// What the map knows about a point only fills what is empty.
+  PlaceDraft withPointAddress(PlaceSuggestion found) {
+    String or(String typed, String? value) => typed.isEmpty ? (value ?? '') : typed;
+    if (parts.street.isNotEmpty) {
+      final next = parts.copyWith(
+        city: or(parts.city, found.city ?? parseLabel(found.label).city),
+        uf: or(parts.uf, found.uf),
+      );
+      return copyWith(parts: next, text: next.compose());
+    }
+    final read = parseLabel(found.label);
+    final next = parts.copyWith(
+      street: found.street ?? read.street,
+      houseNumber: or(parts.houseNumber, found.number ?? read.number),
+      district: or(parts.district, found.district),
+      city: or(parts.city, found.city ?? read.city),
+      uf: or(parts.uf, found.uf),
+      cep: or(parts.cep, found.cep),
+    );
+    return copyWith(
+      parts: next,
+      text: next.compose(),
+      auto: parts.district.isEmpty && parts.city.isEmpty && parts.cep.isEmpty,
+    );
+  }
+
+  /// A suggestion chosen by the driver: its street and place, the number and notes they typed.
+  PlaceDraft withSuggestion(PlaceSuggestion found) {
+    final read = parseLabel(found.label);
+    final next = parts.copyWith(
+      street: found.street ?? read.street,
+      houseNumber: parts.houseNumber.isNotEmpty ? parts.houseNumber : found.number ?? read.number,
+      district: found.district ?? parts.district,
+      city: found.city ?? (read.city.isEmpty ? parts.city : read.city),
+      uf: found.uf ?? parts.uf,
+      cep: found.cep ?? parts.cep,
+    );
+    return copyWith(
+      lat: found.lat,
+      lng: found.lng,
+      parts: next,
+      text: next.compose(),
+      approximate: found.approximate,
+      fromMap: false,
+      auto: false,
+    );
+  }
+
+  /// The pin found by "locate on map": the typed fields stay as typed.
+  PlaceDraft pinnedAt(PlaceSuggestion found) {
+    final next = parts.copyWith(
+      district: parts.district.isEmpty ? found.district : null,
+      uf: parts.uf.isEmpty ? found.uf : null,
+    );
+    return copyWith(
+      lat: found.lat,
+      lng: found.lng,
+      parts: next,
+      text: next.compose(),
+      approximate: found.approximate,
+      fromMap: false,
+    );
+  }
 }
+
+String _coordinates(GeoPoint point) =>
+    '${point.lat.toStringAsFixed(5)}, ${point.lng.toStringAsFixed(5)}';
 
 class PairDraft {
   const PairDraft({
@@ -185,7 +309,7 @@ PlanRequestOutcome toPlanRequest(PlanDraft draft, int now) {
 
   var valid = true;
   Map<String, dynamic> convert(PlaceDraft place, {bool windows = true}) {
-    final body = <String, dynamic>{};
+    final body = <String, dynamic>{...place.parts.toJson()};
     if (place.located) {
       body['lat'] = place.lat;
       body['lng'] = place.lng;
@@ -226,6 +350,7 @@ PlanRequestOutcome toPlanRequest(PlanDraft draft, int now) {
       'end': {'mode': 'return'}
     else
       'end': {
+        ...draft.end.parts.toJson(),
         if (draft.end.located) ...{'lat': draft.end.lat, 'lng': draft.end.lng}
         else 'address': draft.end.text.trim(),
         if (draft.end.text.trim().isNotEmpty)

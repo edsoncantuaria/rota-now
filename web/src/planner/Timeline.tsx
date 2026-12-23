@@ -54,6 +54,11 @@ export function Timeline({ stops }: { stops: PlanStop[] }) {
             )}
             <span className="min-w-0">
               <span className="block truncate font-semibold">{label}</span>
+              {stop.reference && (
+                <span className="block text-xs text-soft">
+                  {t('address.reference')}: {stop.reference}
+                </span>
+              )}
               {!terminal && (
                 <span className="eyebrow">
                   {stop.type === 'pickup'

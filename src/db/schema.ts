@@ -62,7 +62,20 @@ export const rateLimits = sqliteTable('rate_limits', {
   windowStart: integer('window_start').notNull(),
 });
 
+/** Pieces behind the composed address text (src/domain/address-fields.ts). */
+const addressColumns = () => ({
+  cep: text('cep').notNull().default(''),
+  street: text('street').notNull().default(''),
+  houseNumber: text('house_number').notNull().default(''),
+  complement: text('complement').notNull().default(''),
+  district: text('district').notNull().default(''),
+  city: text('city').notNull().default(''),
+  uf: text('uf').notNull().default(''),
+  reference: text('reference').notNull().default(''),
+});
+
 export const stores = sqliteTable('stores', {
+  ...addressColumns(),
   id: text('id').primaryKey(),
   businessId: text('business_id')
     .notNull()
@@ -148,6 +161,7 @@ export const couriers = sqliteTable(
 export const orders = sqliteTable(
   'orders',
   {
+    ...addressColumns(),
     id: text('id').primaryKey(),
     businessId: text('business_id')
       .notNull()
@@ -430,6 +444,7 @@ export const routePlans = sqliteTable(
 export const routePlanStops = sqliteTable(
   'route_plan_stops',
   {
+    ...addressColumns(),
     id: text('id').primaryKey(),
     planId: text('plan_id').notNull(),
     businessId: text('business_id').notNull(),

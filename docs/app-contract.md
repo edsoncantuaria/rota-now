@@ -168,3 +168,13 @@ In `plan.stops`, `completed` marks stops already done; stops added on the road h
 Each order of the home screen carries `weightKg` and `volumeM3` (numbers or `null`). Additive and
 informative: an app that ignores them keeps working. Capacity limits are a dispatch concern and are
 not enforced on the driver side.
+
+## Addresses
+
+Orders, planned stops and planner places carry, besides the composed `address` / `label`, the
+optional fields `cep`, `street`, `houseNumber`, `complement`, `district`, `city`, `uf` and
+`reference`. `reference` is for the driver and the central only.
+
+- `GET /api/courier/cep?cep=21745680` → `{cep, street, district, city, uf}`; `404 cep_not_found`,
+  `502 cep_unavailable`; 60 requests per minute.
+- `GET /api/courier/geocode/reverse?lat=&lng=` → `{results}`; 30 requests per minute.

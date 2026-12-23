@@ -1,6 +1,20 @@
 import { MAX_VOLUME_M3, MAX_WEIGHT_KG } from '../domain/capacity';
 import { eq, and, ne } from 'drizzle-orm';
 import type { ZodIssue } from 'zod';
+import { parseAddress } from '../domain/address';
+import {
+  ADDRESS_KEYS,
+  ADDRESS_MAX,
+  cepDigits,
+  composeAddress,
+  filledParts,
+  maskCep,
+  partsOf,
+  searchQuery,
+  ufOf,
+  type AddressKey,
+  type AddressParts,
+} from '../domain/address-fields';
 import { REGIONS, REGION_IDS, type RegionId } from '../domain/city';
 import { parseCsv } from '../domain/csv';
 import { haversineM, type LatLng } from '../domain/geo';
@@ -32,6 +46,9 @@ export interface ImportReport {
 
 /** Coordinates for an address of a row that carries none; null when nothing was found. */
 export type AddressLookup = (address: string) => Promise<LatLng | null>;
+
+/** Street, district and city of a postal code; null when it is unknown. */
+export type CepLookup = (cep: string) => Promise<Partial<AddressParts> | null>;
 
 /** Address searches one import may spend (the public geocoder allows one per second). */
 const LOOKUP_LIMIT = 25;
@@ -99,6 +116,37 @@ interface RowContext {
   row: number;
   places: Place[];
   lookup: AddressLookup | null;
+  cepLookup: CepLookup | null;
+  dryRun: boolean;
+}
+
+/** The address pieces of a row and, when they describe the street, what to search for. */
+async function addressOf(
+  { values }: Cells,
+  ctx: RowContext,
+): Promise<{ parts: AddressParts; address: string; query: string }> {
+  const written = values.address ?? '';
+  const parts = partsOf(values);
+  parts.cep = cepDigits(parts.cep).length === 8 ? cepDigits(parts.cep) : '';
+  parts.uf = ufOf(parts.uf);
+  const clip = (key: AddressKey) => (parts[key] = parts[key].slice(0, ADDRESS_MAX[key]));
+  ADDRESS_KEYS.forEach(clip);
+  // The address column is only the street when number or postal code come on their own.
+  if ((parts.houseNumber || parts.cep) && !parseAddress(written).number)
+    parts.street = written.slice(0, ADDRESS_MAX.street);
+  if (!written && parts.cep) {
+    const found = await ctx.cepLookup?.(parts.cep);
+    if (found) {
+      parts.street = found.street ?? '';
+      parts.district ||= found.district ?? '';
+      parts.city ||= found.city ?? '';
+      parts.uf ||= found.uf ?? '';
+    }
+  }
+  if (parts.street) return { parts, address: composeAddress(parts), query: searchQuery(parts) };
+  // A dry run spends no lookup, so the postal code stands for the address.
+  const pending = ctx.dryRun && !written && parts.cep ? `CEP ${maskCep(parts.cep)}` : written;
+  return { parts, address: pending, query: written };
 }
 
 type Parsed = { data: ReturnType<typeof orderInput.parse> } | { errors: ImportError[] };
@@ -127,15 +175,20 @@ async function parseRow(cells: Cells, ctx: RowContext): Promise<Parsed> {
 
   let region: string | undefined = values.region;
   if (region) region = regionOf(region) ?? region;
+  const named = !!region;
+  region ??= regionOf(values.district ?? '') ?? undefined;
+  const { parts, address, query } = await addressOf(cells, ctx);
 
   const pickup = pickupOf(cells, ctx.places);
   if (!pickup) fail('store', 'store_not_found');
 
-  // Without coordinates or a region the address has to be found, never guessed.
-  if (lat === undefined && lng === undefined && !region && values.address && ctx.lookup) {
-    const found = await ctx.lookup(values.address);
+  // Without coordinates or a region the address has to be found, never guessed. A row with
+  // its street apart is also searched when only the neighbourhood named the region.
+  const search = !region || (!named && !!parts.street);
+  if (lat === undefined && lng === undefined && search && query && ctx.lookup) {
+    const found = await ctx.lookup(query);
     if (found) ({ lat, lng } = found);
-    else fail('address', 'place_not_found');
+    else if (!region) fail('address', 'place_not_found');
   }
   if (!region)
     region = lat !== undefined && lng !== undefined ? nearestRegion({ lat, lng }) : 'centro';
@@ -150,7 +203,8 @@ async function parseRow(cells: Cells, ctx: RowContext): Promise<Parsed> {
   const candidate = {
     customer: values.customer ?? '',
     customerPhone: values.customerPhone ?? '',
-    address: values.address ?? '',
+    ...filledParts(parts),
+    address,
     region,
     ...(pickup && 'storeId' in pickup ? { storeId: pickup.storeId } : {}),
     ...(oneOff ? { pickup: oneOff } : {}),
@@ -207,10 +261,11 @@ function readRecords(
   };
 }
 
-/** Bounds the address searches of one import. */
-function limited(lookup: AddressLookup): AddressLookup {
+/** Bounds the lookups of one import. */
+function limited<T>(lookup: (value: string) => Promise<T | null>) {
   let spent = 0;
-  return async (address) => (spent++ < LOOKUP_LIMIT ? lookup(address) : null);
+  return async (value: string): Promise<T | null> =>
+    spent++ < LOOKUP_LIMIT ? lookup(value) : null;
 }
 
 export async function importOrders(
@@ -221,6 +276,7 @@ export async function importOrders(
   dryRun: boolean,
   now: number,
   lookup: AddressLookup = async () => null,
+  cepLookup: CepLookup = async () => null,
 ): Promise<ImportReport> {
   const read = readRecords(format, data);
   if ('failure' in read) return { total: 0, imported: 0, errors: [read.failure], dryRun };
@@ -232,10 +288,17 @@ export async function importOrders(
   const placeIds = new Set(places.map((p) => p.id));
   // A dry run checks the file without spending address searches.
   const search = dryRun ? null : limited(lookup);
+  const postal = dryRun ? null : limited(cepLookup);
   const errors: ImportError[] = [];
   let imported = 0;
   for (const { row, record } of read.records) {
-    const parsed = await parseRow(readCells(record), { row, places, lookup: search });
+    const parsed = await parseRow(readCells(record), {
+      row,
+      places,
+      lookup: search,
+      cepLookup: postal,
+      dryRun,
+    });
     if ('errors' in parsed) {
       errors.push(...parsed.errors);
       continue;

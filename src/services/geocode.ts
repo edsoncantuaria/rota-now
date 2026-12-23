@@ -3,6 +3,7 @@
  * type-ahead), Photon or Mapbox, with Photon as fallback and ViaCEP for Brazilian postal codes.
  * Every provider is normalized to {label, lat, lng, number?, approximate?}. */
 import { parseAddress, withNumber, type ParsedAddress } from '../domain/address';
+import { matchesStreet } from '../domain/street-match';
 import {
   DEFAULTS,
   fetchJson,
@@ -45,6 +46,13 @@ async function withCep(config: GeocodeConfig, parsed: ParsedAddress): Promise<Pa
   };
 }
 
+/** Another street is never an answer, whatever number it has. */
+const onTypedStreet = (
+  rows: GeoResult[],
+  { street, number }: ParsedAddress,
+  partial = false,
+): GeoResult[] => rows.filter((row) => matchesStreet(street, !!number, row, partial));
+
 const atNumber = (rows: GeoResult[], number: string): GeoResult[] =>
   rows.filter((row) => row.number?.toLowerCase() === number.toLowerCase());
 
@@ -63,16 +71,19 @@ const streetAndCity = ({ street, city }: ParsedAddress): string =>
 async function resolve(config: GeocodeConfig, query: string): Promise<GeoResult[] | null> {
   const parsed = await withCep(config, parseAddress(query));
   const { street, number, city } = parsed;
+  const matching = (rows: GeoResult[] | null) => rows && onTypedStreet(rows, parsed);
   if (!number) {
-    const found = await primary(config, parsed.cep && street ? `${street}, ${city}` : query);
+    const found = matching(
+      await primary(config, parsed.cep && street ? `${street}, ${city}` : query),
+    );
     if (found?.length || !config.fallbackUrl) return found;
-    return (await photon(config, config.fallbackUrl, query)) ?? found;
+    return matching(await photon(config, config.fallbackUrl, query)) ?? found;
   }
   let failed = true;
   let onStreet: GeoResult[] = [];
   /** Runs one attempt; returns exact hits, otherwise remembers the first street-level ones. */
   const attempt = async (search: Promise<GeoResult[] | null>): Promise<GeoResult[]> => {
-    const rows = await search;
+    const rows = matching(await search);
     if (rows) failed = false;
     if (rows?.length && !onStreet.length) onStreet = rows;
     return atNumber(rows ?? [], number);
@@ -137,14 +148,18 @@ export function suggestAddress(config: GeocodeConfig, query: string): Promise<Ge
   return cached(keyOf(config, 's', query), () => suggest(config, query));
 }
 
-/** A suggestion is as honest as a full search about a number it could not find. */
+/** A suggestion is as honest as a full search about a street or number it could not find. */
 async function suggest(config: GeocodeConfig, query: string): Promise<GeoResult[] | null> {
-  const found = await typeAhead(config, query);
   const parsed = parseAddress(query);
   const { street, number } = parsed;
+  const answer = await typeAhead(config, query);
+  const found = answer && onTypedStreet(answer, parsed, true);
   if (!number) return found;
   let rows = found;
-  if (!rows?.length && street) rows = (await typeAhead(config, streetAndCity(parsed))) ?? found;
+  if (!rows?.length && street) {
+    const simpler = await typeAhead(config, streetAndCity(parsed));
+    rows = simpler ? onTypedStreet(simpler, parsed, true) : found;
+  }
   if (!rows) return null;
   const exact = atNumber(rows, number);
   return exact.length ? exact : approximate(rows, number);

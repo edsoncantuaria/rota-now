@@ -1,8 +1,8 @@
+import { AddressFields } from '../address/AddressFields';
 import { useI18n, type Key } from '../i18n';
 import type { StoreRef } from '../lib/types';
 import { Field, Input } from '../ui/base';
 import type { Place } from './model';
-import { PlaceField } from './PlaceField';
 import type { Picking } from './Planner';
 
 const WINDOW_FIELDS = [
@@ -45,18 +45,12 @@ export function PlannerField({
   const picks = picking?.target === target && picking.id === id;
   return (
     <div>
-      <PlaceField
+      <AddressFields
         label={label}
-        text={place.text}
-        located={place.lat !== null}
-        approximate={place.approximate}
+        value={place}
         picking={picks}
         saved={places}
-        onText={(text) => onChange({ ...place, text, lat: null, lng: null })}
-        onPick={(point, text, approximate) =>
-          onChange({ ...place, ...point, text, approximate, fromMap: false })
-        }
-        initialMode={place.fromMap ? 'map' : 'type'}
+        onChange={onChange}
         onMap={(active) => {
           if (active) onPicking({ target, ...(id ? { id } : {}) });
           else if (picks) onPicking(null);

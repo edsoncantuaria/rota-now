@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../models/address.dart';
 import '../models/models.dart';
 
 class ApiException implements Exception {
@@ -193,6 +194,22 @@ class CourierApi {
     final results = data['results'];
     if (results is! List) return const [];
     return [for (final item in results) PlaceSuggestion.fromJson(item)];
+  }
+
+  /// Street, district, city and state of a postal code.
+  Future<AddressParts> cep(String digits) async => AddressParts.fromJson(
+    await sendRaw('GET', '/api/courier/cep?cep=$digits', null),
+  );
+
+  /// Address of a map point; null when the provider knows nothing there.
+  Future<PlaceSuggestion?> reverseGeocode(GeoPoint point) async {
+    final data = await sendRaw(
+      'GET',
+      '/api/courier/geocode/reverse?lat=${point.lat}&lng=${point.lng}',
+      null,
+    );
+    final results = data['results'];
+    return results is List && results.isNotEmpty ? PlaceSuggestion.fromJson(results.first) : null;
   }
 
   /// Routing engines can take longer than the other calls.

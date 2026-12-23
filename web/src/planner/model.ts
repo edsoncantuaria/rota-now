@@ -1,17 +1,12 @@
+import { filledParts, partsOf } from '../../../src/domain/address-fields';
+import { coordinates, emptyAddress, type AddressValue } from '../address/model';
 import { parseClock } from '../lib/format';
 import type { LatLng, Order, Vehicle } from '../lib/types';
 
-export interface Place {
-  lat: number | null;
-  lng: number | null;
-  text: string;
+export interface Place extends AddressValue {
   readyFrom: string;
   dueBy: string;
   dwell: string;
-  /** Set by a map click: the camera stays where it is. */
-  fromMap?: boolean | undefined;
-  /** Only the street was found; the number is as typed. */
-  approximate?: boolean | undefined;
 }
 
 export interface Pair {
@@ -38,18 +33,13 @@ export interface Draft {
 }
 
 export const emptyPlace = (): Place => ({
-  lat: null,
-  lng: null,
-  text: '',
+  ...emptyAddress(),
   readyFrom: '',
   dueBy: '',
   dwell: '3',
 });
 
-export const placeAt = (
-  point: LatLng,
-  text = `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`,
-): Place => ({
+export const placeAt = (point: LatLng, text = coordinates(point)): Place => ({
   ...emptyPlace(),
   lat: point.lat,
   lng: point.lng,
@@ -85,7 +75,11 @@ export type DraftError =
   'planner.needStart' | 'planner.needStops' | 'planner.needEnd' | 'new.invalidTime';
 
 function toPlace(place: Place, windows: boolean, base: number) {
-  const body: Record<string, unknown> = { lat: place.lat, lng: place.lng };
+  const body: Record<string, unknown> = {
+    ...filledParts(place),
+    lat: place.lat,
+    lng: place.lng,
+  };
   const label = place.text.trim().slice(0, 120);
   if (label) body.label = label;
   if (!windows) return { body, ok: true };
@@ -128,7 +122,14 @@ export function toPlanRequest(
     start,
     ...(draft.endMode === 'return'
       ? { end: { mode: 'return' }, returnToStart: true }
-      : { end: { lat: draft.end.lat, lng: draft.end.lng, label: draft.end.text.slice(0, 120) } }),
+      : {
+          end: {
+            ...filledParts(draft.end),
+            lat: draft.end.lat,
+            lng: draft.end.lng,
+            label: draft.end.text.slice(0, 120),
+          },
+        }),
     items: pairs.map((p) => ({
       id: p.id,
       ...(p.orderId ? { orderId: p.orderId } : {}),
@@ -148,16 +149,25 @@ export function draftFromOrders(orders: readonly Order[], start: LatLng | null):
   const draft = emptyDraft();
   const first = orders[0];
   const origin = start ?? (first ? { lat: first.store.lat, lng: first.store.lng } : null);
-  if (origin) draft.start = placeAt(origin, start ? '' : (first?.store.name ?? ''));
+  if (origin)
+    draft.start = start
+      ? placeAt(origin, '')
+      : { ...placeAt(origin, first?.store.name ?? ''), ...partsOf(first?.store ?? {}) };
   for (const order of orders) {
-    const dropoff = placeAt(order.dest, `${order.label} · ${order.customer}`);
+    const dropoff = {
+      ...placeAt(order.dest, `${order.label} · ${order.customer}`),
+      ...partsOf(order),
+    };
     if (collected.includes(order.storedStatus))
       draft.singles.push({ id: newId(), type: 'dropoff', place: dropoff });
     else
       draft.pairs.push({
         id: newId(),
         orderId: order.id,
-        pickup: placeAt(order.store, `${order.label} · ${order.store.name}`),
+        pickup: {
+          ...placeAt(order.store, `${order.label} · ${order.store.name}`),
+          ...partsOf(order.store),
+        },
         dropoff,
       });
   }

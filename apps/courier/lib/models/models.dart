@@ -1,6 +1,8 @@
 /// Wire models of the RotaNow courier API (see openapi.yaml).
 library;
 
+import 'address.dart';
+
 double _d(Object? value, [double fallback = 0]) =>
     value is num ? value.toDouble() : fallback;
 
@@ -142,6 +144,7 @@ class CourierOrder {
     this.labelCode = '',
     this.weightKg,
     this.volumeM3,
+    this.parts = const AddressParts(),
   });
 
   factory CourierOrder.fromJson(Object? json) {
@@ -165,6 +168,7 @@ class CourierOrder {
       labelCode: _s(map['labelCode']),
       weightKg: _dn(map['weightKg']),
       volumeM3: _dn(map['volumeM3']),
+      parts: AddressParts.fromJson(map),
     );
   }
 
@@ -174,6 +178,7 @@ class CourierOrder {
   final String customer;
   final String customerPhone;
   final String address;
+  final AddressParts parts;
   final String note;
   final String storeName;
   final GeoPoint store;
@@ -208,6 +213,7 @@ class CourierOrder {
     labelCode: labelCode,
     weightKg: weightKg,
     volumeM3: volumeM3,
+    parts: parts,
   );
 
   bool get pickedUp =>
@@ -389,6 +395,7 @@ class PlanStop {
     this.legDistanceM = 0,
     this.legDurationS = 0,
     this.completed = false,
+    this.parts = const AddressParts(),
   });
 
   factory PlanStop.fromJson(Object? json) {
@@ -414,6 +421,7 @@ class PlanStop {
       legDistanceM: _i(map['legDistanceM']),
       legDurationS: _i(map['legDurationS']),
       completed: _b(map['completed'], false),
+      parts: AddressParts.fromJson(map),
     );
   }
 
@@ -421,6 +429,7 @@ class PlanStop {
   final String type;
   final String id;
   final String label;
+  final AddressParts parts;
   final double lat;
   final double lng;
   final String? pairId;
@@ -588,10 +597,16 @@ class PlaceSuggestion {
     this.address,
     this.number,
     this.approximate = false,
+    this.street,
+    this.district,
+    this.city,
+    this.uf,
+    this.cep,
   });
 
   factory PlaceSuggestion.fromJson(Object? json) {
     final map = _map(json);
+    String? read(String key) => map[key] is String ? map[key] as String : null;
     return PlaceSuggestion(
       label: _s(map['label'], _s(map['address'])),
       address: map['address'] is String ? map['address'] as String : null,
@@ -599,6 +614,11 @@ class PlaceSuggestion {
       lng: _d(map['lng']),
       number: map['number'] is String ? map['number'] as String : null,
       approximate: map['approximate'] == true,
+      street: read('street'),
+      district: read('district'),
+      city: read('city'),
+      uf: read('uf'),
+      cep: read('cep'),
     );
   }
 
@@ -606,6 +626,11 @@ class PlaceSuggestion {
   final String? address;
   final String? number;
   final bool approximate;
+  final String? street;
+  final String? district;
+  final String? city;
+  final String? uf;
+  final String? cep;
   final double lat;
   final double lng;
 }
@@ -768,6 +793,7 @@ class RouteStop {
     this.feasible = true,
     this.reason = '',
     this.completed = false,
+    this.parts = const AddressParts(),
   });
 
   final String key;
@@ -783,6 +809,7 @@ class RouteStop {
   final bool feasible;
   final String reason;
   final bool completed;
+  final AddressParts parts;
 
   bool get isPickup => kind == 'pickup' || kind == 'singlePickup';
 
@@ -802,6 +829,7 @@ class RouteStop {
     feasible: feasible,
     reason: reason,
     completed: completed ?? this.completed,
+    parts: parts,
   );
 }
 

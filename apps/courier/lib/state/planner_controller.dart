@@ -77,6 +77,32 @@ class PlannerController extends ChangeNotifier {
     }
   }
 
+  /// Fills the empty address fields of every place marked by hand at [point].
+  Future<void> describe(GeoPoint point) async {
+    final PlaceSuggestion? found;
+    try {
+      found = await api.reverseGeocode(point);
+    } on ApiException catch (failure) {
+      errorCode = failure.code;
+      notifyListeners();
+      return;
+    }
+    if (found == null) return;
+    PlaceDraft name(PlaceDraft place) =>
+        place.fromMap && place.point == point ? place.withPointAddress(found!) : place;
+    updateDraft(
+      (d) => d.copyWith(
+        start: name(d.start),
+        end: name(d.end),
+        pairs: [
+          for (final pair in d.pairs)
+            pair.copyWith(pickup: name(pair.pickup), dropoff: name(pair.dropoff)),
+        ],
+        singles: [for (final single in d.singles) single.copyWith(place: name(single.place))],
+      ),
+    );
+  }
+
   Future<({List<PlaceSuggestion> results, String? error})> searchPlaces(
     String query, {
     bool suggest = false,

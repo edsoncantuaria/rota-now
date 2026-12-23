@@ -10,7 +10,7 @@ import {
 } from '../playwright.config';
 import { createOsrmDouble } from '../test/helpers/osrm-double';
 import { createSmtpDouble } from '../test/helpers/smtp-double';
-import { PLACES } from './places';
+import { CEPS, PLACES } from './places';
 import { startMercadoPagoDouble } from './mp-double';
 
 const TILE_PNG = Buffer.from(
@@ -27,6 +27,11 @@ let tileCount = 0;
 const geocode = createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://x');
   response.writeHead(200, { 'content-type': 'application/json' });
+  const cep = /^\/ws\/(\d{8})\/json\/$/.exec(url.pathname)?.[1];
+  if (cep) {
+    response.end(JSON.stringify(CEPS[cep] ?? { erro: true }));
+    return;
+  }
   if (url.pathname === '/reverse') {
     const at = { lat: url.searchParams.get('lat'), lon: url.searchParams.get('lon') };
     response.end(JSON.stringify({ ...at, display_name: PLACES[2]!.name }));
@@ -38,7 +43,9 @@ const geocode = createServer((request, response) => {
     .split(',')[0]!
     .replace(/\s+\d+\s*$/, '')
     .toLowerCase();
-  const found = PLACES.filter((p) => p.name.toLowerCase().includes(q));
+  const found = PLACES.filter(
+    (p) => p.name.toLowerCase().includes(q) || (!!p.near && q.includes(p.near)),
+  );
   response.end(
     JSON.stringify(
       found.map((p) => ({ lat: String(p.lat), lon: String(p.lng), display_name: p.name })),

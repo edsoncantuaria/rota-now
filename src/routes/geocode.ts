@@ -15,22 +15,26 @@ import {
   type GeoResult,
   type GeocodeConfig,
 } from '../services/geocode';
+import { lookupCep } from '../services/cep';
 import { clientIp } from './http';
 
 export const geocodeRoutes = new Hono<AppBindings>();
 
-const LIMITS = { search: 30, suggest: 90, reverse: 30 } as const;
+const LIMITS = { search: 30, suggest: 90, reverse: 30, cep: 60 } as const;
+
+async function allowed(c: Context<AppBindings>, kind: keyof typeof LIMITS): Promise<boolean> {
+  const key = `geocode:${kind}:${c.get('user').businessId}:${clientIp(c)}`;
+  return allow(getDb(c.env), { key, max: LIMITS[kind], windowMs: MINUTE }, Date.now());
+}
 
 async function answer(
   c: Context<AppBindings>,
-  kind: keyof typeof LIMITS,
+  kind: Exclude<keyof typeof LIMITS, 'cep'>,
   run: (config: GeocodeConfig) => Promise<GeoResult[] | null>,
 ): Promise<Response> {
   const config = geocodeConfig(c.env);
   if (!knownProvider(config.provider)) return c.json({ error: 'geocode_unconfigured' }, 503);
-  const key = `geocode:${kind}:${c.get('user').businessId}:${clientIp(c)}`;
-  if (!(await allow(getDb(c.env), { key, max: LIMITS[kind], windowMs: MINUTE }, Date.now())))
-    return c.json({ error: 'too_many_attempts' }, 429);
+  if (!(await allowed(c, kind))) return c.json({ error: 'too_many_attempts' }, 429);
   const results = await run(config);
   if (results === null) return c.json({ error: 'geocode_failed' }, 502);
   return c.json({ results });
@@ -50,4 +54,13 @@ geocodeRoutes.get('/reverse', async (c) => {
   const lng = Number(c.req.query('lng') || NaN);
   if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return c.json({ error: 'invalid_data' }, 400);
   return answer(c, 'reverse', (config) => reverseAddress(config, lat, lng));
+});
+
+geocodeRoutes.get('/cep', async (c) => {
+  const cep = (c.req.query('cep') ?? '').trim();
+  if (!/^\d{5}-?\d{3}$/.test(cep)) return c.json({ error: 'invalid_data' }, 400);
+  if (!(await allowed(c, 'cep'))) return c.json({ error: 'too_many_attempts' }, 429);
+  const found = await lookupCep(geocodeConfig(c.env), cep);
+  if (found.ok) return c.json(found.address);
+  return c.json({ error: found.error }, found.error === 'cep_not_found' ? 404 : 502);
 });

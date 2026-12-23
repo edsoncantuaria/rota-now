@@ -14,6 +14,8 @@ export type Vehicle = 'truck' | 'van' | 'car' | 'moto' | 'bike';
 export type GpsSignal = 'mock_gps' | 'ip_mismatch' | 'impossible_speed';
 export type Role = 'admin' | 'dispatcher' | 'viewer';
 
+import type { AddressParts } from '../../../src/domain/address-fields';
+
 export interface LatLng {
   lat: number;
   lng: number;
@@ -77,14 +79,14 @@ export interface Proposal {
 
 export type PlaceKind = 'store' | 'depot' | 'fixed';
 
-export interface StoreRef extends LatLng {
+export interface StoreRef extends LatLng, Partial<AddressParts> {
   id: string;
   name: string;
   address?: string;
   kind?: PlaceKind;
 }
 
-export interface Order {
+export interface Order extends Partial<AddressParts> {
   id: string;
   number: number;
   label: string;
@@ -188,7 +190,7 @@ export interface Occurrence {
   photoUrl?: string | null;
 }
 
-export interface PlanStop extends LatLng {
+export interface PlanStop extends LatLng, Partial<AddressParts> {
   order: number;
   seq?: number;
   type: 'start' | 'end' | 'pickup' | 'dropoff' | 'single';

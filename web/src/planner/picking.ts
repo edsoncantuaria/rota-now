@@ -1,4 +1,5 @@
-import { reverseGeocode } from '../lib/geocode';
+import { atPoint, coordinates, withPointAddress } from '../address/model';
+import { reverseGeocode, type GeoResult } from '../lib/geocode';
 import type { LatLng } from '../lib/types';
 import { emptyPlace, newId, placeAt, type Draft, type Place } from './model';
 import type { Picking, PlannerState } from './Planner';
@@ -6,19 +7,12 @@ import type { Picking, PlannerState } from './Planner';
 /** Applies a map click to the field that is waiting for a point. */
 function place(draft: Draft, { target, id }: Picking, point: LatLng): Draft {
   const picked = { ...placeAt(point), fromMap: true };
-  const move = (current: Place): Place => ({
-    ...current,
-    lat: point.lat,
-    lng: point.lng,
-    text: picked.text,
-    fromMap: true,
-    approximate: false,
-  });
+  const move = (current: Place): Place => atPoint(current, point);
   switch (target) {
     case 'start':
-      return { ...draft, start: { ...draft.start, ...picked } };
+      return { ...draft, start: move(draft.start) };
     case 'end':
-      return { ...draft, end: picked };
+      return { ...draft, end: move(draft.end) };
     case 'new-single':
       return {
         ...draft,
@@ -27,7 +21,7 @@ function place(draft: Draft, { target, id }: Picking, point: LatLng): Draft {
     case 'new-pair':
       return {
         ...draft,
-        pairs: draft.pairs.map((p) => (p.id === id ? { ...p, dropoff: picked } : p)),
+        pairs: draft.pairs.map((p) => (p.id === id ? { ...p, dropoff: move(p.dropoff) } : p)),
       };
     case 'single':
       return {
@@ -42,13 +36,13 @@ function place(draft: Draft, { target, id }: Picking, point: LatLng): Draft {
   }
 }
 
-/** Writes the address of a clicked point into every field still showing its coordinates. */
-function named(draft: Draft, point: LatLng, address: string): Draft {
-  const coordinates = placeAt(point).text;
-  const name = (p: Place): Place =>
-    p.lat === point.lat && p.lng === point.lng && p.text === coordinates
-      ? { ...p, text: address }
-      : p;
+/** Writes the address of a clicked point into the empty fields of every place marked there. */
+function named(draft: Draft, point: LatLng, found: GeoResult): Draft {
+  const name = (p: Place): Place => {
+    if (p.lat !== point.lat || p.lng !== point.lng) return p;
+    if (!p.street && p.text !== coordinates(point)) return p;
+    return withPointAddress(p, found);
+  };
   return {
     ...draft,
     start: name(draft.start),
@@ -67,8 +61,8 @@ export function mapPicker(
   const change = (update: (draft: Draft) => Draft) =>
     setPlanner((s) => ({ ...s, draft: update(s.draft), result: null, planId: null, sent: null }));
   const describe = (point: LatLng) =>
-    reverseGeocode(point).then((address) => {
-      if (address) setPlanner((s) => ({ ...s, draft: named(s.draft, point, address) }));
+    reverseGeocode(point).then((found) => {
+      if (found) setPlanner((s) => ({ ...s, draft: named(s.draft, point, found) }));
     }, onError);
   return (point) => {
     void describe(point);

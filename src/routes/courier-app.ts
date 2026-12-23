@@ -41,7 +41,14 @@ import { recordEvent, transitionOrder } from '../services/orders';
 import { pendingFor, sweep } from '../services/proposals';
 import { answerProposal } from '../services/route-changes';
 import { acknowledgePlan, buildPlan, courierAssignedPlan } from '../services/planning';
-import { geocodeConfig, knownProvider, searchAddress, suggestAddress } from '../services/geocode';
+import {
+  geocodeConfig,
+  knownProvider,
+  reverseAddress,
+  searchAddress,
+  suggestAddress,
+} from '../services/geocode';
+import { lookupCep } from '../services/cep';
 import { submitPod } from '../services/pod';
 import { POSITION_LIMIT, ingestPositions } from '../services/positions';
 import { pushTrackingOrder } from '../services/tracking';
@@ -612,6 +619,33 @@ courierAppRoutes.get('/geocode', async (c) => {
   const results = await (suggest ? suggestAddress : searchAddress)(config, query);
   if (results === null) return c.json({ error: 'geocode_failed' }, 502);
   return c.json({ results });
+});
+
+courierAppRoutes.get('/geocode/reverse', async (c) => {
+  const { courierId } = c.get('courier');
+  const config = geocodeConfig(c.env);
+  if (!knownProvider(config.provider)) return c.json({ error: 'geocode_unconfigured' }, 503);
+  const lat = Number(c.req.query('lat') || NaN);
+  const lng = Number(c.req.query('lng') || NaN);
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return c.json({ error: 'invalid_data' }, 400);
+  const limit = { key: `courier-reverse:${courierId}`, max: 30, windowMs: 60_000 };
+  if (!(await allow(getDb(c.env), limit, Date.now())))
+    return c.json({ error: 'too_many_attempts' }, 429);
+  const results = await reverseAddress(config, lat, lng);
+  if (results === null) return c.json({ error: 'geocode_failed' }, 502);
+  return c.json({ results });
+});
+
+courierAppRoutes.get('/cep', async (c) => {
+  const { courierId } = c.get('courier');
+  const cep = (c.req.query('cep') ?? '').trim();
+  if (!/^\d{5}-?\d{3}$/.test(cep)) return c.json({ error: 'invalid_data' }, 400);
+  const limit = { key: `courier-cep:${courierId}`, max: 60, windowMs: 60_000 };
+  if (!(await allow(getDb(c.env), limit, Date.now())))
+    return c.json({ error: 'too_many_attempts' }, 429);
+  const found = await lookupCep(geocodeConfig(c.env), cep);
+  if (found.ok) return c.json(found.address);
+  return c.json({ error: found.error }, found.error === 'cep_not_found' ? 404 : 502);
 });
 
 courierAppRoutes.post('/detours', async (c) => {

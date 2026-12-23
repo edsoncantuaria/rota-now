@@ -11,6 +11,7 @@ import {
   submitProof,
   watch,
   ORIGIN,
+  field,
 } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -33,11 +34,13 @@ test('creates a delivery from an address search and shows its code once', async 
   await page.getByRole('button', { name: 'New load' }).click();
   const form = page.getByRole('dialog', { name: 'New load' });
   await form.getByRole('button', { name: 'Create load' }).click();
-  await expect(form.getByText('Pick an address from the search results.')).toBeVisible();
+  await expect(
+    form.getByText('Locate the address on the map or mark a nearby point.'),
+  ).toBeVisible();
+  await expect(form.getByText('Enter the street.')).toBeVisible();
   await form.getByLabel('Customer').fill('Nina Prado');
   await form.getByLabel('Phone').fill('21988887777');
-  await form.getByLabel('Delivery address', { exact: true }).fill('Catete');
-  await form.getByLabel('Delivery address', { exact: true }).press('Enter');
+  await field(form, 'Delivery address', 'Street').fill('Catete');
   await form.getByRole('button', { name: /Rua do Catete/ }).click();
   await expectAccessible(page);
   await form.getByRole('button', { name: 'Create load' }).click();

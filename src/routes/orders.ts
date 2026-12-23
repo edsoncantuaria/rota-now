@@ -23,6 +23,7 @@ import {
 } from '../services/chat';
 import { historyCsv, historyFor } from '../services/history';
 import { geocodeConfig, searchAddress } from '../services/geocode';
+import { lookupCep } from '../services/cep';
 import { importOrders } from '../services/imports';
 import { exportOrders, ordersCsv } from '../services/orders-export';
 import { listOccurrences, occurrenceAsset } from '../services/occurrences';
@@ -126,6 +127,10 @@ orderRoutes.post('/import', async (c) => {
     async (address) => {
       const [found] = (await searchAddress(geocodeConfig(c.env), address)) ?? [];
       return found ? { lat: found.lat, lng: found.lng } : null;
+    },
+    async (cep) => {
+      const found = await lookupCep(geocodeConfig(c.env), cep);
+      return found.ok ? found.address : null;
     },
   );
   return c.json(report);

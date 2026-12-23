@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { newBusiness, newCourier, openBoard, watch } from './helpers';
+import { newBusiness, newCourier, openBoard, watch, field } from './helpers';
 
 const HERE = { latitude: -22.9068, longitude: -43.1729 };
 
@@ -39,9 +39,8 @@ test('shows the dispatcher on the map and uses the position as the start point',
     .getByRole('button', { name: 'Device location' })
     .click();
   await page.getByRole('button', { name: 'Type address' }).first().click();
-  await expect(page.getByRole('textbox', { name: 'Start point A', exact: true })).toHaveValue(
-    'Rua do Catete, 310, Catete',
-  );
+  await expect(field(page, 'Start point A', 'Street')).toHaveValue('Rua do Catete');
+  await expect(field(page, 'Start point A', 'Number')).toHaveValue('310');
   await expect(page.getByRole('button', { name: 'Continue' })).toBeEnabled();
 });
 

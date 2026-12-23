@@ -355,8 +355,8 @@ void main() {
     expect(find.text('Route Planner'), findsWidgets);
     await tapKey(tester, const Key('location-start'));
     expect(h.planner.draft.start.located, isTrue);
-    // Only the chosen way of giving point A is on screen; the point survives the switch.
-    expect(find.byKey(const Key('place-start')), findsNothing);
+    // The fields stay on screen whatever pins the point; the point survives the switch.
+    expect(find.byKey(const Key('place-start')), findsOneWidget);
     expect(find.byKey(const Key('placeValue-start')), findsOneWidget);
     await tapKey(tester, const Key('type-start'));
     expect(find.byKey(const Key('place-start')), findsOneWidget);
@@ -368,7 +368,8 @@ void main() {
       find.byKey(const Key('place-sheet-single')),
       'Avenida Rio Branco',
     );
-    await tapKey(tester, const Key('search-sheet-single'));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
     expect(find.text('Avenida Rio Branco, 100, Rio de Janeiro'), findsOneWidget);
     await tester.tap(find.text('Avenida Rio Branco, 100, Rio de Janeiro'));
     await tester.pumpAndSettle();

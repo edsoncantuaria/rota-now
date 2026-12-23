@@ -1,5 +1,7 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { composeAddress, partsOf, type AddressParts } from '../../../src/domain/address-fields';
+import { emptyAddress, fromRecord, isPinned, type AddressValue } from '../address/model';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import type { LatLng, PlaceKind } from '../lib/types';
@@ -7,7 +9,7 @@ import { PointPicker } from './PointPicker';
 import { Button, cx, Field, IconButton, Input, Segmented, Select } from '../ui/base';
 import { Drawer, LoadFailed, Section, useFeedback } from '../ui/overlay';
 
-interface StoreFull extends LatLng {
+interface StoreFull extends LatLng, Partial<AddressParts> {
   id: string;
   name: string;
   address: string;
@@ -39,8 +41,7 @@ export function StoresPanel({
   const [stores, setStores] = useState<StoreFull[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [name, setName] = useState('');
-  const [address, setAddress] = useState('');
-  const [point, setPoint] = useState<LatLng | null>(null);
+  const [place, setPlace] = useState<AddressValue>(emptyAddress);
   const [kind, setKind] = useState<PlaceKind>('store');
   const [editing, setEditing] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -77,16 +78,14 @@ export function StoresPanel({
   const reset = () => {
     setEditing(null);
     setName('');
-    setAddress('');
-    setPoint(null);
+    setPlace(emptyAddress());
     setKind('store');
   };
 
   const edit = (store: StoreFull) => {
     setEditing(store.id);
     setName(store.name);
-    setAddress(store.address);
-    setPoint({ lat: store.lat, lng: store.lng });
+    setPlace(fromRecord(store));
     setKind(store.kind);
   };
 
@@ -249,11 +248,18 @@ export function StoresPanel({
             onSubmit={(e) => {
               e.preventDefault();
               if (name.trim().length < 2) return toast(t('auth.field.invalid'), 'bad');
-              if (!point) return toast(t('new.needPin'), 'bad');
+              if (!isPinned(place)) return toast(t('new.needPin'), 'bad');
               void run(async () => {
                 await api(editing ? `/api/stores/${editing}` : '/api/stores', {
                   method: editing ? 'PATCH' : 'POST',
-                  body: { name, address: address.slice(0, 160), kind, ...point },
+                  body: {
+                    name,
+                    ...partsOf(place),
+                    address: place.street ? composeAddress(place) : place.text,
+                    kind,
+                    lat: place.lat,
+                    lng: place.lng,
+                  },
                 });
                 reset();
               });
@@ -271,10 +277,8 @@ export function StoresPanel({
             <PointPicker
               key={editing ?? 'new'}
               label={t('common.address')}
-              text={address}
-              point={point}
-              onText={setAddress}
-              onPoint={setPoint}
+              value={place}
+              onChange={setPlace}
             />
             <div className="flex gap-1.5">
               <Button type="submit" className="flex-1">

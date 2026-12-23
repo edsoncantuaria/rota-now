@@ -1,3 +1,4 @@
+import { partsOf } from '../domain/address-fields';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
@@ -165,6 +166,7 @@ export async function listStores(db: AppDb, businessId: string) {
     id: store.id,
     name: store.name,
     address: store.address,
+    ...partsOf(store),
     lat: store.lat,
     lng: store.lng,
     active: store.active === 1,
@@ -188,6 +190,7 @@ export async function createStore(
 ) {
   const id = crypto.randomUUID();
   await db.insert(stores).values({
+    ...partsOf(input),
     id,
     businessId,
     name: input.name,
@@ -217,6 +220,8 @@ export async function updateStore(
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.kind !== undefined ? { kind: input.kind } : {}),
       ...(input.address !== undefined ? { address: input.address } : {}),
+      // A new address replaces every piece; a change of name or point keeps them.
+      ...(input.address !== undefined || input.street !== undefined ? partsOf(input) : {}),
       ...(input.lat !== undefined ? { lat: input.lat } : {}),
       ...(input.lng !== undefined ? { lng: input.lng } : {}),
       ...(input.active !== undefined ? { active: input.active ? 1 : 0 } : {}),

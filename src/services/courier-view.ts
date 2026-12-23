@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { AppDb } from '../db/client';
 import { businesses, orders, stores } from '../db/schema';
+import { partsOf } from '../domain/address-fields';
 import { CODE_ATTEMPTS } from '../domain/orders';
 import { courierHome } from './courier-flow';
 import { label, loadContext, routeOf, toCourierDto } from './order-dto';
@@ -20,6 +21,7 @@ function toCourierOrder(order: OrderRow, store: StoreRow) {
     customer: order.customer,
     customerPhone: order.customerPhone,
     address: order.address,
+    ...partsOf(order),
     note: order.note,
     weightKg: order.weightKg,
     volumeM3: order.volumeM3,

@@ -22,6 +22,7 @@ const vars = {
   GEOCODE_PROVIDER: 'nominatim',
   GEOCODE_URL: `http://127.0.0.1:${GEOCODE_PORT}`,
   GEOCODE_CONTACT: 'e2e@rotanow.test',
+  VIACEP_URL: `http://127.0.0.1:${GEOCODE_PORT}`,
   // Local run: ignore the network's own geolocation; specs send test headers instead.
   GEO_TEST_HEADERS: '1',
   OSRM_BASE_URL: `http://127.0.0.1:${OSRM_PORT}`,

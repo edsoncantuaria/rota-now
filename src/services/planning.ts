@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte } from 'drizzle-orm';
 import type { z } from 'zod';
+import { filledParts, partsOf, searchQuery, type AddressParts } from '../domain/address-fields';
 import { haversineM, type LatLng } from '../domain/geo';
 import {
   evaluatePdptwOrder,
@@ -26,7 +27,7 @@ import { newId } from '../lib/crypto';
 import { notify } from '../live/notify';
 import { createAlert } from './alerts';
 import { geocodeConfig, searchAddress } from './geocode';
-import { ordersOf, planFinished } from './route-state';
+import { insertStops, ordersOf, planFinished } from './route-state';
 
 type PlanInput = z.infer<typeof routePlanInput>;
 type OptimizeInput = z.infer<typeof optimizeInput>;
@@ -37,6 +38,7 @@ export interface ResolvedPlace {
   lng: number;
   label: string;
   address?: string;
+  parts?: Partial<AddressParts>;
 }
 
 export type PlaceResult =
@@ -44,6 +46,7 @@ export type PlaceResult =
 
 async function resolvePlace(env: Env, place: PlanPlace): Promise<PlaceResult> {
   const address = place.address?.trim();
+  const parts = filledParts(place);
   if (place.lat !== undefined && place.lng !== undefined) {
     return {
       ok: true,
@@ -52,11 +55,14 @@ async function resolvePlace(env: Env, place: PlanPlace): Promise<PlaceResult> {
         lng: place.lng,
         label: place.label ?? address ?? `${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`,
         ...(address ? { address } : {}),
+        parts,
       },
     };
   }
   if (!address) return { ok: false, error: 'place_not_found' };
-  const results = await searchAddress(geocodeConfig(env), address);
+  // Complement and postal code only confuse a geocoder.
+  const query = parts.street ? searchQuery(place) : address;
+  const results = await searchAddress(geocodeConfig(env), query);
   if (results === null) return { ok: false, error: 'geocode_failed' };
   const first = results[0];
   if (!first) return { ok: false, error: 'place_not_found' };
@@ -67,6 +73,7 @@ async function resolvePlace(env: Env, place: PlanPlace): Promise<PlaceResult> {
       lng: first.lng,
       label: place.label ?? first.label ?? address,
       address,
+      parts,
     },
   };
 }
@@ -85,7 +92,7 @@ export interface PlannedLeg {
   source: RouteSource;
 }
 
-export interface PlannedStop {
+export interface PlannedStop extends Partial<AddressParts> {
   order: number;
   type: PdptwStopType;
   id: string;
@@ -303,6 +310,9 @@ export async function buildPlan(env: Env, input: PlanInput, now: number): Promis
       serviceMinutes: input.start.serviceMinutes ?? 0,
     }),
   ];
+  // The address pieces travel beside the solver, by node id.
+  const pieces = new Map<string, Partial<AddressParts>>([['start', start.parts ?? {}]]);
+  pieces.set('end', end.parts ?? start.parts ?? {});
   for (let i = 0; i < input.items.length; i += 1) {
     const item = input.items[i] as PlanInput['items'][number];
     const pairId = item.id ?? `item-${i + 1}`;
@@ -310,6 +320,8 @@ export async function buildPlan(env: Env, input: PlanInput, now: number): Promis
     if (!pickup.ok) return pickup;
     const dropoff = await resolvePlace(env, item.dropoff);
     if (!dropoff.ok) return dropoff;
+    pieces.set(`pickup:${pairId}`, pickup.place.parts ?? {});
+    pieces.set(`dropoff:${pairId}`, dropoff.place.parts ?? {});
     nodes.push(
       pdptwNode({
         id: `pickup:${pairId}`,
@@ -343,6 +355,7 @@ export async function buildPlan(env: Env, input: PlanInput, now: number): Promis
     const single = input.singles[i] as PlanInput['singles'][number];
     const resolved = await resolvePlace(env, single);
     if (!resolved.ok) return resolved;
+    pieces.set(`single:${single.type ?? 'stop'}:${i + 1}`, resolved.place.parts ?? {});
     nodes.push(
       pdptwNode({
         id: `single:${single.type ?? 'stop'}:${i + 1}`,
@@ -401,6 +414,7 @@ export async function buildPlan(env: Env, input: PlanInput, now: number): Promis
     const index = solution.order[stop.order - 1] as number;
     const legInfo = legByTo.get(index);
     return {
+      ...pieces.get(stop.id),
       order: stop.order,
       type: stop.type,
       id: stop.id,
@@ -454,6 +468,7 @@ function stopToRow(
   stop: PlannedStop,
 ): typeof routePlanStops.$inferInsert {
   return {
+    ...partsOf(stop),
     id: newId(),
     planId,
     businessId,
@@ -504,10 +519,10 @@ export async function savePlan(
     status: 'draft',
     createdAt: now,
   });
-  if (result.stops.length > 0)
-    await db
-      .insert(routePlanStops)
-      .values(result.stops.map((stop) => stopToRow(id, businessId, stop)));
+  await insertStops(
+    db,
+    result.stops.map((stop) => stopToRow(id, businessId, stop)),
+  );
   if (!result.feasible)
     await createAlert(
       db,
@@ -608,6 +623,7 @@ export async function getPlan(db: AppDb, businessId: string, planId: string) {
     result,
     geometry,
     stops: stops.map((stop) => ({
+      ...filledParts(stop),
       id: stop.id,
       seq: stop.seq,
       type: stop.type,
@@ -676,6 +692,7 @@ export async function assignPlan(
       planId,
       assignedAt: now,
       stops: stops.map((stop) => ({
+        ...filledParts(stop),
         seq: stop.seq,
         type: stop.type,
         label: stop.label,
@@ -730,6 +747,7 @@ export async function courierAssignedPlan(db: AppDb, businessId: string, courier
     source: plan.source,
     geometry: plan.geometryJson ? (JSON.parse(plan.geometryJson) as unknown) : null,
     stops: stops.map((stop) => ({
+      ...filledParts(stop),
       id: stop.id,
       seq: stop.seq,
       type: stop.type,
@@ -992,6 +1010,7 @@ export async function courierReplay(
       durationS: plan.durationS,
       source: plan.source,
       stops: stops.map((stop) => ({
+        ...filledParts(stop),
         seq: stop.seq,
         type: stop.type,
         label: stop.label,

@@ -7,6 +7,13 @@ export type ImportColumn =
   | 'customerPhone'
   | 'address'
   | 'region'
+  | 'district'
+  | 'cep'
+  | 'houseNumber'
+  | 'complement'
+  | 'reference'
+  | 'city'
+  | 'uf'
   | 'storeId'
   | 'pickup'
   | 'note'
@@ -32,7 +39,15 @@ const ALIASES: Record<ImportColumn, string> = {
     'customerphone phone phonenumber telephone mobile telefone tel fone celular whatsapp telefono movil',
   address:
     'address deliveryaddress endereco enderecoentrega enderecodeentrega logradouro direccion direccionentrega direcciondeentrega entrega destino dropoff delivery destination',
-  region: 'region regiao bairro zona barrio neighborhood neighbourhood district',
+  region: 'region regiao zona',
+  /** A neighbourhood fills the address and still names the region when it matches one. */
+  district: 'bairro barrio neighborhood neighbourhood district',
+  cep: 'cep zip zipcode postalcode postcode codigopostal',
+  houseNumber: 'numero number housenumber',
+  complement: 'complemento complement',
+  reference: 'referencia reference pontodereferencia referencepoint puntodereferencia',
+  city: 'cidade city ciudad',
+  uf: 'uf state estado',
   storeId: 'storeid',
   pickup:
     'store storename pickup pickupaddress coleta enderecocoleta enderecodecoleta origem loja deposito depot warehouse recogida direccionrecogida origen tienda origin',

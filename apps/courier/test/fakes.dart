@@ -926,6 +926,18 @@ class FakeBackend {
       if (planFail) return jsonResponse({'error': 'geocode_failed'}, 502);
       return jsonResponse(planResultJson());
     }
+    if (path == '/api/courier/cep') {
+      return request.url.queryParameters['cep'] == '21745680'
+          ? jsonResponse({
+              'cep': '21745680',
+              'street': 'Rua Cleudes da Silva',
+              'district': 'Jardim Sulacap',
+              'city': 'Rio de Janeiro',
+              'uf': 'RJ',
+            })
+          : jsonResponse({'error': 'cep_not_found'}, 404);
+    }
+    if (path == '/api/courier/geocode/reverse') return jsonResponse({'results': []});
     if (path == '/api/courier/geocode') {
       geocodeRequests.add(request.url);
       if (geocodeFail) return jsonResponse({'error': 'geocode_failed'}, 502);

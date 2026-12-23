@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { expectAccessible, newBusiness, newOrder, openBoard, signIn } from './helpers';
+import { expectAccessible, newBusiness, newOrder, openBoard, signIn, field } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await newBusiness(page);
@@ -92,8 +92,7 @@ test('stores, team, history and settings panels work', async ({ page }) => {
   await openMenu(page, 'Depots & pickup points');
   const stores = page.getByRole('dialog', { name: 'Depots & pickup points' });
   await stores.getByLabel('Name').fill('Dock Nine');
-  await stores.getByRole('textbox', { name: 'Address' }).fill('Botafogo');
-  await stores.getByRole('textbox', { name: 'Address' }).press('Enter');
+  await field(stores, 'Address', 'Street').fill('Botafogo');
   await stores.getByRole('button', { name: /Praia de Botafogo/ }).click();
   await stores.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(stores.getByText('Dock Nine')).toBeVisible();

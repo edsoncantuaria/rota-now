@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { composeAddress, filledParts } from '../../../src/domain/address-fields';
+import { emptyAddress, isPinned, type AddressValue } from '../address/model';
 import { useI18n } from '../i18n';
 import { api, ApiError } from '../lib/api';
 import { nearest } from '../lib/geo';
@@ -34,12 +36,10 @@ export function NewDelivery({
     weight: '',
     volume: '',
   });
-  const [address, setAddress] = useState('');
-  const [point, setPoint] = useState<LatLng | null>(null);
+  const [dropoff, setDropoff] = useState<AddressValue>(emptyAddress);
   const [origin, setOrigin] = useState<'saved' | 'adhoc'>(stores.length > 0 ? 'saved' : 'adhoc');
   const [pickupName, setPickupName] = useState('');
-  const [pickupAddress, setPickupAddress] = useState('');
-  const [pickupPoint, setPickupPoint] = useState<LatLng | null>(null);
+  const [pickup, setPickup] = useState<AddressValue>(emptyAddress);
   const [regions, setRegions] = useState<Region[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState('');
@@ -57,9 +57,15 @@ export function NewDelivery({
     const next: Record<string, string> = {};
     if (form.customer.trim().length < 3) next.customer = t('auth.field.invalid');
     if (!isPhone(form.customerPhone)) next.customerPhone = t('new.invalidPhone');
-    if (!point || address.trim().length < 6) next.address = t('new.needPin');
-    if (origin === 'adhoc' && (!pickupPoint || pickupAddress.trim().length < 6))
-      next.pickup = t('new.needPin');
+    const point = isPinned(dropoff) ? { lat: dropoff.lat!, lng: dropoff.lng! } : null;
+    if (!point) next.address = t('new.needPin');
+    if (!dropoff.street.trim()) next.street = t('address.needStreet');
+    if (!dropoff.city.trim()) next.city = t('address.needCity');
+    if (origin === 'adhoc') {
+      if (!isPinned(pickup)) next.pickup = t('new.needPin');
+      if (!pickup.street.trim()) next.pickupStreet = t('address.needStreet');
+      if (!pickup.city.trim()) next.pickupCity = t('address.needCity');
+    }
     const dueAt = form.deadline.trim() ? parseClock(form.deadline, Date.now()) : null;
     if (form.deadline.trim() && dueAt === null) next.deadline = t('new.invalidTime');
     const weightKg = readMeasure(form.weight, MAX_WEIGHT_KG);
@@ -75,15 +81,18 @@ export function NewDelivery({
         body: {
           customer: form.customer,
           customerPhone: form.customerPhone,
-          address: address.slice(0, 120),
+          ...filledParts(dropoff),
+          address: composeAddress(dropoff),
           region: nearest(point, regions)?.id ?? 'centro',
-          ...(origin === 'saved' || !pickupPoint
+          ...(origin === 'saved'
             ? { storeId: form.storeId }
             : {
                 pickup: {
                   ...(pickupName.trim() ? { name: pickupName.trim() } : {}),
-                  address: pickupAddress.trim().slice(0, 160),
-                  ...pickupPoint,
+                  ...filledParts(pickup),
+                  address: composeAddress(pickup),
+                  lat: pickup.lat,
+                  lng: pickup.lng,
                 },
               }),
           note: form.note,
@@ -203,11 +212,10 @@ export function NewDelivery({
               </Field>
               <PointPicker
                 label={t('new.pickupAddress')}
-                text={pickupAddress}
-                point={pickupPoint}
+                value={pickup}
                 error={errors.pickup}
-                onText={setPickupAddress}
-                onPoint={setPickupPoint}
+                missing={{ street: !!errors.pickupStreet, city: !!errors.pickupCity }}
+                onChange={setPickup}
               />
             </>
           )}
@@ -215,11 +223,10 @@ export function NewDelivery({
         <div className="sm:col-span-2">
           <PointPicker
             label={t('new.dropoffAddress')}
-            text={address}
-            point={point}
+            value={dropoff}
             error={errors.address}
-            onText={(text) => setAddress(text.slice(0, 120))}
-            onPoint={setPoint}
+            missing={{ street: !!errors.street, city: !!errors.city }}
+            onChange={setDropoff}
           />
         </div>
         <Field label={t('new.deadline')} error={errors.deadline}>

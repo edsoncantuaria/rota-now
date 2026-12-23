@@ -273,7 +273,7 @@ paths:
   /api/geocode:
     get:
       tags: [orders]
-      summary: Address search with house number; Nominatim (structured, then free) with Photon and ViaCEP fallbacks
+      summary: Address search with house number; Nominatim (structured, then free) with Photon and ViaCEP fallbacks. Rows of another street than the one typed are dropped
       parameters:
         - name: q
           in: query
@@ -298,11 +298,62 @@ paths:
         - { name: lat, in: query, required: true, schema: { type: number } }
         - { name: lng, in: query, required: true, schema: { type: number } }
       responses:
-        '200': { description: '{results: [{label, lat, lng, number?}]}' }
+        '200':
+          {
+            description: '{results: [{label, lat, lng, number?, street?, district?, city?, uf?, cep?}]}',
+          }
         '400': { $ref: '#/components/responses/Invalid' }
         '429': { description: too_many_attempts }
         '502': { description: geocode_failed (provider unreachable) }
         '503': { description: geocode_unconfigured (unknown provider) }
+  /api/geocode/cep:
+    get:
+      tags: [orders]
+      summary: Street, district, city and state of a Brazilian postal code (ViaCEP)
+      parameters:
+        - {
+            name: cep,
+            in: query,
+            required: true,
+            schema: { type: string, pattern: '^\d{5}-?\d{3}$' },
+          }
+      responses:
+        '200': { description: '{cep, street, district, city, uf}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { description: cep_not_found }
+        '429': { description: too_many_attempts (60 per minute) }
+        '502': { description: cep_unavailable }
+  /api/courier/cep:
+    get:
+      tags: [courier-app]
+      summary: Postal code lookup for the courier app
+      security: [{ device: [] }]
+      parameters:
+        - {
+            name: cep,
+            in: query,
+            required: true,
+            schema: { type: string, pattern: '^\d{5}-?\d{3}$' },
+          }
+      responses:
+        '200': { description: '{cep, street, district, city, uf}' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '404': { description: cep_not_found }
+        '429': { description: too_many_attempts (60 per minute) }
+        '502': { description: cep_unavailable }
+  /api/courier/geocode/reverse:
+    get:
+      tags: [courier-app]
+      summary: Address of a point picked in the courier app
+      security: [{ device: [] }]
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number } }
+        - { name: lng, in: query, required: true, schema: { type: number } }
+      responses:
+        '200':
+          { description: '{results: [{label, lat, lng, street?, district?, city?, uf?, cep?}]}' }
+        '429': { description: too_many_attempts (30 per minute) }
+        '502': { description: geocode_failed }
   /api/couriers:
     get:
       tags: [couriers]
@@ -1691,7 +1742,13 @@ components:
               weightKg: { type: number, description: Optional load weight, maximum: 100000 }
               volumeM3: { type: number, description: Optional load volume, maximum: 1000 }
               customerPhone: { type: string, description: Brazilian number, 10 or 11 digits }
-              address: { type: string, minLength: 6, maxLength: 120 }
+              address:
+                {
+                  type: string,
+                  minLength: 6,
+                  maxLength: 200,
+                  description: 'composed from AddressParts when street is sent',
+                }
               region: { type: string, description: One of the region ids in /api/city }
               storeId: { type: string, format: uuid }
               pickup:
@@ -1699,7 +1756,7 @@ components:
                 required: [address, lat, lng]
                 properties:
                   name: { type: string }
-                  address: { type: string, minLength: 6, maxLength: 160 }
+                  address: { type: string, minLength: 6, maxLength: 200 }
                   lat: { type: number }
                   lng: { type: number }
               note: { type: string, maxLength: 140 }
@@ -2007,7 +2064,7 @@ components:
             required: [name, lat, lng]
             properties:
               name: { type: string, minLength: 2, maxLength: 80 }
-              address: { type: string, maxLength: 160 }
+              address: { type: string, maxLength: 200 }
               lat: { type: number }
               lng: { type: number }
               kind: { type: string, enum: [store, depot, fixed], default: store }
@@ -2066,6 +2123,21 @@ components:
               geofenceRadiusM: { type: integer, minimum: 10, maximum: 2000 }
               name: { type: string, minLength: 2, maxLength: 80 }
   schemas:
+    AddressParts:
+      type: object
+      description: >
+        Optional pieces of an address, accepted by orders, one-off pickups, places and planner
+        stops and returned with them. When `street` is sent the server composes `address` from
+        them. `reference` is internal and never part of `address` or public tracking.
+      properties:
+        cep: { type: string, description: 8 digits, with or without the dash }
+        street: { type: string, maxLength: 100 }
+        houseNumber: { type: string, maxLength: 12, description: 'free text such as 111A or S/N' }
+        complement: { type: string, maxLength: 60 }
+        district: { type: string, maxLength: 60 }
+        city: { type: string, maxLength: 60 }
+        uf: { type: string, maxLength: 2 }
+        reference: { type: string, maxLength: 120 }
     Place:
       type: object
       description: Coordinate pair or address to geocode; optional time window/service time.

@@ -121,7 +121,14 @@ class _OrderSheetState extends State<OrderSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _InfoRow(label: t('route.customer'), value: order.customer),
-                      _InfoRow(label: t('route.address'), value: order.address),
+                      _InfoRow(
+                        label: t('route.address'),
+                        value: [order.address, order.parts.apart]
+                            .where((part) => part.isNotEmpty)
+                            .join(', '),
+                      ),
+                      if (order.parts.reference.isNotEmpty)
+                        _InfoRow(label: t('address.reference'), value: order.parts.reference),
                       if (order.note.trim().isNotEmpty)
                         _InfoRow(label: t('route.note'), value: order.note),
                       _InfoRow(label: t('route.store'), value: order.storeName),

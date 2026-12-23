@@ -1,4 +1,12 @@
 import { z } from 'zod';
+import {
+  ADDRESS_KEYS,
+  ADDRESS_MAX,
+  ADDRESS_TEXT_MAX,
+  cepDigits,
+  composeAddress,
+  type AddressKey,
+} from './address-fields';
 import { REGION_IDS } from './city';
 import { MAX_VOLUME_M3, MAX_WEIGHT_KG } from './capacity';
 import { ORDER_STATUSES, VEHICLES } from './orders';
@@ -25,19 +33,41 @@ const volume = z.number().positive().max(MAX_VOLUME_M3);
 const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
 
-/** A one-off pickup at a client or supplier address that is not a registered place. */
-const oneOffPickup = z.object({
-  name: z.string().trim().max(80).optional(),
-  address: z.string().trim().min(6).max(160),
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
-});
+/** Optional pieces of an address; "S/N" is a valid number. */
+const addressFields = Object.fromEntries(
+  ADDRESS_KEYS.map((key) => [key, z.string().trim().max(ADDRESS_MAX[key]).optional()]),
+) as Record<AddressKey, z.ZodOptional<z.ZodString>>;
 
-export const orderInput = z
+/** When the pieces come with a street, the display text is composed here, not by the client. */
+function composed<T extends z.ZodTypeAny>(schema: T): z.ZodEffects<T, z.output<T>, z.input<T>> {
+  return z.preprocess((value) => {
+    if (!value || typeof value !== 'object') return value;
+    const input = { ...(value as Record<string, unknown>) };
+    if (typeof input.cep === 'string') input.cep = cepDigits(input.cep);
+    if (typeof input.uf === 'string') input.uf = input.uf.trim().toUpperCase();
+    if (typeof input.street === 'string' && input.street.trim())
+      input.address = composeAddress(input);
+    return input;
+  }, schema) as z.ZodEffects<T, z.output<T>, z.input<T>>;
+}
+
+/** A one-off pickup at a client or supplier address that is not a registered place. */
+const oneOffPickup = composed(
+  z.object({
+    ...addressFields,
+    name: z.string().trim().max(80).optional(),
+    address: z.string().trim().min(6).max(ADDRESS_TEXT_MAX),
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+  }),
+);
+
+const orderFields = z
   .object({
+    ...addressFields,
     customer: text(3, 80),
     customerPhone: phone,
-    address: text(6, 120),
+    address: text(6, ADDRESS_TEXT_MAX),
     region: z.enum(REGION_IDS),
     /** A registered place; or `pickup` for a one-off address. Exactly one of the two. */
     storeId: z.string().uuid().optional(),
@@ -57,6 +87,8 @@ export const orderInput = z
     message: 'invalid_data',
     path: ['storeId'],
   });
+
+export const orderInput = composed(orderFields);
 
 export const courierInput = z.object({
   name: text(3, 60),
@@ -236,21 +268,27 @@ export const teamRoleInput = z.object({ role: z.enum(ROLES) });
 
 export const PLACE_KINDS = ['store', 'depot', 'fixed'] as const;
 
-export const storeInput = z.object({
-  kind: z.enum(PLACE_KINDS).default('store'),
-  name: text(2, 80),
-  address: z.string().trim().max(160).default(''),
-  lat,
-  lng,
-});
-export const storePatchInput = z.object({
-  kind: z.enum(PLACE_KINDS).optional(),
-  name: text(2, 80).optional(),
-  address: z.string().trim().max(160).optional(),
-  lat: lat.optional(),
-  lng: lng.optional(),
-  active: z.boolean().optional(),
-});
+export const storeInput = composed(
+  z.object({
+    ...addressFields,
+    kind: z.enum(PLACE_KINDS).default('store'),
+    name: text(2, 80),
+    address: z.string().trim().max(ADDRESS_TEXT_MAX).default(''),
+    lat,
+    lng,
+  }),
+);
+export const storePatchInput = composed(
+  z.object({
+    ...addressFields,
+    kind: z.enum(PLACE_KINDS).optional(),
+    name: text(2, 80).optional(),
+    address: z.string().trim().max(ADDRESS_TEXT_MAX).optional(),
+    lat: lat.optional(),
+    lng: lng.optional(),
+    active: z.boolean().optional(),
+  }),
+);
 export const deliveryWindowInput = z
   .object({
     weekday: z.number().int().min(0).max(6),
@@ -265,9 +303,10 @@ export const settingsInput = z.object({
 });
 
 const placeFields = {
+  ...addressFields,
   lat: lat.optional(),
   lng: lng.optional(),
-  address: z.string().trim().min(3).max(160).optional(),
+  address: z.string().trim().min(3).max(ADDRESS_TEXT_MAX).optional(),
   label: z.string().trim().max(120).optional(),
   readyFrom: z.number().int().nonnegative().optional(),
   dueBy: z.number().int().positive().optional(),
@@ -276,7 +315,9 @@ const placeFields = {
 const hasPlace = (v: { lat?: number; lng?: number; address?: string }): boolean =>
   (v.lat !== undefined && v.lng !== undefined) ||
   (v.lat === undefined && v.lng === undefined && typeof v.address === 'string');
-export const placeInput = z.object(placeFields).refine(hasPlace, { message: 'invalid_place' });
+export const placeInput = composed(
+  z.object(placeFields).refine(hasPlace, { message: 'invalid_place' }),
+);
 
 export const planItemInput = z.object({
   id: z.string().trim().min(1).max(60).optional(),
@@ -285,13 +326,15 @@ export const planItemInput = z.object({
   dropoff: placeInput,
 });
 
-export const planSingleInput = z
-  .object({
-    ...placeFields,
-    type: z.enum(['pickup', 'dropoff']).optional(),
-    orderId: z.string().uuid().optional(),
-  })
-  .refine(hasPlace, { message: 'invalid_place' });
+export const planSingleInput = composed(
+  z
+    .object({
+      ...placeFields,
+      type: z.enum(['pickup', 'dropoff']).optional(),
+      orderId: z.string().uuid().optional(),
+    })
+    .refine(hasPlace, { message: 'invalid_place' }),
+);
 
 export const routePlanInput = z
   .object({
@@ -299,19 +342,17 @@ export const routePlanInput = z
     end: z
       .union([
         z.object({ mode: z.literal('return') }),
-        z
-          .object({
-            lat: lat.optional(),
-            lng: lng.optional(),
-            address: z.string().trim().min(3).max(160).optional(),
-            label: z.string().trim().max(120).optional(),
-          })
-          .refine(
-            (v) =>
-              (v.lat !== undefined && v.lng !== undefined) ||
-              (v.lat === undefined && v.lng === undefined && typeof v.address === 'string'),
-            { message: 'invalid_place' },
-          ),
+        composed(
+          z
+            .object({
+              ...addressFields,
+              lat: lat.optional(),
+              lng: lng.optional(),
+              address: z.string().trim().min(3).max(ADDRESS_TEXT_MAX).optional(),
+              label: z.string().trim().max(120).optional(),
+            })
+            .refine(hasPlace, { message: 'invalid_place' }),
+        ),
       ])
       .optional(),
     returnToStart: z.boolean().optional(),
@@ -324,21 +365,19 @@ export const routePlanInput = z
   })
   .refine((v) => v.items.length + v.singles.length > 0, { message: 'empty_route' });
 
-export const optimizeStopInput = z
-  .object({
-    id: z.string().trim().min(1).max(80).optional(),
-    orderId: z.string().uuid().optional(),
-    label: z.string().trim().max(120).optional(),
-    lat: lat.optional(),
-    lng: lng.optional(),
-    address: z.string().trim().min(3).max(160).optional(),
-  })
-  .refine(
-    (v) =>
-      (v.lat !== undefined && v.lng !== undefined) ||
-      (v.lat === undefined && v.lng === undefined && typeof v.address === 'string'),
-    { message: 'invalid_place' },
-  );
+export const optimizeStopInput = composed(
+  z
+    .object({
+      ...addressFields,
+      id: z.string().trim().min(1).max(80).optional(),
+      orderId: z.string().uuid().optional(),
+      label: z.string().trim().max(120).optional(),
+      lat: lat.optional(),
+      lng: lng.optional(),
+      address: z.string().trim().min(3).max(ADDRESS_TEXT_MAX).optional(),
+    })
+    .refine(hasPlace, { message: 'invalid_place' }),
+);
 
 export const optimizeInput = z.object({
   start: optimizeStopInput.optional(),

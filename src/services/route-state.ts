@@ -1,4 +1,5 @@
 /* What a driver's route is right now, and whether it is already in execution. */
+import { filledParts, type AddressParts } from '../domain/address-fields';
 import { and, asc, desc, eq, inArray, isNotNull, or, gte } from 'drizzle-orm';
 import { ACTIVE_STATUSES, type StoredStatus } from '../domain/orders';
 import type { AppDb } from '../db/client';
@@ -176,7 +177,18 @@ export const isOnRoute = async (
   now: number,
 ): Promise<boolean> => (await driversOnRoute(db, businessId, now)).has(courierId);
 
-export interface RouteStop {
+/** D1 binds at most 100 values per statement and a stop has 30 columns. */
+const STOPS_PER_INSERT = 3;
+
+export async function insertStops(
+  db: AppDb,
+  rows: readonly (typeof routePlanStops.$inferInsert)[],
+): Promise<void> {
+  for (let i = 0; i < rows.length; i += STOPS_PER_INSERT)
+    await db.insert(routePlanStops).values(rows.slice(i, i + STOPS_PER_INSERT));
+}
+
+export interface RouteStop extends Partial<AddressParts> {
   key: string;
   kind: 'pickup' | 'dropoff' | 'single';
   label: string;
@@ -185,15 +197,16 @@ export interface RouteStop {
   orderId: string | null;
 }
 
-export interface StopOrder extends Pick<
-  OrderRow,
-  'id' | 'number' | 'customer' | 'status' | 'destLat' | 'destLng'
-> {
-  store: { name: string; lat: number; lng: number };
+export interface StopOrder
+  extends
+    Pick<OrderRow, 'id' | 'number' | 'customer' | 'status' | 'destLat' | 'destLng'>,
+    Partial<AddressParts> {
+  store: { name: string; lat: number; lng: number } & Partial<AddressParts>;
 }
 
 export function stopsOfOrder(order: StopOrder): RouteStop[] {
   const dropoff: RouteStop = {
+    ...filledParts(order),
     key: `${order.id}:dropoff`,
     kind: 'dropoff',
     label: `R-${order.number} · ${order.customer}`,
@@ -204,6 +217,7 @@ export function stopsOfOrder(order: StopOrder): RouteStop[] {
   if ((COLLECTED as readonly string[]).includes(order.status)) return [dropoff];
   return [
     {
+      ...filledParts(order.store),
       key: `${order.id}:pickup`,
       kind: 'pickup',
       label: `R-${order.number} · ${order.store.name}`,
@@ -239,6 +253,7 @@ export function remainingStops(
       continue;
     }
     route.push({
+      ...filledParts(stop),
       key,
       kind: stop.type as RouteStop['kind'],
       label: stop.label,

@@ -551,6 +551,11 @@ class _RouteBody extends StatelessWidget {
   }
 }
 
+/// The reference point of a stop: its own, or the load's when it is the delivery.
+String _referenceOf(CourierOrder? order, RouteStop stop) => stop.parts.reference.isNotEmpty
+    ? stop.parts.reference
+    : (stop.isDelivery ? order?.parts.reference ?? '' : '');
+
 class _StopTile extends StatelessWidget {
   const _StopTile({
     required this.stop,
@@ -700,10 +705,18 @@ class _StopTile extends StatelessWidget {
                       if (order != null && !stop.completed) ...[
                         const SizedBox(height: 2),
                         Text(
-                          order.address,
+                          [order.address, order.parts.apart]
+                              .where((part) => part.isNotEmpty)
+                              .join(', '),
                           style: AppText.bodyStyle(context, size: 12, color: palette.soft),
                         ),
                       ],
+                      if (!stop.completed && _referenceOf(order, stop).isNotEmpty)
+                        Text(
+                          '${t('address.reference')}: ${_referenceOf(order, stop)}',
+                          key: Key('reference-${stop.key}'),
+                          style: AppText.bodyStyle(context, size: 12, weight: FontWeight.w600),
+                        ),
                     ],
                   ),
                 ),

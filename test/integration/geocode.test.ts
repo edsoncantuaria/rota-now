@@ -65,7 +65,7 @@ describe('address search', () => {
 
   it('normalizes Nominatim answers and identifies the deployment to the provider', async () => {
     const account = await signUp(t);
-    const res = await call(t, 'GET', '/api/geocode?q=praca xv de novembro', {
+    const res = await call(t, 'GET', '/api/geocode?q=praca xv', {
       cookie: account.cookie,
     });
     expect(res.status).toBe(200);
@@ -89,7 +89,7 @@ describe('address search', () => {
     });
     try {
       const account = await signUp(photon);
-      const res = await call(photon, 'GET', '/api/geocode?q=largo da carioca', {
+      const res = await call(photon, 'GET', '/api/geocode?q=largo', {
         cookie: account.cookie,
       });
       expect(res.status).toBe(200);
@@ -321,12 +321,12 @@ describe('a number the providers do not know', () => {
     encodeURIComponent(`Rua Cleudes da Silva ${number}, Vila Militar, Rio de Janeiro`);
   const onStreet = (number: number) => ({
     results: [
-      {
+      expect.objectContaining({
         label: `Rua Cleudes da Silva, ${number}, Rio de Janeiro, Brasil`,
         lat: -22.88161,
         lng: -43.40538,
         approximate: true,
-      },
+      }),
     ],
   });
 

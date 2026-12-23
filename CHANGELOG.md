@@ -1,5 +1,14 @@
 # Changelog
 
+## Structured addresses, CEP first — 2026-12-23
+
+- The address starts with the CEP: a ViaCEP lookup fills street, neighbourhood, city and state. A CEP that is not found leaves the fields open for typing.
+- Number, complement, neighbourhood, city, state and reference are separate, editable fields, stored for orders, stores and planner stops (migration `0012_address_fields`).
+- An address the map cannot find is not a dead end: the form asks to mark a nearby point. The courier app sheets still require that point.
+- Suggestions and searches check the street, so a different street with the same house number is no longer accepted.
+- The courier app shows number, complement and reference.
+- CSV import reads CEP, number, complement, reference, city and state columns. A row with no coordinates whose address is not found is still reported as an error.
+
 ## Addresses with a house number — 2026-12-23
 
 - An address with a house number always resolves to the best point available: the exact number when the map data has it, otherwise the street, with the typed number kept and the position marked as approximate. Suggestions and full searches retry with street and city before giving up.

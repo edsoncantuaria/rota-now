@@ -9,7 +9,7 @@ export interface ParsedAddress {
 
 const NUMBER = /^(?:n[º°.o]?\s*)?(\d{1,6}[A-Za-z]?)$/i;
 const TRAILING_NUMBER = /^(\S+\s+.*?\S)\s+(?:n[º°.o]?\s*)?(\d{1,6}[A-Za-z]?)$/i;
-const CEP = /\b(\d{5})-?(\d{3})\b/;
+const CEP = /(?:\bCEP:?\s*)?\b(\d{5})-?(\d{3})\b/i;
 const NOT_A_CITY = /^(brasil|brazil|[A-Z]{2})$/i;
 
 export function parseAddress(query: string): ParsedAddress {

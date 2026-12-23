@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../app_scope.dart';
 import '../core/geo.dart';
@@ -10,13 +7,11 @@ import '../core/theme.dart';
 import '../models/models.dart';
 import '../models/planner_models.dart';
 import '../state/planner_controller.dart';
+import '../widgets/address_editor.dart';
 import '../widgets/app_map.dart';
 import '../widgets/common.dart';
 import '../widgets/vehicles.dart';
 import 'route_tab.dart';
-
-/// Sheet answer asking for the map instead of an address.
-const _toMap = 'map';
 
 class _Picking {
   const _Picking(this.mode, {this.id});
@@ -48,25 +43,15 @@ class _PlannerTabState extends State<PlannerTab> {
   void _onMapTap(GeoPoint point, PlannerController planner) {
     final picking = _picking;
     if (picking == null) return;
-    final draft = planner.draft;
     switch (picking.mode) {
       case 'start':
-        final current = draft.start;
-        planner.updateDraft(
-          (d) => d.copyWith(
-            start: current.copyWith(
-              lat: point.lat,
-              lng: point.lng,
-              text: formatLatLng(point),
-            ),
-          ),
-        );
+        planner.updateDraft((d) => d.copyWith(start: d.start.atPoint(point)));
         setState(() => _picking = null);
       case 'end':
         planner.updateDraft(
           (d) => d.copyWith(
             endMode: 'end',
-            end: PlaceDraft(lat: point.lat, lng: point.lng, text: formatLatLng(point)),
+            end: d.end.atPoint(point),
           ),
         );
         setState(() => _picking = null);
@@ -88,7 +73,7 @@ class _PlannerTabState extends State<PlannerTab> {
             pairs: [
               for (final pair in d.pairs)
                 if (pair.id == picking.id)
-                  pair.copyWith(dropoff: PlaceDraft.at(point))
+                  pair.copyWith(dropoff: pair.dropoff.atPoint(point))
                 else
                   pair,
             ],
@@ -113,7 +98,7 @@ class _PlannerTabState extends State<PlannerTab> {
             pairs: [
               for (final pair in d.pairs)
                 if (pair.id == picking.id)
-                  pair.copyWith(pickup: PlaceDraft.at(point))
+                  pair.copyWith(pickup: pair.pickup.atPoint(point))
                 else
                   pair,
             ],
@@ -126,7 +111,7 @@ class _PlannerTabState extends State<PlannerTab> {
             pairs: [
               for (final pair in d.pairs)
                 if (pair.id == picking.id)
-                  pair.copyWith(dropoff: PlaceDraft.at(point))
+                  pair.copyWith(dropoff: pair.dropoff.atPoint(point))
                 else
                   pair,
             ],
@@ -139,7 +124,7 @@ class _PlannerTabState extends State<PlannerTab> {
             singles: [
               for (final single in d.singles)
                 if (single.id == picking.id)
-                  single.copyWith(place: PlaceDraft.at(point))
+                  single.copyWith(place: single.place.atPoint(point))
                 else
                   single,
             ],
@@ -147,6 +132,7 @@ class _PlannerTabState extends State<PlannerTab> {
         );
         setState(() => _picking = null);
     }
+    planner.describe(point);
   }
 
   String? _pickingLabel(AppStrings t) {
@@ -204,7 +190,10 @@ class _PlannerTabState extends State<PlannerTab> {
       builder: (_) => _AddPairSheet(planner: planner),
     );
     if (!mounted) return;
-    if (result == _toMap) return _startPicking(const _Picking('newPairPickup'), planner);
+    if (result case (final PairDraft pair, final String mode)) {
+      planner.updateDraft((d) => d.copyWith(pairs: [...d.pairs, pair]));
+      return _startPicking(_Picking(mode, id: pair.id), planner);
+    }
     if (result is! PairDraft) return;
     planner.updateDraft((d) => d.copyWith(pairs: [...d.pairs, result]));
   }
@@ -216,7 +205,10 @@ class _PlannerTabState extends State<PlannerTab> {
       builder: (_) => _AddSingleSheet(planner: planner),
     );
     if (!mounted) return;
-    if (result == _toMap) return _pickSingleTypeThenMap(planner);
+    if (result case (final SingleDraft single, final String mode)) {
+      planner.updateDraft((d) => d.copyWith(singles: [...d.singles, single]));
+      return _startPicking(_Picking(mode, id: single.id), planner);
+    }
     if (result is! SingleDraft) return;
     planner.updateDraft((d) => d.copyWith(singles: [...d.singles, result]));
   }
@@ -444,7 +436,7 @@ class _PlannerTabState extends State<PlannerTab> {
                     ),
                     if (draft.windows) ...[
                       const SizedBox(height: 10),
-                      _SmallField(
+                      SmallField(
                         fieldKey: const Key('departure'),
                         label: t('planner.departure'),
                         hint: t('planner.departureHint'),
@@ -455,7 +447,7 @@ class _PlannerTabState extends State<PlannerTab> {
                     const SizedBox(height: 14),
                     Text(t('planner.start'), style: AppText.bodyStyle(context, size: 13, weight: FontWeight.w600)),
                     const SizedBox(height: 6),
-                    _PlaceEditor(
+                    AddressEditor(
                       id: 'start',
                       place: draft.start,
                       windows: draft.windows,
@@ -491,7 +483,7 @@ class _PlannerTabState extends State<PlannerTab> {
                     ),
                     if (draft.endMode == 'end') ...[
                       const SizedBox(height: 8),
-                      _PlaceEditor(
+                      AddressEditor(
                         id: 'end',
                         place: draft.end,
                         windows: draft.windows,
@@ -649,390 +641,6 @@ class _PlannerTabState extends State<PlannerTab> {
   }
 }
 
-const _suggestDelay = Duration(milliseconds: 600);
-
-class _PlaceEditor extends StatefulWidget {
-  const _PlaceEditor({
-    required this.id,
-    required this.place,
-    required this.windows,
-    required this.onChanged,
-    required this.onPickOnMap,
-    this.showDwell = true,
-    this.showLocation = false,
-    this.showMapPick = true,
-    this.onMapExit,
-  });
-
-  final String id;
-  final PlaceDraft place;
-  final bool windows;
-  final bool showDwell;
-  final bool showLocation;
-  final bool showMapPick;
-  final ValueChanged<PlaceDraft> onChanged;
-  final VoidCallback onPickOnMap;
-
-  /// Leaves a sheet, which has no map of its own, to pick the point on the planner map.
-  final VoidCallback? onMapExit;
-
-  @override
-  State<_PlaceEditor> createState() => _PlaceEditorState();
-}
-
-class _PlaceEditorState extends State<_PlaceEditor> {
-  late final TextEditingController _text = TextEditingController(text: widget.place.text);
-  bool _searching = false;
-  String? _problem;
-  /// The problem came from the provider: offer to try again.
-  bool _failed = false;
-  List<PlaceSuggestion>? _results;
-  String _how = 'type';
-  Timer? _delay;
-  // Only the latest request may answer: typing, choosing or searching again outdates the rest.
-  int _request = 0;
-
-  void _forget() {
-    _request += 1;
-    _delay?.cancel();
-    _searching = false;
-    _problem = null;
-    _failed = false;
-    _results = null;
-  }
-
-  void _useLocation() {
-    final position = AppScope.of(context).controller.position;
-    if (position == null) {
-      showSnack(context, AppStrings.of(context)('pod.gpsWaiting'));
-      return;
-    }
-    setState(_forget);
-    _text.text = formatLatLng(position);
-    widget.onChanged(
-      widget.place.copyWith(lat: position.lat, lng: position.lng, text: formatLatLng(position)),
-    );
-  }
-
-  void _choose(String how) {
-    setState(() {
-      _how = how;
-      _forget();
-    });
-    if (how == 'map') widget.onPickOnMap();
-    if (how == 'mine') _useLocation();
-  }
-
-  @override
-  void didUpdateWidget(covariant _PlaceEditor oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.place.text != _text.text) {
-      _forget();
-      _text.text = widget.place.text;
-    }
-  }
-
-  @override
-  void dispose() {
-    _delay?.cancel();
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _typed(String value) {
-    setState(_forget);
-    widget.onChanged(widget.place.copyWith(text: value, clearCoords: true));
-    if (value.trim().length < 4) return;
-    _delay = Timer(_suggestDelay, () => _search(suggest: true));
-  }
-
-  Future<void> _search({bool suggest = false}) async {
-    final planner = AppScope.of(context).planner;
-    setState(() {
-      _forget();
-      _searching = true;
-    });
-    final request = _request;
-    final outcome = await planner.searchPlaces(_text.text, suggest: suggest);
-    if (!mounted || request != _request) return;
-    final t = AppStrings.of(context);
-    final error = outcome.error;
-    setState(() {
-      _searching = false;
-      if (error == null || error == 'planner.noResults') {
-        _results = outcome.results;
-      } else if (error.startsWith('planner.')) {
-        _problem = t(error);
-      } else {
-        _problem = t.errorText(error);
-        _failed = true;
-      }
-    });
-  }
-
-  void _pick(PlaceSuggestion picked) {
-    setState(_forget);
-    FocusScope.of(context).unfocus();
-    _text.text = picked.label;
-    widget.onChanged(
-      widget.place.copyWith(
-        lat: picked.lat,
-        lng: picked.lng,
-        text: picked.label,
-        approximate: picked.approximate,
-      ),
-    );
-  }
-
-  /// Visible under the field: searching, the suggestions, nothing found or a way out of an error.
-  List<Widget> _answers(AppStrings t, AppPalette palette) {
-    final small = AppText.bodyStyle(context, size: 11.5, color: palette.soft);
-    final warn = AppText.bodyStyle(context, size: 11.5, color: palette.danger);
-    final mapExit = widget.showMapPick ? () => _choose('map') : widget.onMapExit;
-    final results = _results;
-    return [
-      if (_searching)
-        Padding(
-          key: Key('searching-${widget.id}'),
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(t('planner.searching'), style: small),
-        ),
-      if (results != null && results.isEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(t('planner.noResults'), style: small),
-        ),
-      if (results != null)
-        for (var i = 0; i < results.length; i += 1)
-          ListTile(
-            key: Key('suggestion-${widget.id}-$i'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.place_outlined, size: 18),
-            title: Text(results[i].label),
-            subtitle: results[i].approximate
-                ? Text(t('planner.approximate'), style: small)
-                : null,
-            onTap: () => _pick(results[i]),
-          ),
-      if (_problem != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(_problem!, style: warn),
-        ),
-      if (_failed || (results != null && results.isEmpty))
-        Wrap(
-          spacing: 6,
-          children: [
-            if (_failed)
-              TextButton.icon(
-                key: Key('retry-${widget.id}'),
-                onPressed: _search,
-                icon: const Icon(Icons.refresh, size: 16),
-                label: Text(t('common.retry')),
-              ),
-            if (mapExit != null)
-              TextButton.icon(
-                key: Key('mapExit-${widget.id}'),
-                onPressed: mapExit,
-                icon: const Icon(Icons.map_outlined, size: 16),
-                label: Text(t('planner.pickOnMap')),
-              ),
-          ],
-        ),
-      if (widget.place.approximate && widget.place.located)
-        Padding(
-          key: Key('approximate-${widget.id}'),
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(t('planner.approximate'), style: small),
-        ),
-    ];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppStrings.of(context);
-    final palette = context.palette;
-    final ways = [
-      'type',
-      if (widget.showMapPick) 'map',
-      if (widget.showLocation) 'mine',
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (ways.length > 1) ...[
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final how in ways)
-                ChoiceChip(
-                  key: Key(switch (how) {
-                    'map' => 'mapPick-${widget.id}',
-                    'mine' => 'location-${widget.id}',
-                    _ => 'type-${widget.id}',
-                  }),
-                  label: Text(t('planner.how.$how')),
-                  selected: _how == how,
-                  onSelected: (_) => _choose(how),
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-        ],
-        if (_how == 'type')
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TextField(
-                  key: Key('place-${widget.id}'),
-                  controller: _text,
-                  decoration: InputDecoration(
-                    hintText: t('planner.placeHint'),
-                    isDense: true,
-                    prefixIcon: widget.place.located
-                        ? Icon(Icons.place_outlined, size: 18, color: palette.route)
-                        : null,
-                  ),
-                  onChanged: _typed,
-                  onSubmitted: (_) => _search(),
-                ),
-              ),
-              const SizedBox(width: 4),
-              IconButton(
-                key: Key('search-${widget.id}'),
-                tooltip: t('common.search'),
-                onPressed: _searching ? null : _search,
-                icon: _searching
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.search, size: 20),
-              ),
-            ],
-          )
-        else
-          Row(
-            key: Key('placeValue-${widget.id}'),
-            children: [
-              Icon(
-                widget.place.located ? Icons.check_circle_outline : Icons.more_horiz,
-                size: 18,
-                color: widget.place.located ? palette.route : palette.soft,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  widget.place.located
-                      ? widget.place.text
-                      : t(_how == 'map' ? 'planner.pickOnMap' : 'pod.gpsWaiting'),
-                  style: AppText.bodyStyle(context, size: 13),
-                ),
-              ),
-            ],
-          ),
-        ..._answers(t, palette),
-        if (widget.windows) ...[
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: _SmallField(
-                  fieldKey: Key('ready-${widget.id}'),
-                  label: t('planner.readyShort'),
-                  hint: 'HH:MM',
-                  value: widget.place.readyFrom,
-                  onChanged: (value) => widget.onChanged(widget.place.copyWith(readyFrom: value)),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: _SmallField(
-                  fieldKey: Key('due-${widget.id}'),
-                  label: t('planner.dueShort'),
-                  hint: 'HH:MM',
-                  value: widget.place.dueBy,
-                  onChanged: (value) => widget.onChanged(widget.place.copyWith(dueBy: value)),
-                ),
-              ),
-              if (widget.showDwell) ...[
-                const SizedBox(width: 6),
-                SizedBox(
-                  width: 72,
-                  child: _SmallField(
-                    fieldKey: Key('dwell-${widget.id}'),
-                    label: t('planner.dwell'),
-                    hint: '3',
-                    value: widget.place.dwell,
-                    numeric: true,
-                    onChanged: (value) => widget.onChanged(widget.place.copyWith(dwell: value)),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _SmallField extends StatefulWidget {
-  const _SmallField({
-    required this.fieldKey,
-    required this.label,
-    required this.hint,
-    required this.value,
-    required this.onChanged,
-    this.numeric = false,
-  });
-
-  final Key fieldKey;
-  final String label;
-  final String hint;
-  final String value;
-  final ValueChanged<String> onChanged;
-  final bool numeric;
-
-  @override
-  State<_SmallField> createState() => _SmallFieldState();
-}
-
-class _SmallFieldState extends State<_SmallField> {
-  late final TextEditingController _controller = TextEditingController(text: widget.value);
-
-  @override
-  void didUpdateWidget(covariant _SmallField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.value != _controller.text) {
-      _controller.text = widget.value;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => TextField(
-    key: widget.fieldKey,
-    controller: _controller,
-    keyboardType: widget.numeric ? TextInputType.number : TextInputType.datetime,
-    inputFormatters: widget.numeric
-        ? [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)]
-        : [LengthLimitingTextInputFormatter(5)],
-    style: AppText.monoStyle(context, size: 12, weight: FontWeight.w600),
-    decoration: InputDecoration(
-      labelText: widget.label,
-      hintText: widget.hint,
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-    ),
-    onChanged: widget.onChanged,
-  );
-}
-
 class _PairCard extends StatelessWidget {
   const _PairCard({
     super.key,
@@ -1077,7 +685,7 @@ class _PairCard extends StatelessWidget {
                 ),
               ],
             ),
-            _PlaceEditor(
+            AddressEditor(
               id: 'pair-${pair.id}-pickup',
               place: pair.pickup,
               windows: windows,
@@ -1085,7 +693,7 @@ class _PairCard extends StatelessWidget {
               onPickOnMap: onPickPickup,
             ),
             const SizedBox(height: 6),
-            _PlaceEditor(
+            AddressEditor(
               id: 'pair-${pair.id}-dropoff',
               place: pair.dropoff,
               windows: windows,
@@ -1155,7 +763,7 @@ class _SingleCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            _PlaceEditor(
+            AddressEditor(
               id: 'single-${single.id}',
               place: single.place,
               windows: windows,
@@ -1183,16 +791,16 @@ class _AddPairSheetState extends State<_AddPairSheet> {
   PlaceDraft _dropoff = const PlaceDraft();
   String? _error;
 
+  PairDraft _draft() =>
+      PairDraft(id: widget.planner.newPairId(), pickup: _pickup, dropoff: _dropoff);
+
   void _confirm() {
     final t = AppStrings.of(context);
-    if (!_pickup.hasPlace || !_dropoff.hasPlace) {
-      setState(() => _error = t('planner.addressMissing'));
+    if (!_pickup.located || !_dropoff.located) {
+      setState(() => _error = t('address.needPin'));
       return;
     }
-    Navigator.pop(
-      context,
-      PairDraft(id: widget.planner.newPairId(), pickup: _pickup, dropoff: _dropoff),
-    );
+    Navigator.pop(context, _draft());
   }
 
   @override
@@ -1211,13 +819,13 @@ class _AddPairSheetState extends State<_AddPairSheet> {
               const SizedBox(height: 10),
               Text(t('planner.pickupPlace'), style: AppText.bodyStyle(context, size: 12, weight: FontWeight.w600)),
               const SizedBox(height: 4),
-              _PlaceEditor(
+              AddressEditor(
                 id: 'sheet-pickup',
                 place: _pickup,
                 windows: false,
                 showDwell: false,
                 showMapPick: false,
-                onMapExit: () => Navigator.pop(context, _toMap),
+                onMapExit: () => Navigator.pop(context, (_draft(), 'pairPickup')),
                 onChanged: (place) => setState(() {
                   _pickup = place;
                   _error = null;
@@ -1227,13 +835,13 @@ class _AddPairSheetState extends State<_AddPairSheet> {
               const SizedBox(height: 10),
               Text(t('planner.dropoffPlace'), style: AppText.bodyStyle(context, size: 12, weight: FontWeight.w600)),
               const SizedBox(height: 4),
-              _PlaceEditor(
+              AddressEditor(
                 id: 'sheet-dropoff',
                 place: _dropoff,
                 windows: false,
                 showDwell: false,
                 showMapPick: false,
-                onMapExit: () => Navigator.pop(context, _toMap),
+                onMapExit: () => Navigator.pop(context, (_draft(), 'pairDropoff')),
                 onChanged: (place) => setState(() {
                   _dropoff = place;
                   _error = null;
@@ -1272,16 +880,16 @@ class _AddSingleSheetState extends State<_AddSingleSheet> {
   String _type = 'dropoff';
   String? _error;
 
+  SingleDraft _draft() =>
+      SingleDraft(id: widget.planner.newSingleId(), type: _type, place: _place);
+
   void _confirm() {
     final t = AppStrings.of(context);
-    if (!_place.hasPlace) {
-      setState(() => _error = t('planner.addressMissing'));
+    if (!_place.located) {
+      setState(() => _error = t('address.needPin'));
       return;
     }
-    Navigator.pop(
-      context,
-      SingleDraft(id: widget.planner.newSingleId(), type: _type, place: _place),
-    );
+    Navigator.pop(context, _draft());
   }
 
   @override
@@ -1314,13 +922,13 @@ class _AddSingleSheetState extends State<_AddSingleSheet> {
                 ],
               ),
               const SizedBox(height: 8),
-              _PlaceEditor(
+              AddressEditor(
                 id: 'sheet-single',
                 place: _place,
                 windows: false,
                 showDwell: false,
                 showMapPick: false,
-                onMapExit: () => Navigator.pop(context, _toMap),
+                onMapExit: () => Navigator.pop(context, (_draft(), 'single')),
                 onChanged: (place) => setState(() {
                   _place = place;
                   _error = null;

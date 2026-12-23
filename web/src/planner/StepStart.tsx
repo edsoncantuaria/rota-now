@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { atPoint, withPointAddress } from '../address/model';
 import { useI18n } from '../i18n';
 import { reverseGeocode } from '../lib/geocode';
 import { requestLocation } from '../lib/geolocation';
@@ -6,7 +7,7 @@ import { FLEET } from '../lib/vehicles';
 import { Button, cx, Field, Input, Segmented } from '../ui/base';
 import { Section } from '../ui/overlay';
 import { VehicleIcon } from '../ui/VehicleIcon';
-import { placeAt, type Draft } from './model';
+import type { Draft } from './model';
 import { PlannerField, type FieldContext } from './PlannerField';
 import { StepFooter } from './StepFooter';
 
@@ -39,12 +40,15 @@ export function StepStart({
       setProblem(t(found.status === 'denied' ? 'location.denied' : 'location.unavailable'));
       return;
     }
-    const address = await reverseGeocode(found.point).catch((error) => {
+    const point = found.point;
+    const address = await reverseGeocode(point).catch((error) => {
       setProblem(errorText(error));
-      return '';
+      return null;
     });
-    const start = placeAt(found.point, address || undefined);
-    edit((d) => ({ ...d, start: { ...start, readyFrom: d.start.readyFrom } }));
+    edit((d) => {
+      const start = atPoint(d.start, point);
+      return { ...d, start: address ? withPointAddress(start, address) : start };
+    });
   };
 
   return (

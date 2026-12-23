@@ -1,5 +1,6 @@
 /* The providers themselves (Nominatim, Photon, Mapbox): configuration, requests and the
  * normalization of their answers to {label, lat, lng, number?}. */
+import { cepDigits, ufOf } from '../domain/address-fields';
 
 export const DEFAULTS: Record<string, string> = {
   nominatim: 'https://nominatim.openstreetmap.org',
@@ -28,6 +29,30 @@ export interface GeoResult {
   number?: string;
   /** The typed number was kept, but the point is only on the street. */
   approximate?: boolean;
+  /** Pieces of the address, when the provider gives them. */
+  street?: string;
+  district?: string;
+  city?: string;
+  uf?: string;
+  cep?: string;
+  name?: string;
+}
+
+/** Only the pieces the provider actually sent. */
+function pieces(found: Parts): Partial<GeoResult> {
+  return Object.fromEntries(Object.entries(found).filter(([, value]) => value));
+}
+
+function addressPieces(address: Parts, name: string | undefined): Partial<GeoResult> {
+  const cep = cepDigits(address['postcode'] ?? '');
+  return pieces({
+    name,
+    street: address['road'] ?? address['pedestrian'] ?? address['street'],
+    district: address['suburb'] ?? address['neighbourhood'] ?? address['district'],
+    city: address['city'] ?? address['town'] ?? address['municipality'] ?? address['village'],
+    uf: ufOf(address['ISO3166-2-lvl4'] ?? address['state']),
+    cep: cep.length === 8 ? cep : '',
+  });
 }
 
 export function geocodeConfig(env: {
@@ -126,7 +151,7 @@ function fromNominatim(row: NominatimRow): GeoResult | null {
   const address = row.address ?? {};
   const number = address['house_number'];
   const label = compose(address, row.name, row.display_name ?? '');
-  return { label, lat, lng, ...(number ? { number } : {}) };
+  return { label, lat, lng, ...(number ? { number } : {}), ...addressPieces(address, row.name) };
 }
 
 interface PhotonFeature {
@@ -141,7 +166,13 @@ function fromPhoton(feature: PhotonFeature): GeoResult | null {
   const plain = unique([p['name'], p['city'], p['state'], p['country']]).join(', ');
   const street = p['street'] ?? (p['housenumber'] ? p['name'] : undefined);
   const label = street ? compose({ ...p, road: street }, p['name'], plain) : plain;
-  return { label, lat, lng, ...(p['housenumber'] ? { number: p['housenumber'] } : {}) };
+  return {
+    label,
+    lat,
+    lng,
+    ...(p['housenumber'] ? { number: p['housenumber'] } : {}),
+    ...addressPieces({ ...p, road: street }, p['name']),
+  };
 }
 
 const present = (row: GeoResult | null): row is GeoResult => row !== null;

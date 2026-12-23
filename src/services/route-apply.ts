@@ -1,4 +1,5 @@
 /* The writes of a route change, shared by the direct path and by an accepted proposal. */
+import { filledParts, partsOf } from '../domain/address-fields';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { LatLng } from '../domain/geo';
 import { routePoints } from '../domain/routing';
@@ -18,6 +19,7 @@ import {
   ordersOf,
   planFinished,
   stopsOfOrder,
+  insertStops,
   type PlanStopRow,
 } from './route-state';
 import { pushTrackingOrder } from './tracking';
@@ -96,6 +98,7 @@ export async function syncPlan(
     const store = storeOf.get(order.storeId);
     if (!store) return [];
     return stopsOfOrder({ ...order, store }).map((stop) => ({
+      ...partsOf(stop),
       id: newId(),
       planId: current.plan.id,
       businessId,
@@ -127,7 +130,7 @@ export async function syncPlan(
         gone.map((s) => s.id),
       ),
     );
-  if (added.length > 0) await db.insert(routePlanStops).values(added);
+  await insertStops(db, added);
   const end = kept.filter((s) => s.type === 'end');
   const ordered = [...kept.filter((s) => s.type !== 'end'), ...added, ...end];
   await writeSequence(db, ordered);
@@ -307,6 +310,7 @@ export async function applyReorder(
         courierId,
         planId,
         stops: ordered.map((s, index) => ({
+          ...filledParts(s),
           seq: index + 1,
           type: s.type,
           label: s.label,

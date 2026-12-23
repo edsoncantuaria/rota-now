@@ -1351,6 +1351,7 @@ class CourierController extends ChangeNotifier {
           point: stop.point,
           orderId: stop.orderId,
           planStopId: stop.id,
+          parts: stop.parts,
           eta: stop.eta,
           dueBy: stop.dueBy,
           feasible: stop.feasible,
@@ -1411,6 +1412,7 @@ class CourierController extends ChangeNotifier {
             point: stop.point,
             orderId: stop.orderId,
             planStopId: stop.id,
+            parts: stop.parts,
             order: view,
             // Stops added on the road have no estimate.
             eta: stop.eta > 0 ? stop.eta : null,

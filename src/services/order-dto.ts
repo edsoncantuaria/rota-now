@@ -1,3 +1,4 @@
+import { partsOf } from '../domain/address-fields';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { totalCargo, type Cargo } from '../domain/capacity';
 import { REGIONS, type RegionId } from '../domain/city';
@@ -163,10 +164,18 @@ export function toOrderDto(order: OrderRow, ctx: BusinessContext, now: number) {
     customer: order.customer,
     customerPhone: order.customerPhone,
     address: order.address,
+    ...partsOf(order),
     region: order.region,
     regionName: REGIONS[order.region as RegionId]?.name ?? order.region,
     note: order.note,
-    store: { id: store.id, name: store.name, lat: store.lat, lng: store.lng },
+    store: {
+      id: store.id,
+      name: store.name,
+      address: store.address,
+      ...partsOf(store),
+      lat: store.lat,
+      lng: store.lng,
+    },
     dest: { lat: order.destLat, lng: order.destLng },
     weightKg: order.weightKg,
     volumeM3: order.volumeM3,

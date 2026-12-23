@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
+import { partsOf } from '../domain/address-fields';
 import { excessOf, totalCargo } from '../domain/capacity';
 import { regionPoint } from '../domain/city';
 import { haversineM } from '../domain/geo';
@@ -79,6 +80,7 @@ async function addOneOffPickup(
 ): Promise<string> {
   const id = newId();
   await db.insert(stores).values({
+    ...partsOf(pickup),
     id,
     businessId,
     name: pickup.name || pickup.address.slice(0, 80),
@@ -115,6 +117,7 @@ export async function createOrder(
       ? { lat: input.destLat, lng: input.destLng }
       : regionPoint(input.region);
   const row: typeof orders.$inferInsert = {
+    ...partsOf(input),
     id,
     businessId,
     number: (counter?.next ?? 1) - 1,
